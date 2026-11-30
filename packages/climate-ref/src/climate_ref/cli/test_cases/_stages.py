@@ -36,6 +36,7 @@ from climate_ref_core.regression import (
     materialise_native,
 )
 from climate_ref_core.regression.capture import (
+    DERIVED_OUTPUT_FILES,
     build_native_snapshot,
     copy_native_outputs,
     write_committed_bundle,
@@ -114,14 +115,15 @@ def slot_native_relpaths(slot: Path) -> list[Path]:
 
     A slot is populated only by a source stage with the native set, so this is
     exactly that set (it excludes the ``regression/`` subdirectory written
-    by :func:`stage_build`).
+    by :func:`stage_build`, and the derived files a rebuild writes next to the native set,
+    such as the PROV document).
     """
     relpaths: list[Path] = []
     for path in sorted(slot.rglob("*")):
         if not path.is_file():
             continue
         rel = path.relative_to(slot)
-        if rel.parts[0] == SLOT_REGRESSION_DIRNAME:
+        if rel.parts[0] == SLOT_REGRESSION_DIRNAME or rel.as_posix() in DERIVED_OUTPUT_FILES:
             continue
         relpaths.append(rel)
     return relpaths

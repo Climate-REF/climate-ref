@@ -5,17 +5,20 @@ Diagnostic interface
 from __future__ import annotations
 
 import pathlib
+import shlex
 from collections.abc import Iterable, Sequence
-from typing import TYPE_CHECKING, Any, Protocol, cast, runtime_checkable
+from typing import TYPE_CHECKING, Any, ClassVar, Protocol, cast, runtime_checkable
 
 from attrs import field, frozen
+from loguru import logger
 
 from climate_ref_core.constraints import GroupConstraint
 from climate_ref_core.datasets import ExecutionDatasetCollection, FacetFilter, SourceDatasetType
 from climate_ref_core.metric_values import SeriesMetricValue
 from climate_ref_core.metric_values.typing import FileDefinition, SeriesDefinition
+from climate_ref_core.provenance import ExecutionProvenance, ProvenanceStep, provenance_step, provider_agent
 from climate_ref_core.pycmec.metric import CMECMetric
-from climate_ref_core.pycmec.output import CMECOutput
+from climate_ref_core.pycmec.output import CMECOutput, OutputCV
 from climate_ref_core.resources import ResourceUsage
 
 if TYPE_CHECKING:
@@ -23,6 +26,10 @@ if TYPE_CHECKING:
 
     from climate_ref_core.providers import CommandLineDiagnosticProvider, DiagnosticProvider
     from climate_ref_core.testing import TestDataSpecification
+
+
+BUILD_RESULT_STEP = "build-result"
+"""Name of the provenance step that builds an execution's bundles from its outputs."""
 
 
 def ensure_relative_path(path: pathlib.Path | str, root_directory: pathlib.Path) -> pathlib.Path:
@@ -284,9 +291,15 @@ class ExecutionResult:
         cmec_output_bundle: CMECOutput | dict[str, Any],
         cmec_metric_bundle: CMECMetric | dict[str, Any],
         series: Sequence[SeriesMetricValue] = tuple(),
+        provenance: ExecutionProvenance | None = None,
     ) -> ExecutionResult:
         """
         Build a ExecutionResult from a CMEC output bundle.
+
+        This also writes the execution's PROV document
+        ([PROVENANCE_DOCUMENT][climate_ref_core.provenance.PROVENANCE_DOCUMENT])
+        and names it in the output bundle's provenance block under ``prov_document``.
+        A failure to write it is logged, and the bundle is written without the key.
 
         Parameters
         ----------
@@ -298,6 +311,12 @@ class ExecutionResult:
             An diagnostic bundle in the CMEC format.
         series
             Series metric values extracted from the execution.
+        provenance
+            The execution's provenance, for providers that add their own records.
+
+            When None, the document holds the execution definition and the steps in the step log.
+            Either way, a ``build-result`` step that used the outputs the bundle names
+            and generated the bundles is added, unless the caller already added one.
 
         Returns
         -------
@@ -320,6 +339,17 @@ class ExecutionResult:
         output_filename = "output.json"
         metric_filename = "diagnostic.json"
         series_filename = "series.json"
+
+        artefacts = _write_provenance_artefacts(
+            definition,
+            cmec_output,
+            provenance,
+            bundles=(output_filename, metric_filename, series_filename),
+        )
+        if artefacts:
+            cmec_output = cmec_output.model_copy(
+                update={"provenance": cmec_output.provenance.model_copy(update=artefacts)}
+            )
 
         cmec_output.dump_to_json(definition.to_output_path(output_filename))
         cmec_metric.dump_to_json(definition.to_output_path(metric_filename))
@@ -393,6 +423,63 @@ class ExecutionResult:
             Relative path to the file in the output directory
         """
         return self.definition.as_relative_path(filename)
+
+
+def _write_provenance_artefacts(
+    definition: ExecutionDefinition,
+    cmec_output: CMECOutput,
+    provenance: ExecutionProvenance | None,
+    *,
+    bundles: Sequence[str],
+) -> dict[str, str]:
+    """
+    Write the files that describe how an execution's outputs were made.
+
+    Each file is written independently, and a failure is logged rather than raised,
+    so that it never fails the execution.
+
+    Parameters
+    ----------
+    definition
+        The execution definition.
+    cmec_output
+        The output bundle, whose outputs the build step used.
+    provenance
+        The provenance built by the caller, or None to build the default document.
+    bundles
+        Filenames of the bundles the build step generates.
+
+    Returns
+    -------
+    :
+        Keys of the output bundle's provenance block mapped to the files written,
+        relative to the output directory.
+    """
+    artefacts: dict[str, str] = {}
+    try:
+        if provenance is None:
+            provenance = ExecutionProvenance(definition)
+            provenance.add_logged_steps()
+        if BUILD_RESULT_STEP not in provenance.steps:
+            outputs = [
+                info.filename
+                for attr in ("plots", "data", "html")
+                for info in (getattr(cmec_output, attr) or {}).values()
+            ]
+            step = ProvenanceStep(
+                name=BUILD_RESULT_STEP,
+                agent=provider_agent(definition.diagnostic.provider),
+                produces_data=False,
+                used=list(dict.fromkeys(outputs)),
+                generated=list(bundles),
+            )
+            step.ended = step.started
+            provenance.add_step(step)
+        artefacts[OutputCV.PROV_DOCUMENT.value] = provenance.write()
+    except Exception:
+        # The message names the directory, since an incomplete definition may be the cause
+        logger.exception(f"Could not write the provenance document in {definition.output_directory}")
+    return artefacts
 
 
 @frozen(hash=True)
@@ -746,6 +833,13 @@ class CommandLineDiagnostic(Diagnostic):
 
     provider: CommandLineDiagnosticProvider
 
+    provenance_tracks_outputs: ClassVar[bool] = True
+    """
+    Whether every file the command creates or changes in the output directory is recorded as its output.
+
+    Set this to False for tools that describe their outputs better in their own provenance records.
+    """
+
     def build_cmd(self, definition: ExecutionDefinition) -> Iterable[str]:
         """
         Build the command to run the diagnostic on the given configuration.
@@ -766,15 +860,25 @@ class CommandLineDiagnostic(Diagnostic):
         """
         Run the diagnostic on the given configuration.
 
+        The command is logged as the ``run-provider`` provenance step,
+        which used every input file (see [climate_ref_core.provenance.provenance_step]).
+
         Parameters
         ----------
         definition
             The configuration to run the diagnostic on.
-
-        Returns
-        -------
-        :
-            The result of running the diagnostic.
         """
-        cmd = self.build_cmd(definition)
-        self.provider.run(cmd)
+        cmd = list(self.build_cmd(definition))
+        with provenance_step(
+            definition,
+            "run-provider",
+            agent=provider_agent(self.provider),
+            track_outputs=self.provenance_tracks_outputs,
+        ) as step:
+            step.used = [
+                str(path)
+                for collection in definition.datasets.values()
+                for path in collection.datasets.get("path", ())
+            ]
+            step.parameters["command"] = shlex.join(cmd)
+            self.provider.run(cmd)

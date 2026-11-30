@@ -5,6 +5,8 @@ Capture operates on the **native set** of an execution (:func:`native_output_fil
 the files its bundles name plus its diagnostic's reconstruction inputs,
 not everything the execution wrote.
 Logs and other run artefacts change from run to run, so they are left out of the baseline.
+Files that :meth:`~climate_ref_core.diagnostics.Diagnostic.build_execution_result` derives
+from the native set (:data:`DERIVED_OUTPUT_FILES`) are left out too, because a replay rebuilds them.
 
 It produces two things:
 
@@ -24,8 +26,14 @@ import shutil
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from climate_ref_core.output_files import PlaceholderMap, copy_output_file, referenced_output_files
+from climate_ref_core.output_files import (
+    PROVENANCE_ARTEFACT_KEYS,
+    PlaceholderMap,
+    copy_output_file,
+    referenced_output_files,
+)
 from climate_ref_core.paths import safe_path
+from climate_ref_core.provenance import PROVENANCE_DOCUMENT, STEP_LOG, TIME_PLACEHOLDER
 
 from ._quantise import round_floats
 from .manifest import (
@@ -71,6 +79,27 @@ _REDACTED_PROVENANCE_PLATFORM_FIELDS: dict[str, str] = {
 _REDACTED_PROVENANCE_CONDA_FIELDS: dict[str, str] = {
     "Platform": "<CONDA_PLATFORM>",
 }
+
+DERIVED_OUTPUT_FILES: frozenset[str] = frozenset({PROVENANCE_DOCUMENT})
+"""
+Files, relative to the output directory, that building the result derives from other outputs.
+
+The native set leaves them out, because a replay rebuilds them from the files it does hold.
+"""
+
+# Step-log fields that change on every run, redacted so that the native digests are deterministic.
+_REDACTED_STEP_LOG_FIELDS: dict[str, str] = {
+    "started": TIME_PLACEHOLDER,
+    "ended": TIME_PLACEHOLDER,
+}
+
+_VERSION_PLACEHOLDER = "<VERSION>"
+"""Written over software versions in a captured step log, so that a release does not change native digests."""
+
+# The output bundle's lowercase provenance block, the only place provenance artefact keys live.
+_OUTPUT_PROVENANCE_KEY = "provenance"
+OUTPUT_BUNDLE_FILENAME = "output.json"
+"""Committed bundle file whose provenance block may hold REF provenance artefact keys."""
 
 _SOURCE_DIR_PLACEHOLDER = "<SOURCE_DIR>"
 
@@ -128,6 +157,80 @@ def _redact_provenance_fields(obj: object) -> bool:
     return changed
 
 
+def strip_provenance_artefact_keys(bundle: object) -> bool:
+    """
+    Remove the REF provenance artefact keys from an output bundle's ``provenance`` block, in place.
+
+    Only the keys in :data:`~climate_ref_core.output_files.PROVENANCE_ARTEFACT_KEYS`
+    (such as ``prov_document``) are removed, and only from the top-level ``provenance`` block.
+    Committed baselines leave them out, and comparisons drop them from the regenerated bundle,
+    both through this function so the two sides cannot drift.
+    The keys name files the framework always writes under fixed names,
+    which :func:`~climate_ref_core.output_files.referenced_output_files` and dedicated tests check.
+    Keeping them out of baselines means adding a new artefact key does not rewrite every committed bundle.
+
+    Parameters
+    ----------
+    bundle
+        A parsed output bundle; anything else is left unchanged.
+
+    Returns
+    -------
+    :
+        ``True`` if any key was removed.
+    """
+    if not isinstance(bundle, dict):
+        return False
+    block = bundle.get(_OUTPUT_PROVENANCE_KEY)
+    if not isinstance(block, dict):
+        return False
+    removed = [key for key in PROVENANCE_ARTEFACT_KEYS if key in block]
+    for key in removed:
+        del block[key]
+    return bool(removed)
+
+
+def _redact_version(name_version: str) -> str:
+    """Replace the version of a ``name==version`` string with a placeholder."""
+    name, separator, _ = name_version.partition("==")
+    return f"{name}=={_VERSION_PLACEHOLDER}" if separator else name_version
+
+
+def redact_step_log(path: Path) -> None:
+    """
+    Redact the run-specific fields of every step in a provenance step log, in place.
+
+    The step times change on every run, so they are replaced with
+    [TIME_PLACEHOLDER][climate_ref_core.provenance.TIME_PLACEHOLDER],
+    as :func:`_redact_provenance_fields` does for the dates in CMEC provenance blocks.
+    The versions of climate-ref, the wrapper package (``agent``) and the tools change with every release,
+    so they are replaced with ``<VERSION>``.
+    A document built from the redacted log has steps without times or versions.
+
+    Parameters
+    ----------
+    path
+        The step log ([STEP_LOG][climate_ref_core.provenance.STEP_LOG]).
+    """
+    lines = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if not line.strip():
+            continue
+        record = json.loads(line)
+        if isinstance(record, dict):
+            _redact_fields(record, _REDACTED_STEP_LOG_FIELDS)
+            if "ref_version" in record:
+                record["ref_version"] = _VERSION_PLACEHOLDER
+            if isinstance(record.get("agent"), str):
+                record["agent"] = _redact_version(record["agent"])
+            if isinstance(record.get("tools"), list):
+                record["tools"] = [
+                    _redact_version(tool) if isinstance(tool, str) else tool for tool in record["tools"]
+                ]
+        lines.append(json.dumps(record, sort_keys=True) + "\n")
+    path.write_text("".join(lines), encoding="utf-8")
+
+
 def _canonicalise_committed_bundle(regression_dir: Path) -> None:
     """
     Rewrite every committed JSON file into its portable, reproducible canonical form, in place.
@@ -135,6 +238,7 @@ def _canonicalise_committed_bundle(regression_dir: Path) -> None:
     For each file in :data:`COMMITTED_BUNDLE_FILES` that is present:
     round floats to a stable precision (:func:`~climate_ref_core.regression._quantise.round_floats`),
     redact host/user CMEC provenance (:func:`_redact_provenance_fields`),
+    drop the REF provenance artefact keys from ``output.json`` (:func:`strip_provenance_artefact_keys`),
     re-serialise with :data:`_COMMITTED_JSON_DUMP_KWARGS`,
     then redact the checkout-root prefix of in-repo command-line paths (:func:`_redact_source_paths`).
 
@@ -153,6 +257,8 @@ def _canonicalise_committed_bundle(regression_dir: Path) -> None:
             continue
         data = round_floats(json.loads(path.read_text(encoding="utf-8")))
         _redact_provenance_fields(data)
+        if filename == OUTPUT_BUNDLE_FILENAME:
+            strip_provenance_artefact_keys(data)
         # Terminate with a newline so the committed bytes match the manifest serialisation
         # (Manifest.save) and satisfy POSIX/end-of-file-fixer conventions.
         serialised = json.dumps(data, **_COMMITTED_JSON_DUMP_KWARGS) + "\n"  # type: ignore[arg-type]
@@ -240,6 +346,7 @@ def native_output_files(
     :attr:`~climate_ref_core.diagnostics.Diagnostic.reconstruction_inputs`,
     which :meth:`~climate_ref_core.diagnostics.Diagnostic.build_execution_result` re-scans,
     so a replay can rebuild the bundle from the stored files alone.
+    Files the build derives from these (:data:`DERIVED_OUTPUT_FILES`) are left out.
 
     Parameters
     ----------
@@ -263,7 +370,7 @@ def native_output_files(
             for match in sorted(output_directory.glob(glob))
             if match.is_file()
         )
-    return list(dict.fromkeys(files))
+    return [file for file in dict.fromkeys(files) if file.as_posix() not in DERIVED_OUTPUT_FILES]
 
 
 def copy_native_outputs(
@@ -275,6 +382,9 @@ def copy_native_outputs(
     """
     Copy the files a regression baseline stores (:func:`native_output_files`) into ``destination``.
 
+    A copied provenance step log has its run-specific fields redacted (:func:`redact_step_log`),
+    so that the stored files are the same for every run.
+
     Returns
     -------
     :
@@ -283,6 +393,8 @@ def copy_native_outputs(
     files = native_output_files(output_directory, result, reconstruction_inputs)
     for relpath in files:
         copy_output_file(output_directory, destination, ".", relpath)
+        if relpath.as_posix() == STEP_LOG:
+            redact_step_log(destination / relpath)
     return files
 
 

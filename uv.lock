@@ -950,6 +950,7 @@ dependencies = [
     { name = "numpy" },
     { name = "pandas" },
     { name = "pooch" },
+    { name = "prov" },
     { name = "psutil" },
     { name = "pyarrow" },
     { name = "pydantic" },
@@ -984,6 +985,7 @@ requires-dist = [
     { name = "numpy", specifier = ">=2.0.0" },
     { name = "pandas", specifier = ">=2.1.0" },
     { name = "pooch", specifier = ">=1.8.0,<2" },
+    { name = "prov", specifier = ">=3.0.0" },
     { name = "psutil", specifier = ">=5.9.8" },
     { name = "pyarrow", specifier = ">=17.0.0" },
     { name = "pydantic", specifier = ">=2.10.6" },
@@ -1133,6 +1135,7 @@ dev = [
     { name = "pip" },
     { name = "pre-commit" },
     { name = "prettyprinter" },
+    { name = "prov", extra = ["rdf"] },
     { name = "pytest" },
     { name = "pytest-celery" },
     { name = "pytest-cov" },
@@ -1195,6 +1198,7 @@ dev = [
     { name = "pip", specifier = ">=26.1.2" },
     { name = "pre-commit", specifier = ">=3.3.1" },
     { name = "prettyprinter", specifier = ">=0.18.0" },
+    { name = "prov", extras = ["rdf"], specifier = ">=3.0.0" },
     { name = "pytest", specifier = ">=9.0.3" },
     { name = "pytest-celery", specifier = ">=1.1.3" },
     { name = "pytest-cov", specifier = ">=4.0.0" },
@@ -3851,6 +3855,20 @@ wheels = [
 ]
 
 [[package]]
+name = "prov"
+version = "3.3.1"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/18/0a/10f1edf28f663b1f89b2e95500b79fba0c188d6e5f2cdd02c3c98147df7a/prov-3.3.1.tar.gz", hash = "sha256:b2807fef9ebff3c017dc27537a75029e27c7cfceab68cdc1a2fc8e92a81cb458", size = 530811, upload-time = "2026-11-24T18:45:59.755Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/4c/31/95ce10eaac296025321d0de263feb10c2e28c093d584c7d5ab595129944b/prov-3.3.1-py3-none-any.whl", hash = "sha256:eff788ad468540646142fa46bc186188fef45ef3cf9ec80bcb356f1cc689979a", size = 178748, upload-time = "2026-11-24T18:45:57.954Z" },
+]
+
+[package.optional-dependencies]
+rdf = [
+    { name = "rdflib" },
+]
+
+[[package]]
 name = "psutil"
 version = "7.2.2"
 source = { registry = "https://pypi.org/simple" }
@@ -4539,6 +4557,18 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/f6/45/eafb0bba0f9988f6a2520f9ca2df2c82ddfa8d67c95d6625452e97b204a5/questionary-2.1.1.tar.gz", hash = "sha256:3d7e980292bb0107abaa79c68dd3eee3c561b83a0f89ae482860b181c8bd412d", size = 25845, upload-time = "2025-08-28T19:00:20.851Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/3c/26/1062c7ec1b053db9e499b4d2d5bc231743201b74051c973dadeac80a8f43/questionary-2.1.1-py3-none-any.whl", hash = "sha256:a51af13f345f1cdea62347589fbb6df3b290306ab8930713bfae4d475a7d4a59", size = 36753, upload-time = "2025-08-28T19:00:19.56Z" },
+]
+
+[[package]]
+name = "rdflib"
+version = "7.6.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "pyparsing" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/98/f5/18bb77b7af9526add0c727a3b2048959847dc5fb030913e2918bf384fec3/rdflib-7.6.0.tar.gz", hash = "sha256:6c831288d5e4a5a7ece85d0ccde9877d512a3d0f02d7c06455d00d6d0ea379df", size = 4943826, upload-time = "2026-02-13T07:15:55.938Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/10/c2/6604a71269e0c1bd75656d5a001432d16f2cc5b8c057140ec797155c295e/rdflib-7.6.0-py3-none-any.whl", hash = "sha256:30c0a3ebf4c0e09215f066be7246794b6492e054e782d7ac2a34c9f70a15e0dd", size = 615416, upload-time = "2026-02-13T07:15:46.487Z" },
 ]
 
 [[package]]

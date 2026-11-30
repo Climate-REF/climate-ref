@@ -14,6 +14,7 @@ Of these, REF ingests the files named by a successful execution's bundles
 - the metric bundle
 - the output bundle
 - the files the output bundle references (plots/data/html)
+- the files its provenance block names, such as the execution's PROV document
 - the series bundle
 
 Only files in the results directory are accessed by the API/public.
@@ -33,10 +34,13 @@ from typing import TYPE_CHECKING
 from attrs import frozen
 
 from climate_ref_core.diagnostics import ensure_relative_path
-from climate_ref_core.pycmec.output import CMECOutput
+from climate_ref_core.pycmec.output import CMECOutput, OutputCV
 
 if TYPE_CHECKING:
     from climate_ref_core.diagnostics import ExecutionResult
+
+PROVENANCE_ARTEFACT_KEYS: tuple[str, ...] = (OutputCV.PROV_DOCUMENT.value,)
+"""REF-specific keys of the output bundle's provenance block that name a file in the output directory."""
 
 PLACEHOLDER_OUTPUT_DIR = "<OUTPUT_DIR>"
 """Placeholder substituted for the absolute execution output directory."""
@@ -58,6 +62,7 @@ SANITISED_FILE_GLOBS: tuple[str, ...] = (
     "*.yml",
     "*.html",
     "*.xml",
+    "*.jsonl",
 )
 """Text artefacts whose absolute paths are rewritten for portability.
 
@@ -258,6 +263,7 @@ def referenced_output_files(output_directory: Path, result: ExecutionResult) -> 
     - the metric bundle
     - the output bundle
     - every file it references (plots/data/html)
+    - every file its provenance block names (:data:`PROVENANCE_ARTEFACT_KEYS`)
     - the series bundle
 
     Parameters
@@ -294,6 +300,12 @@ def referenced_output_files(output_directory: Path, result: ExecutionResult) -> 
             filenames.extend(
                 output_info.filename for output_info in (getattr(cmec_output_bundle, attr) or {}).values()
             )
+        provenance_extras = cmec_output_bundle.provenance.model_extra or {}
+        filenames.extend(
+            provenance_extras[key]
+            for key in PROVENANCE_ARTEFACT_KEYS
+            if isinstance(provenance_extras.get(key), str)
+        )
     if result.series_filename:
         filenames.append(result.series_filename)
 

@@ -35,6 +35,8 @@ dependencies = [
     "rich",
     "loguru>=0.7.0",
     "pooch>=1.8.0,<2",
+    # W3C PROV documents of executions. 3.0 ships type hints and makes RDF, XML and graph support extras.
+    "prov>=3.0.0",
     "environs>=11",
     "pyyaml>=6.0.2",
     "psutil>=5.9.8",

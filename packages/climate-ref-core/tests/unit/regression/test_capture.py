@@ -12,13 +12,16 @@ from climate_ref_core.output_files import (
     PLACEHOLDER_TEST_DATA_DIR,
     PlaceholderMap,
 )
-from climate_ref_core.pycmec.output import CMECOutput
+from climate_ref_core.provenance import PROVENANCE_DOCUMENT, STEP_LOG, TIME_PLACEHOLDER
+from climate_ref_core.pycmec.output import CMECOutput, OutputCV
 from climate_ref_core.regression.capture import (
     _redact_source_paths,
     build_native_snapshot,
     copy_native_outputs,
     materialise_native,
     native_output_files,
+    redact_step_log,
+    strip_provenance_artefact_keys,
     write_committed_bundle,
 )
 from climate_ref_core.regression.manifest import COMMITTED_BUNDLE_FILES, NativeEntry, sha256_file
@@ -355,6 +358,147 @@ def test_copy_native_outputs(tmp_path):
         "bundle.json",
         "run/a/provenance.yml",
     ]
+
+
+def test_native_output_files_leaves_out_provenance_document(tmp_path):
+    # The PROV document is rebuilt from the other native files on replay, so it is not stored,
+    # although the output bundle names it and the results copy requires it
+    base = _seed_execution(tmp_path, "frag", output_dir=tmp_path, test_data_dir=tmp_path)
+    bundle = CMECOutput.create_template()
+    bundle["provenance"][OutputCV.PROV_DOCUMENT.value] = PROVENANCE_DOCUMENT
+    (base / "output.json").write_text(json.dumps(bundle))
+    _touch(base, PROVENANCE_DOCUMENT)
+    result = _FakeResult("diagnostic.json", "output.json", "series.json")
+
+    files = native_output_files(base, result, ("*.json",))
+
+    assert PROVENANCE_DOCUMENT not in [p.as_posix() for p in files]
+    assert [p.as_posix() for p in files] == ["diagnostic.json", "output.json", "series.json"]
+
+
+def _step_record(started, ended):
+    return {
+        "name": "run-provider",
+        "agent": "climate-ref-example==1.0",
+        "started": started,
+        "ended": ended,
+        "used": ["/data/tas.nc"],
+    }
+
+
+def test_redact_step_log(tmp_path):
+    log = tmp_path / STEP_LOG
+    log.write_text(
+        "\n".join(
+            json.dumps(record)
+            for record in (
+                _step_record("2026-11-30T10:00:00+00:00", "2026-11-30T10:05:00+00:00"),
+                _step_record("2026-11-30T10:05:00+00:00", ""),
+            )
+        )
+        + "\n\n"
+    )
+
+    redact_step_log(log)
+
+    records = [json.loads(line) for line in log.read_text().splitlines()]
+    expected = _step_record(TIME_PLACEHOLDER, TIME_PLACEHOLDER) | {"agent": "climate-ref-example==<VERSION>"}
+    assert records == [expected] * 2
+    assert log.read_text().endswith("}\n")
+
+
+def test_redact_step_log_versions(tmp_path):
+    # A release bump changes these, which must not change the stored step log
+    log = tmp_path / STEP_LOG
+    record = _step_record("", "") | {
+        "ref_version": "0.20.5",
+        "tools": ["esmvaltool==2.12.0", "no-version"],
+    }
+    log.write_text(json.dumps(record) + "\n")
+
+    redact_step_log(log)
+
+    (redacted,) = [json.loads(line) for line in log.read_text().splitlines()]
+    assert redacted["ref_version"] == "<VERSION>"
+    assert redacted["agent"] == "climate-ref-example==<VERSION>"
+    assert redacted["tools"] == ["esmvaltool==<VERSION>", "no-version"]
+    assert redacted["used"] == record["used"]
+
+
+def test_copy_native_outputs_redacts_step_log(tmp_path):
+    # Two runs that differ only in their step times and versions store identical step logs
+    digests = []
+    runs = (("2026-11-30T10:00:00+00:00", "0.20.5"), ("2026-12-01T09:00:00+00:00", "0.21.0"))
+    for run, (started, version) in enumerate(runs):
+        source = tmp_path / f"execution{run}"
+        _touch(source, "bundle.json")
+        record = _step_record(started, started) | {
+            "agent": f"climate-ref-example=={version}",
+            "ref_version": version,
+        }
+        (source / STEP_LOG).write_text(json.dumps(record) + "\n")
+        destination = tmp_path / f"slot{run}"
+
+        copied = copy_native_outputs(source, destination, _FakeResult("bundle.json"), (STEP_LOG,))
+
+        assert [p.as_posix() for p in copied] == ["bundle.json", STEP_LOG]
+        # The execution's own log keeps its times
+        assert started in (source / STEP_LOG).read_text()
+        digests.append(sha256_file(destination / STEP_LOG))
+    assert digests[0] == digests[1]
+
+
+class TestStripProvenanceArtefactKeys:
+    def test_removes_only_artefact_keys_from_provenance_block(self):
+        bundle = CMECOutput.create_template()
+        bundle["provenance"][OutputCV.PROV_DOCUMENT.value] = PROVENANCE_DOCUMENT
+        bundle["provenance"]["custom"] = "kept"
+        bundle["data"] = {"d": {"filename": "x.nc", OutputCV.PROV_DOCUMENT.value: "kept too"}}
+        expected = json.loads(json.dumps(bundle))
+        del expected["provenance"][OutputCV.PROV_DOCUMENT.value]
+
+        assert strip_provenance_artefact_keys(bundle)
+        assert bundle == expected
+
+    @pytest.mark.parametrize(
+        "bundle",
+        [
+            CMECOutput.create_template(),
+            {"PROVENANCE": {OutputCV.PROV_DOCUMENT.value: PROVENANCE_DOCUMENT}},
+            {"provenance": "not a block"},
+            [{"provenance": {OutputCV.PROV_DOCUMENT.value: PROVENANCE_DOCUMENT}}],
+            None,
+        ],
+    )
+    def test_leaves_other_objects_unchanged(self, bundle):
+        before = json.dumps(bundle)
+
+        assert not strip_provenance_artefact_keys(bundle)
+        assert json.dumps(bundle) == before
+
+
+def test_write_committed_bundle_leaves_out_provenance_artefact_keys(tmp_path):
+    output_dir = (tmp_path / "scratch" / "frag").resolve()
+    source = _seed_execution(tmp_path / "scratch", "frag", output_dir=output_dir, test_data_dir=tmp_path)
+    bundle = CMECOutput.create_template()
+    bundle["provenance"][OutputCV.PROV_DOCUMENT.value] = PROVENANCE_DOCUMENT
+    (source / "output.json").write_text(json.dumps(bundle))
+    without_key = tmp_path / "without"
+    (without_key / "frag").mkdir(parents=True)
+    for filename in ("diagnostic.json", "series.json"):
+        (without_key / "frag" / filename).write_bytes((source / filename).read_bytes())
+    (without_key / "frag" / "output.json").write_text(json.dumps(CMECOutput.create_template()))
+    placeholders = PlaceholderMap.for_baseline(test_data_dir=tmp_path).with_output(output_dir)
+
+    digests = write_committed_bundle(source, tmp_path / "regression", placeholders=placeholders)
+    digests_without_key = write_committed_bundle(
+        without_key / "frag", tmp_path / "regression-without", placeholders=placeholders
+    )
+
+    committed = json.loads((tmp_path / "regression" / "output.json").read_text())
+    assert OutputCV.PROV_DOCUMENT.value not in committed["provenance"]
+    # A bundle that names the PROV document gives the same committed bytes as one from before the key
+    assert digests["output.json"] == digests_without_key["output.json"]
 
 
 def test_build_native_snapshot_digests_relpaths(tmp_path):

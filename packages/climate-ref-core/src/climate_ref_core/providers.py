@@ -18,6 +18,7 @@ import os
 import shutil
 import stat
 import subprocess
+import sys
 from abc import abstractmethod
 from collections.abc import Iterable, Sequence
 from contextlib import AbstractContextManager
@@ -39,6 +40,7 @@ from climate_ref_core.exceptions import (
     InvalidProviderException,
 )
 from climate_ref_core.logging import execution_log_only
+from climate_ref_core.provenance import provider_agent
 
 
 def _slugify(value: str) -> str:
@@ -373,6 +375,49 @@ class DiagnosticProvider:
         """
         return None
 
+    def _package_directory(self) -> Path | None:
+        """
+        Directory of the Python package that implements this provider.
+
+        This is the top-level package of the module that defines the provider's class.
+        A provider that is an instance of a class from climate-ref-core is identified by
+        the package of its first registered diagnostic instead,
+        and has no package before a diagnostic is registered.
+        """
+        module_name = type(self).__module__
+        if module_name.split(".")[0] == __name__.split(".")[0]:
+            if not self._diagnostics:
+                return None
+            module_name = next(iter(self._diagnostics.values())).__module__
+        package = sys.modules.get(module_name.split(".")[0])
+        filename = getattr(package, "__file__", None)
+        if filename is None:
+            return None
+        return Path(filename).parent
+
+    def provenance_roots(self) -> dict[str, str]:
+        """
+        Absolute directories of this provider's software, mapped to portable references.
+
+        Provenance documents replace these directories in every path they record,
+        so that no path of the machine that ran an execution leaks into them.
+        Keys and values end with ``/``.
+
+        The default maps the directory of the provider's Python package to
+        ``package:<wrapper>==<version>/`` (see [climate_ref_core.provenance.provider_agent]).
+        Override this to add directories such as a data registry,
+        and keep the directories of the parent class.
+
+        Returns
+        -------
+        :
+            Absolute directories mapped to ``registry:``, ``package:`` or ``software:`` references
+        """
+        directory = self._package_directory()
+        if directory is None:
+            return {}
+        return {f"{directory}/": f"package:{provider_agent(self)}/"}
+
 
 def import_provider(fqn: str) -> DiagnosticProvider:
     """
@@ -657,6 +702,18 @@ class CondaDiagnosticProvider(CommandLineDiagnosticProvider):
         """Configure the provider."""
         super().configure(config)
         self.prefix = config.paths.software / "conda"
+
+    def provenance_roots(self) -> dict[str, str]:
+        """
+        Absolute directories of this provider's software, mapped to portable references.
+
+        Adds the root of the conda environments, once configured, as ``software:conda/``
+        to the directories of :meth:`DiagnosticProvider.provenance_roots`.
+        """
+        roots = super().provenance_roots()
+        if self._prefix is not None:
+            roots[f"{self._prefix}/"] = "software:conda/"
+        return roots
 
     def _is_stale(self, path: Path) -> bool:
         """Check if a file is older than `MICROMAMBA_MAX_AGE`.

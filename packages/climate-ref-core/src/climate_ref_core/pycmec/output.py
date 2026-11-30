@@ -46,6 +46,8 @@ class OutputCV(Enum):
     # REF-specific additions
     # These are not part of the CMEC standard
     DIMENSIONS = "dimensions"
+    PROV_DOCUMENT = "prov_document"
+    """Key of the provenance block that names the execution's W3C PROV document"""
 
 
 class OutputProvenance(BaseModel):

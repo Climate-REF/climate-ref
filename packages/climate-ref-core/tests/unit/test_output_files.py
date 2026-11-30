@@ -1,5 +1,6 @@
 """Unit tests for :mod:`climate_ref_core.output_files`."""
 
+import json
 from pathlib import Path
 
 import pytest
@@ -14,7 +15,7 @@ from climate_ref_core.output_files import (
     copy_output_file,
     referenced_output_files,
 )
-from climate_ref_core.pycmec.output import CMECOutput
+from climate_ref_core.pycmec.output import CMECOutput, OutputCV
 
 
 def test_sanitise_and_expand_round_trip(tmp_path):
@@ -312,6 +313,20 @@ def test_referenced_output_files(tmp_path):
         "index.html",
         "series.json",
     ]
+
+
+def test_referenced_output_files_includes_provenance_document(tmp_path):
+    # The PROV document named in the provenance block is ingested and copied like the bundles
+    output_directory = tmp_path / "frag"
+    _write_output_bundle(tmp_path, "frag", "output.json", referenced=[("plots", "fig1", "fig_1.png")])
+    bundle = json.loads((output_directory / "output.json").read_text())
+    bundle["provenance"][OutputCV.PROV_DOCUMENT.value] = "provenance.json"
+    (output_directory / "output.json").write_text(json.dumps(bundle))
+    result = _FakeResult(metric_bundle_filename="bundle.json", output_bundle_filename="output.json")
+
+    files = referenced_output_files(output_directory, result)
+
+    assert [p.as_posix() for p in files] == ["bundle.json", "output.json", "fig_1.png", "provenance.json"]
 
 
 def test_referenced_output_files_accepts_absolute_filenames(tmp_path):

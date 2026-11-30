@@ -161,6 +161,15 @@ so turning it off leaves that command without new samples.
 Set it to `false` where the sampling thread is unwelcome,
 for example in a memory-constrained container or a profiling run.
 
+### `REF_PROVENANCE_BASE_URI`
+
+Base address of the identifiers in the provenance documents (`provenance.json`) that executions write.
+Each execution's records are identified below `<base>executions/<output fragment>/`,
+so documents from different deployments can be combined without their identifiers clashing.
+Set this to an address that is unique to the deployment, such as its public API address.
+
+This defaults to `https://climate-ref.org/deployments/unnamed/`.
+
 ### `REF_TEST_DATA_DIR`
 
 Override the location of the test data directory.

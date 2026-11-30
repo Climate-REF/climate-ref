@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from climate_ref_core.pycmec.output import CMECOutput, OutputCV
 from climate_ref_core.regression.compare import (
     Tolerance,
     assert_bundle_regression,
@@ -351,3 +352,42 @@ class TestAssertBundleRegressionKeySanitisation:
             tol=TOL,
             replacements={output_dir: "<OUTPUT_DIR>"},
         )
+
+
+class TestProvenanceArtefactKeys:
+    """A regenerated ``output.json`` drops the REF provenance artefact keys that baselines leave out."""
+
+    def _bundle(self, **extra: str) -> dict[str, object]:
+        bundle = CMECOutput.create_template()
+        bundle["provenance"].update(extra)
+        return bundle
+
+    def test_regenerated_output_bundle_with_key_matches_baseline(self, tmp_path: Path) -> None:
+        expected = tmp_path / "expected" / "output.json"
+        actual = tmp_path / "actual" / "output.json"
+        expected.parent.mkdir()
+        actual.parent.mkdir()
+        _write_json(expected, self._bundle())
+        _write_json(actual, self._bundle(**{OutputCV.PROV_DOCUMENT.value: "provenance.json"}))
+
+        assert_bundle_regression(expected, actual, slug="test-diag", tol=TOL, replacements={})
+
+    def test_other_provenance_keys_still_compared(self, tmp_path: Path) -> None:
+        expected = tmp_path / "expected" / "output.json"
+        actual = tmp_path / "actual" / "output.json"
+        expected.parent.mkdir()
+        actual.parent.mkdir()
+        _write_json(expected, self._bundle())
+        _write_json(actual, self._bundle(other="provenance.json"))
+
+        with pytest.raises(AssertionError, match="unexpected extra keys"):
+            assert_bundle_regression(expected, actual, slug="test-diag", tol=TOL, replacements={})
+
+    def test_only_output_bundle_is_stripped(self, tmp_path: Path) -> None:
+        expected = tmp_path / "expected.json"
+        actual = tmp_path / "actual.json"
+        _write_json(expected, self._bundle())
+        _write_json(actual, self._bundle(**{OutputCV.PROV_DOCUMENT.value: "provenance.json"}))
+
+        with pytest.raises(AssertionError, match="prov_document"):
+            assert_bundle_regression(expected, actual, slug="test-diag", tol=TOL, replacements={})

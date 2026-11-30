@@ -6,7 +6,12 @@ import pandas as pd
 import pytest
 from attr import evolve
 
-from climate_ref_core.datasets import FacetFilter, SourceDatasetType
+from climate_ref_core.datasets import (
+    DatasetCollection,
+    ExecutionDatasetCollection,
+    FacetFilter,
+    SourceDatasetType,
+)
 from climate_ref_core.diagnostics import (
     CommandLineDiagnostic,
     DataRequirement,
@@ -15,6 +20,7 @@ from climate_ref_core.diagnostics import (
     ExecutionResult,
     ensure_relative_path,
 )
+from climate_ref_core.provenance import STEP_LOG, ProvenanceStep
 from climate_ref_core.providers import CommandLineDiagnosticProvider, DiagnosticProvider
 from climate_ref_core.pycmec.metric import CMECMetric
 from climate_ref_core.pycmec.output import CMECOutput
@@ -163,7 +169,7 @@ class TestDiagnostic:
 
 
 class TestCommandLineDiagnostic:
-    def test_run(self, mocker):
+    def test_run(self, mocker, tmp_path):
         mocker.patch.object(
             CommandLineDiagnosticProvider,
             "run",
@@ -173,8 +179,15 @@ class TestCommandLineDiagnostic:
         provider = CommandLineDiagnosticProvider("provider_name", "v0.23")
 
         diagnostic_result = mocker.sentinel.result
-        cmd = mocker.sentinel.cmd
-        run_definition = mocker.sentinel.definition
+        cmd = ["run-diagnostic", "--input", "a file.nc"]
+        datasets = ExecutionDatasetCollection(
+            {
+                SourceDatasetType.CMIP6: DatasetCollection(
+                    pd.DataFrame({"instance_id": ["dataset"], "path": [str(tmp_path / "in" / "tas.nc")]}),
+                    "instance_id",
+                )
+            }
+        )
 
         class TestDiagnostic(CommandLineDiagnostic):
             name = "test-diagnostic"
@@ -183,7 +196,7 @@ class TestCommandLineDiagnostic:
 
             def build_cmd(self, definition):
                 assert definition == run_definition
-                return cmd
+                return iter(cmd)
 
             def build_execution_result(self, definition):
                 assert definition == run_definition
@@ -191,11 +204,26 @@ class TestCommandLineDiagnostic:
 
         diagnostic = TestDiagnostic()
         provider.register(diagnostic)
+        run_definition = ExecutionDefinition(
+            diagnostic=diagnostic,
+            key="key",
+            datasets=datasets,
+            root_directory=tmp_path,
+            output_directory=tmp_path / "out",
+        )
 
         result = diagnostic.run(run_definition)
 
         provider.run.assert_called_with(cmd)
         assert result == diagnostic_result
+
+        # The command is logged as a provenance step that used every input file
+        (line,) = (tmp_path / "out" / STEP_LOG).read_text().splitlines()
+        step = ProvenanceStep.from_record(json.loads(line))
+        assert step.name == "run-provider"
+        assert step.agent == "climate-ref-provider_name==v0.23"
+        assert step.used == [str(tmp_path / "in" / "tas.nc")]
+        assert step.parameters == {"command": "run-diagnostic --input 'a file.nc'"}
 
 
 class TestDiagnosticRun:

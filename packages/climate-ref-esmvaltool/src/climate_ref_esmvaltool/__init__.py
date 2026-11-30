@@ -84,6 +84,18 @@ class ESMValToolProvider(CondaDiagnosticProvider):
             return False
         return True
 
+    def provenance_roots(self) -> dict[str, str]:
+        """
+        Absolute directories of this provider's software and data, mapped to portable references.
+
+        Adds the directory of the ESMValTool reference data registry as
+        ``registry:esmvaltool-datasets/``, so that a reference file ESMValTool read from it
+        is identified by its registry key, to the directories of the parent class.
+        """
+        roots = super().provenance_roots()
+        roots[f"{registry_data_root().parent}/"] = f"registry:{_DATASETS_REGISTRY_NAME}/"
+        return roots
+
     def get_data_path(self) -> Path | None:
         """Get the path where ESMValTool data is cached."""
         return resolve_cache_dir("esmvaltool")

@@ -1,7 +1,8 @@
+import copy
 import fnmatch
 import shutil
 from abc import abstractmethod
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any, ClassVar
 
@@ -15,18 +16,37 @@ from loguru import logger
 from climate_ref_core.dataset_registry import dataset_registry_manager
 from climate_ref_core.datasets import ExecutionDatasetCollection, SourceDatasetType
 from climate_ref_core.diagnostics import (
+    BUILD_RESULT_STEP,
     CommandLineDiagnostic,
     ExecutionDefinition,
     ExecutionResult,
 )
 from climate_ref_core.metric_values.typing import MetricValueKind, SeriesMetricValue
+from climate_ref_core.provenance import (
+    STEP_LOG,
+    ExecutionProvenance,
+    ProvenanceStep,
+    provenance_step,
+    provider_agent,
+)
 from climate_ref_core.pycmec.metric import CMECMetric, MetricCV
 from climate_ref_core.pycmec.output import CMECOutput, OutputCV
+from climate_ref_esmvaltool.provenance import (
+    CLIMATE_DATA_DIR,
+    PROVENANCE_GLOBS,
+    REFERENCE_DATA_DIR,
+    STAGE_INPUTS_STEP,
+    import_esmvaltool_provenance,
+    read_esmvaltool_provenance,
+    reconstructed_stage_inputs,
+)
 from climate_ref_esmvaltool.recipe import (
+    _RECIPES_REGISTRY_NAME,
     fix_annual_statistics_keep_year,
     load_recipe,
     prepare_climate_data,
     prepare_reference_data,
+    recipe_hash,
     rewrite_mip_for_cmip7,
 )
 from climate_ref_esmvaltool.types import MetricBundleArgs, OutputBundleArgs, Recipe
@@ -122,9 +142,18 @@ class ESMValToolDiagnostic(CommandLineDiagnostic):
 
     base_recipe: ClassVar[str]
 
-    reconstruction_inputs = (f"executions/{_STABLE_SESSION_NAME}/{_PROVENANCE_GLOB}",)
-    """Raw provenance YAML that :meth:`build_execution_result` re-scans to discover the run's outputs.
+    provenance_tracks_outputs = False
+    """ESMValTool's own PROV documents describe its outputs better than a scan of the output directory."""
 
+    reconstruction_inputs = (
+        f"executions/{_STABLE_SESSION_NAME}/{_PROVENANCE_GLOB}",
+        *(f"executions/{_STABLE_SESSION_NAME}/{glob}" for glob in PROVENANCE_GLOBS),
+        STEP_LOG,
+    )
+    """Raw provenance that :meth:`build_execution_result` re-scans to rebuild the run's bundles.
+
+    The provenance YAML lists the run's outputs,
+    and ESMValTool's PROV-XML documents and the REF's provenance step log make up the PROV document.
     These files are not referenced by the CMEC output bundle, so the regression native set would not
     include them; declaring them here persists them into the baseline so a ``replay`` can rebuild the
     bundle. ``prepare_regression_output`` first stabilises the timestamped session directory to
@@ -241,7 +270,7 @@ class ESMValToolDiagnostic(CommandLineDiagnostic):
             shutil.rmtree(stable_dir)
         session_dir.rename(stable_dir)
 
-        for pattern in ("*.json", "*.yml", "*.yaml", "*.txt", "*.html"):
+        for pattern in ("*.json", "*.yml", "*.yaml", "*.txt", "*.html", "*.xml"):
             for file in stable_dir.rglob(pattern):
                 content = file.read_text(encoding="utf-8")
                 if old_name in content:
@@ -250,6 +279,10 @@ class ESMValToolDiagnostic(CommandLineDiagnostic):
     def write_recipe(self, definition: ExecutionDefinition) -> Path:
         """
         Update the ESMValTool recipe for the diagnostic and write it to file.
+
+        This is logged as the ``write-recipe`` provenance step,
+        which used the base recipe from the recipes registry,
+        and lists the edits that changed it.
 
         Parameters
         ----------
@@ -261,38 +294,66 @@ class ESMValToolDiagnostic(CommandLineDiagnostic):
         :
             The path to the written recipe.
         """
-        input_files = {
-            project: dataset_collection.datasets
-            for project, dataset_collection in definition.datasets.items()
-        }
-        recipe = load_recipe(self.base_recipe)
-        self.update_recipe(recipe, input_files)
-        self.reduce_recipe_for_regression_fixture(recipe, definition)
-        rewrite_mip_for_cmip7(recipe)
-        fix_annual_statistics_keep_year(recipe)
-        recipe_txt = yaml.safe_dump(recipe, sort_keys=False)
-        logger.info(f"Using ESMValTool recipe:\n{recipe_txt}")
-        recipe_path = definition.to_output_path("recipe.yml")
-        with recipe_path.open("w", encoding="utf-8") as file:
-            file.write(recipe_txt)
+        with provenance_step(definition, "write-recipe", agent=provider_agent(self.provider)) as step:
+            step.used.append(f"registry:{_RECIPES_REGISTRY_NAME}/{self.base_recipe}")
+            digest = recipe_hash(self.base_recipe)
+            if digest is not None:
+                step.parameters["base_recipe_hash"] = digest
+
+            input_files = {
+                project: dataset_collection.datasets
+                for project, dataset_collection in definition.datasets.items()
+            }
+            recipe = load_recipe(self.base_recipe)
+            edits: list[tuple[str, Callable[[Recipe], object]]] = [
+                (
+                    f"{type(self).__name__}.update_recipe",
+                    lambda recipe: self.update_recipe(recipe, input_files),
+                ),
+                (
+                    f"{type(self).__name__}.reduce_recipe_for_regression_fixture",
+                    lambda recipe: self.reduce_recipe_for_regression_fixture(recipe, definition),
+                ),
+                ("rewrite_mip_for_cmip7", rewrite_mip_for_cmip7),
+                ("fix_annual_statistics_keep_year", fix_annual_statistics_keep_year),
+            ]
+            applied = []
+            for name, edit in edits:
+                before = copy.deepcopy(recipe)
+                edit(recipe)
+                if recipe != before:
+                    applied.append(name)
+            step.parameters["edits"] = ", ".join(applied)
+
+            recipe_txt = yaml.safe_dump(recipe, sort_keys=False)
+            logger.info(f"Using ESMValTool recipe:\n{recipe_txt}")
+            recipe_path = definition.to_output_path("recipe.yml")
+            with recipe_path.open("w", encoding="utf-8") as file:
+                file.write(recipe_txt)
+            step.generated.append(str(recipe_path))
         return recipe_path
 
     @staticmethod
-    def _reference_data_root(definition: ExecutionDefinition) -> Path:
+    def _reference_data_root(definition: ExecutionDefinition) -> tuple[Path, dict[Path, str]]:
         """Return the directory ESMValCore should read OBS/OBS6/native6/obs4MIPs data from.
 
         A diagnostic that requested reference data gets a tree holding just its selection.
         One that did not gets the whole downloaded registry.
+
+        Returns
+        -------
+        :
+            The directory, and the links created in it mapped to the files they point at.
         """
         if SourceDatasetType.ESMValToolReference in definition.datasets:
-            reference_data = definition.to_output_path("reference_data")
-            prepare_reference_data(
+            reference_data = definition.to_output_path(REFERENCE_DATA_DIR)
+            links = prepare_reference_data(
                 definition.datasets[SourceDatasetType.ESMValToolReference].datasets,
                 reference_data_dir=reference_data,
             )
-            return reference_data
+            return reference_data, links
 
-        return registry_data_root()
+        return registry_data_root(), {}
 
     def build_cmd(self, definition: ExecutionDefinition) -> Iterable[str]:
         """
@@ -309,19 +370,24 @@ class ESMValToolDiagnostic(CommandLineDiagnostic):
             The result of running the diagnostic.
         """
         recipe_path = self.write_recipe(definition)
-        climate_data = definition.to_output_path("climate_data")
+        climate_data = definition.to_output_path(CLIMATE_DATA_DIR)
 
-        # ESMValCore finds reference data from its own DRS templates,
-        # so it gets its own rootpaths rather than sharing the instance_id tree that model data uses.
-        data_dir = self._reference_data_root(definition)
+        with provenance_step(definition, STAGE_INPUTS_STEP, agent=provider_agent(self.provider)) as step:
+            step.parameters["method"] = "symlink"
+            # ESMValCore finds reference data from its own DRS templates,
+            # so it gets its own rootpaths rather than sharing the instance_id tree that model data uses.
+            data_dir, links = self._reference_data_root(definition)
 
-        for source_type, metric_dataset in definition.datasets.items():
-            if source_type == SourceDatasetType.ESMValToolReference:
-                continue
-            prepare_climate_data(
-                metric_dataset.datasets,
-                climate_data_dir=climate_data,
-            )
+            for source_type, metric_dataset in definition.datasets.items():
+                if source_type == SourceDatasetType.ESMValToolReference:
+                    continue
+                links.update(
+                    prepare_climate_data(
+                        metric_dataset.datasets,
+                        climate_data_dir=climate_data,
+                    )
+                )
+            step.derivations = [(str(link), source) for link, source in links.items()]
 
         _local_source = "esmvalcore.io.local.LocalDataSource"
         config: dict[str, Any] = {
@@ -469,8 +535,8 @@ class ESMValToolDiagnostic(CommandLineDiagnostic):
         else:
             input_selectors = {}
 
-        # Add the plots and data files
-        series = []
+        # Add the plots and data files, and the series extracted from each file
+        series_by_file: dict[str, list[SeriesMetricValue]] = {}
         plot_suffixes = {".png", ".jpg", ".pdf", ".ps"}
         # Sort metadata files for stable processing
         metadata_files = sorted(result_dir.glob(_PROVENANCE_GLOB))
@@ -498,7 +564,7 @@ class ESMValToolDiagnostic(CommandLineDiagnostic):
                     OutputCV.DESCRIPTION.value: "",
                     OutputCV.DIMENSIONS.value: dimensions,
                 }
-                series.extend(
+                series_by_file.setdefault(str(relative_path), []).extend(
                     self._extract_series_from_file(
                         definition,
                         filename,
@@ -538,8 +604,82 @@ class ESMValToolDiagnostic(CommandLineDiagnostic):
             definition,
             cmec_output_bundle=output_bundle,
             cmec_metric_bundle=metric_bundle,
-            series=series,
+            series=[value for values in series_by_file.values() for value in values],
+            provenance=self._build_provenance(
+                definition,
+                result_dir,
+                output_bundle,
+                series_sources=[filename for filename, values in series_by_file.items() if values],
+            ),
         )
+
+    def _build_provenance(
+        self,
+        definition: ExecutionDefinition,
+        result_dir: Path,
+        output_bundle: CMECOutput,
+        series_sources: Iterable[str],
+    ) -> ExecutionProvenance | None:
+        """
+        Build the execution's provenance, with ESMValTool's own records.
+
+        The document holds the steps in the step log,
+        a reconstructed ``stage-inputs`` step for executions that did not log one,
+        ESMValTool's PROV documents (see [climate_ref_esmvaltool.provenance]),
+        and a ``build-result`` step that used every output the bundle names
+        and derives the series bundle from the files the series were extracted from.
+
+        Parameters
+        ----------
+        definition
+            A description of the information needed for this execution of the diagnostic
+        result_dir
+            The ESMValTool session directory
+        output_bundle
+            The output bundle
+        series_sources
+            Files series were extracted from, relative to the output directory
+
+        Returns
+        -------
+        :
+            The provenance, or None if it could not be built,
+            so that the default document is written and the execution does not fail
+        """
+        try:
+            agent = provider_agent(self.provider)
+            provenance = ExecutionProvenance(definition)
+            provenance.add_logged_steps()
+            if STAGE_INPUTS_STEP not in provenance.steps:
+                provenance.add_step(reconstructed_stage_inputs(provenance, agent))
+            native = read_esmvaltool_provenance(result_dir)
+            if native is None:
+                logger.info(f"No ESMValTool provenance documents found in {result_dir}")
+            else:
+                import_esmvaltool_provenance(provenance, native)
+
+            outputs = [
+                info.filename
+                for attr in ("plots", "data", "html")
+                for info in (getattr(output_bundle, attr) or {}).values()
+            ]
+            step = ProvenanceStep(
+                name=BUILD_RESULT_STEP,
+                agent=agent,
+                produces_data=False,
+                used=list(dict.fromkeys(outputs)),
+                generated=["output.json", "diagnostic.json"],
+                derivations=[("series.json", source) for source in dict.fromkeys(series_sources)],
+            )
+            step.ended = step.started
+            provenance.add_step(step)
+        except Exception:
+            logger.exception(
+                f"Could not build the ESMValTool provenance in {definition.output_directory}, "
+                "writing the default document instead"
+            )
+            return None
+        return provenance
 
     def _extract_series_from_file(
         self,

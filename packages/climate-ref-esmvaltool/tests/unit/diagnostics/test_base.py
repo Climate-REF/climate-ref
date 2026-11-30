@@ -1,6 +1,8 @@
 import json
+from pathlib import Path
 
 import attrs
+import climate_ref_esmvaltool
 import climate_ref_esmvaltool.diagnostics.base
 import numpy as np
 import pandas
@@ -12,13 +14,24 @@ from climate_ref_esmvaltool.diagnostics.regional_historical_changes import (
     RegionalHistoricalTimeSeries,
     _region_to_filename,
 )
+from climate_ref_esmvaltool.provenance import staged_input_links
+from climate_ref_esmvaltool.recipe import _RECIPES_REGISTRY_NAME
 from climate_ref_esmvaltool.types import Recipe
+from prov.model import ProvDocument
 
 from climate_ref_core.datasets import DatasetCollection, ExecutionDatasetCollection, SourceDatasetType
 from climate_ref_core.diagnostics import CommandLineDiagnostic, ExecutionDefinition
 from climate_ref_core.metric_values import SeriesMetricValue as SeriesMetricValueType
 from climate_ref_core.metric_values.typing import SeriesDefinition
 from climate_ref_core.output_files import PlaceholderMap
+from climate_ref_core.provenance import (
+    PROVENANCE_DOCUMENT,
+    SOFTWARE,
+    STEP_LOG,
+    ExecutionProvenance,
+    ProvenanceStep,
+    lineage,
+)
 from climate_ref_core.pycmec.controlled_vocabulary import CV
 from climate_ref_core.pycmec.output import OutputCV
 from climate_ref_core.regression import copy_native_outputs
@@ -27,6 +40,8 @@ from climate_ref_core.regression import copy_native_outputs
 @pytest.fixture
 def mock_diagnostic():
     class MockDiagnostic(ESMValToolDiagnostic):
+        name = "Mock"
+        slug = "mock"
         base_recipe = "examples/recipe_python.yml"
 
         def update_recipe(
@@ -36,7 +51,10 @@ def mock_diagnostic():
         ) -> None:
             pass
 
-    return MockDiagnostic()
+    diagnostic = MockDiagnostic()
+    # Provenance names the provider's wrapper package, so the diagnostic needs one
+    diagnostic.provider = climate_ref_esmvaltool.provider
+    return diagnostic
 
 
 @pytest.mark.parametrize("data_dir_exists", [True, False])
@@ -590,3 +608,283 @@ def test_series_values_rejects_ambiguous_files():
     ds = xr.Dataset({"a": ("time", [1.0]), "b": ("time", [2.0])})
     with pytest.raises(KeyError, match="No variable named 'siconc'"):
         series_values(ds, "siconc")
+
+
+_ESMVALTOOL_VERSION = "2.99.0"
+_SESSION = "recipe_20260101_000000"
+
+
+def _definition_with_two_activities(definition: ExecutionDefinition) -> ExecutionDefinition:
+    """The definition with its ``tas`` dataset in an activity directory with a space, like C4MIP CDRMIP."""
+    collection = definition.datasets[SourceDatasetType.CMIP6]
+    frame = collection.datasets.copy()
+    frame["instance_id"] = frame["instance_id"].str.replace(".ScenarioMIP.", ".C4MIP CDRMIP.", regex=False)
+    return attrs.evolve(
+        definition,
+        datasets=ExecutionDatasetCollection(
+            {SourceDatasetType.CMIP6: DatasetCollection(frame, "instance_id", selector=collection.selector)}
+        ),
+    )
+
+
+def _write_esmvaltool_run(definition: ExecutionDefinition, *, broken: bool = False) -> dict[str, str]:
+    """
+    Write what an ESMValTool run leaves in a session directory, with its PROV documents.
+
+    The PROV documents are written by hand, as ESMValTool writes them,
+    because the prov library refuses to write the space in a staged file's path.
+
+    Returns the paths, relative to the output directory, of the staged ``tas`` file,
+    its preprocessed version and the output file series are extracted from.
+    """
+    output = definition.output_directory
+    rows = definition.datasets[SourceDatasetType.CMIP6].datasets
+    tas = rows[rows["variable_id"] == "tas"].iloc[0]
+    staged = next(
+        link for link, source in staged_input_links(definition.datasets).items() if source == tas["path"]
+    )
+    session = output / "executions" / _SESSION
+    preproc = f"executions/{_SESSION}/preproc/diag/tas/tas.nc"
+    work = f"executions/{_SESSION}/work/diag/script1/out.nc"
+    plot = f"executions/{_SESSION}/plots/diag/script1/out.png"
+
+    (output / work).parent.mkdir(parents=True)
+    data = xr.Dataset({"data": ("time", np.array([10.0, 20.0, 30.0]))}, coords={"time": np.array([1, 2, 3])})
+    data.to_netcdf(output / work)
+    (session / "index.html").write_text("<html></html>", encoding="utf-8")
+    (output / plot).parent.mkdir(parents=True)
+    (output / plot).touch()
+    metadata = session / "run" / "diag" / "script1" / "diagnostic_provenance.yml"
+    metadata.parent.mkdir(parents=True)
+    metadata.write_text(
+        yaml.safe_dump({str(output / work): {"caption": "Data."}, str(output / plot): {"caption": "Plot."}}),
+        encoding="utf-8",
+    )
+
+    software = f"software:esmvaltool=={_ESMVALTOOL_VERSION}"
+    namespaces = " ".join(
+        f'xmlns:{kind}="https://www.esmvaltool.org/{kind}"'
+        for kind in ("attribute", "author", "file", "recipe", "software", "task")
+    )
+    for target in (work, plot):
+        records = f"""
+  <prov:activity prov:id="{software}"/>
+  <prov:activity prov:id="task:diag/tas"/>
+  <prov:activity prov:id="task:diag/script1"/>
+  <prov:entity prov:id="recipe:recipe.yml"/>
+  <prov:agent prov:id="author:Doe, Jane"/>
+  <prov:entity prov:id="file:{output}/{staged}">
+    <attribute:filename>{output}/{staged}</attribute:filename>
+  </prov:entity>
+  <prov:entity prov:id="file:{output}/{preproc}"/>
+  <prov:entity prov:id="file:{output}/{target}"/>
+  <prov:wasStartedBy>
+    <prov:activity prov:ref="task:diag/tas"/>
+    <prov:trigger prov:ref="recipe:recipe.yml"/>
+    <prov:starter prov:ref="{software}"/>
+  </prov:wasStartedBy>
+  <prov:wasStartedBy>
+    <prov:activity prov:ref="task:diag/script1"/>
+    <prov:trigger prov:ref="recipe:recipe.yml"/>
+    <prov:starter prov:ref="{software}"/>
+  </prov:wasStartedBy>
+  <prov:wasDerivedFrom>
+    <prov:generatedEntity prov:ref="file:{output}/{preproc}"/>
+    <prov:usedEntity prov:ref="file:{output}/{staged}"/>
+    <prov:activity prov:ref="task:diag/tas"/>
+  </prov:wasDerivedFrom>
+  <prov:wasDerivedFrom>
+    <prov:generatedEntity prov:ref="file:{output}/{target}"/>
+    <prov:usedEntity prov:ref="file:{output}/{preproc}"/>
+    <prov:activity prov:ref="task:diag/script1"/>
+  </prov:wasDerivedFrom>
+  <prov:wasAttributedTo>
+    <prov:entity prov:ref="file:{output}/{target}"/>
+    <prov:agent prov:ref="author:Doe, Jane"/>
+  </prov:wasAttributedTo>"""
+        if broken and target == plot:
+            records = records.replace("</prov:wasAttributedTo>", "")
+        document = (
+            "<?xml version='1.0' encoding='UTF-8'?>\n"
+            f'<prov:document {namespaces} xmlns:prov="http://www.w3.org/ns/prov#">{records}\n</prov:document>\n'
+        )
+        path = (output / target).with_name(f"{Path(target).stem}_provenance.xml")
+        path.write_text(document, encoding="utf-8")
+    return {"staged": staged, "preproc": preproc, "work": work}
+
+
+@pytest.fixture
+def series_diagnostic(mock_diagnostic):
+    mock_diagnostic.series = [
+        SeriesDefinition(
+            file_pattern="work/diag/script1/out.nc",
+            attributes=[],
+            dimensions={"statistic": "test"},
+            values_name="data",
+            index_name="time",
+        )
+    ]
+    return mock_diagnostic
+
+
+def _strings(value):
+    """Every key and string value in a parsed JSON document."""
+    if isinstance(value, dict):
+        for key, item in value.items():
+            yield key
+            yield from _strings(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from _strings(item)
+    elif isinstance(value, str):
+        yield value
+
+
+def _lineage_identifiers(definition: ExecutionDefinition, filename: str) -> set[str]:
+    document = ProvDocument.deserialize(
+        content=definition.to_output_path(PROVENANCE_DOCUMENT).read_text(encoding="utf-8"), format="json"
+    )
+    target = ExecutionProvenance(definition).id(filename)
+    return {str(record.identifier) for record in lineage(document, target).get_records() if record.identifier}
+
+
+def test_provenance_document(mocker, tmp_path, metric_definition, series_diagnostic):
+    """
+    A full run's document links the series bundle through ESMValTool's tasks and the staged file
+    to the input dataset's file, and credits ESMValTool.
+    """
+    definition = _definition_with_two_activities(metric_definition)
+    definition.output_directory.mkdir(parents=True)
+    paths = {}
+
+    def run(cmd):
+        paths.update(_write_esmvaltool_run(definition))
+
+    mocker.patch.object(climate_ref_esmvaltool.provider, "run", side_effect=run)
+    build_provenance = mocker.spy(ESMValToolDiagnostic, "_build_provenance")
+
+    series_diagnostic.execute(definition)
+    result = series_diagnostic.build_execution_result(definition)
+
+    output_bundle = json.loads(result.to_output_path(result.output_bundle_filename).read_text())
+    assert output_bundle[OutputCV.PROVENANCE.value]["prov_document"] == PROVENANCE_DOCUMENT
+
+    provenance = ExecutionProvenance(definition)
+    rows = definition.datasets[SourceDatasetType.CMIP6].datasets
+    tas_file = provenance.input_files[rows[rows["variable_id"] == "tas"].iloc[0]["path"]]
+    areacella_file = provenance.input_files[rows[rows["variable_id"] == "areacella"].iloc[0]["path"]]
+    assert " " in paths["staged"]
+
+    explained = _lineage_identifiers(definition, "series.json")
+    for expected in (
+        provenance.id(paths["work"]),
+        provenance.id(paths["preproc"]),
+        provenance.id(paths["staged"]),
+        provenance.id("esmvaltool/task/diag/script1"),
+        provenance.id("esmvaltool/run"),
+        provenance.id("ref/run-provider"),
+        provenance.id("recipe.yml"),
+        tas_file,
+    ):
+        assert str(expected) in explained
+    # The series came from one file only, so the other input is not part of its lineage
+    assert str(areacella_file) not in explained
+    assert str(provenance.id(f"executions/{_SESSION}/plots/diag/script1/out.png")) not in explained
+
+    document = json.loads(definition.to_output_path(PROVENANCE_DOCUMENT).read_text(encoding="utf-8"))
+    esmvaltool = str(SOFTWARE[f"esmvaltool=={_ESMVALTOOL_VERSION}"])
+    assert esmvaltool in document["agent"]
+    run_activity = str(provenance.id("esmvaltool/run"))
+    associations = document["wasAssociatedWith"].values()
+    assert any(a["prov:activity"] == run_activity and a["prov:agent"] == esmvaltool for a in associations)
+    assert any(
+        c["prov:informed"] == run_activity and c["prov:informant"] == str(provenance.id("ref/run-provider"))
+        for c in document["wasInformedBy"].values()
+    )
+    # ESMValTool produced data, so it is credited, while building the bundles is not
+    credited = build_provenance.spy_return.credited
+    assert f"esmvaltool=={_ESMVALTOOL_VERSION}" in credited
+
+    # The recipe step names its source and edits
+    steps = {step.name: step for step in map(ProvenanceStep.from_record, _step_log(definition))}
+    assert steps["write-recipe"].used == [f"registry:{_RECIPES_REGISTRY_NAME}/examples/recipe_python.yml"]
+    assert steps["write-recipe"].generated == ["recipe.yml"]
+    assert steps["write-recipe"].parameters["base_recipe_hash"]
+    assert "edits" in steps["write-recipe"].parameters
+    assert steps["stage-inputs"].parameters == {"method": "symlink"}
+    tas_path = rows[rows["variable_id"] == "tas"].iloc[0]["path"]
+    assert (paths["staged"], tas_path) in steps["stage-inputs"].derivations
+    assert steps["run-provider"].generated == []
+
+    # No absolute path of the machine leaks into the document
+    roots = (str(tmp_path), str(Path.home()), str(definition.output_directory))
+    leaked = [text for text in _strings(document) for root in roots if root in text]
+    assert not leaked
+
+
+def _step_log(definition: ExecutionDefinition) -> list[dict]:
+    log = definition.to_output_path(STEP_LOG).read_text(encoding="utf-8")
+    return [json.loads(line) for line in log.splitlines()]
+
+
+def test_provenance_document_without_step_log(metric_definition, series_diagnostic):
+    """An execution run before steps were logged still links its staged files to the datasets."""
+    definition = _definition_with_two_activities(metric_definition)
+    paths = _write_esmvaltool_run(definition)
+    assert not definition.to_output_path(STEP_LOG).exists()
+
+    series_diagnostic.build_execution_result(definition)
+
+    provenance = ExecutionProvenance(definition)
+    rows = definition.datasets[SourceDatasetType.CMIP6].datasets
+    tas_file = provenance.input_files[rows[rows["variable_id"] == "tas"].iloc[0]["path"]]
+    explained = _lineage_identifiers(definition, "series.json")
+    assert str(provenance.id(paths["staged"])) in explained
+    assert str(provenance.id("ref/stage-inputs")) in explained
+    assert str(tas_file) in explained
+
+    document = json.loads(definition.to_output_path(PROVENANCE_DOCUMENT).read_text(encoding="utf-8"))
+    stage_inputs = document["activity"][str(provenance.id("ref/stage-inputs"))]
+    assert stage_inputs["ref:reconstructed"] == "true"
+
+
+def test_provenance_document_with_a_broken_esmvaltool_document(metric_definition, series_diagnostic, mocker):
+    """A PROV document that cannot be read gives the default document, and the execution still succeeds."""
+    definition = _definition_with_two_activities(metric_definition)
+    _write_esmvaltool_run(definition, broken=True)
+    log_spy = mocker.spy(climate_ref_esmvaltool.diagnostics.base.logger, "exception")
+
+    result = series_diagnostic.build_execution_result(definition)
+
+    assert result.successful
+    assert log_spy.call_count == 1
+    output_bundle = json.loads(result.to_output_path(result.output_bundle_filename).read_text())
+    assert output_bundle[OutputCV.PROVENANCE.value]["prov_document"] == PROVENANCE_DOCUMENT
+    document = json.loads(definition.to_output_path(PROVENANCE_DOCUMENT).read_text(encoding="utf-8"))
+    provenance = ExecutionProvenance(definition)
+    assert str(provenance.id("ref/build-result")) in document["activity"]
+    assert str(provenance.id("esmvaltool/run")) not in document["activity"]
+
+
+def test_reconstruction_inputs_keep_the_provenance(metric_definition, series_diagnostic, tmp_path):
+    """The regression native set keeps ESMValTool's PROV documents and the step log, but not the document."""
+    definition = _definition_with_two_activities(metric_definition)
+    _write_esmvaltool_run(definition)
+    definition.to_output_path(STEP_LOG).write_text("", encoding="utf-8")
+    series_diagnostic._stabilise_execution_dir(definition)
+    result = series_diagnostic.build_execution_result(definition)
+
+    copied = {
+        path.as_posix()
+        for path in copy_native_outputs(
+            definition.output_directory, tmp_path / "native", result, series_diagnostic.reconstruction_inputs
+        )
+    }
+
+    assert "executions/recipe/work/diag/script1/out_provenance.xml" in copied
+    assert "executions/recipe/plots/diag/script1/out_provenance.xml" in copied
+    assert STEP_LOG in copied
+    assert PROVENANCE_DOCUMENT not in copied
+    # The session name in ESMValTool's documents follows the renamed directory
+    xml = (definition.output_directory / "executions/recipe/work/diag/script1/out_provenance.xml").read_text()
+    assert _SESSION not in xml

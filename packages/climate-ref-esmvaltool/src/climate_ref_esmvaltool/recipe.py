@@ -414,6 +414,22 @@ def load_recipe(recipe: str) -> Recipe:
     return normalize(yaml.safe_load(Path(filename).read_text(encoding="utf-8")))  # type: ignore[no-any-return]
 
 
+def recipe_hash(recipe: str) -> str | None:
+    """Return the hash of an ESMValTool recipe in the recipes registry, if it is listed.
+
+    Parameters
+    ----------
+    recipe
+        The name of an ESMValTool recipe.
+
+    Returns
+    -------
+        The registry's hash of the recipe, such as a SHA256 hex digest, or None if it is not listed.
+    """
+    known: dict[str, str] = dataset_registry_manager[_RECIPES_REGISTRY_NAME].registry
+    return known.get(recipe)
+
+
 def _require_path(row: Any) -> str:
     """Return the ``path`` column of a catalog row, rejecting a row that has no usable path."""
     if not isinstance(row.path, str):  # pragma: no branch
@@ -443,14 +459,36 @@ def _symlink_into_tree(tgt: Path, source: str, cleaned_dirs: set[Path]) -> None:
     tgt.symlink_to(source)
 
 
-def prepare_reference_data(datasets: pd.DataFrame, reference_data_dir: Path) -> None:
+def reference_data_link(path: str) -> Path:
+    """Return where an ESMValTool reference file is linked, relative to the reference data directory.
+
+    The path from the file's project anchor onward is kept verbatim,
+    so ESMValCore finds the file from its own DRS templates.
+    This only reads ``path``, not the file system,
+    so the link of an execution's input can be recomputed after the run.
+
+    Parameters
+    ----------
+    path
+        The path of the reference file.
+
+    Raises
+    ------
+    ValueError
+        If the file does not fit a project layout.
+    """
+    return Path(*drs_relative_parts(path))
+
+
+def prepare_reference_data(datasets: pd.DataFrame, reference_data_dir: Path) -> dict[Path, str]:
     """Symlink solver-selected ESMValTool reference files into an ESMValCore DRS tree.
 
     ESMValTool reference data (``OBS``/``OBS6``, ``native6`` and non-compliant ``obs4MIPs``)
     is located by ESMValCore from its own directory templates,
     not by the ``instance_id`` layout used for model data.
     Each file already sits under one of the project anchors on disk,
-    so the path from the anchor onward is replicated verbatim under ``reference_data_dir``.
+    so the path from the anchor onward is replicated verbatim under ``reference_data_dir``
+    (see :func:`reference_data_link`).
     The tree therefore holds exactly the selected subset and nothing else.
 
     Parameters
@@ -461,6 +499,10 @@ def prepare_reference_data(datasets: pd.DataFrame, reference_data_dir: Path) -> 
         The directory to build the reference DRS tree in.
         It mirrors the ``ESMValTool`` data root,
         so ``OBS``/``native6``/``obs4MIPs`` sit directly beneath it.
+
+    Returns
+    -------
+        The links created, mapped to the files they point at.
 
     Raises
     ------
@@ -480,18 +522,51 @@ def prepare_reference_data(datasets: pd.DataFrame, reference_data_dir: Path) -> 
         shutil.rmtree(reference_data_dir)
 
     cleaned_dirs: set[Path] = set()
+    links: dict[Path, str] = {}
 
     for row in datasets.itertuples():
         path = _require_path(row)
-        tgt = reference_data_dir.joinpath(*drs_relative_parts(path))
+        tgt = reference_data_dir / reference_data_link(path)
         _symlink_into_tree(tgt, path, cleaned_dirs)
+        links[tgt] = path
+    return links
 
 
-def prepare_climate_data(datasets: pd.DataFrame, climate_data_dir: Path) -> None:
+def climate_data_link(row: Any) -> Path:
+    """Return where an input file is linked, relative to the climate data directory.
+
+    The directory follows the dataset's ``instance_id``,
+    so ESMValTool can find the data and only uses the requested data.
+    This only reads ``row``, not the file system,
+    so the link of an execution's input can be recomputed after the run.
+
+    Parameters
+    ----------
+    row
+        A row of the datasets dataframe, as given by :meth:`pandas.DataFrame.itertuples`.
+
+    Raises
+    ------
+    ValueError
+        If the row has no usable ``instance_id`` or ``path``.
+    """
+    if not isinstance(row.instance_id, str):  # pragma: no branch
+        msg = f"Invalid instance_id encountered in {row}"
+        raise ValueError(msg)
+    path = _require_path(row)
+    if row.instance_id.startswith("obs4MIPs."):
+        version = row.instance_id.split(".")[-1]
+        subdirs: list[str] = ["obs4MIPs", row.source_id, version]
+    else:
+        subdirs = row.instance_id.split(".")
+    return Path(*subdirs) / Path(path).name
+
+
+def prepare_climate_data(datasets: pd.DataFrame, climate_data_dir: Path) -> dict[Path, str]:
     """Symlink the input files from the Pandas dataframe into a directory tree.
 
     This ensures that ESMValTool can find the data and only uses the
-    requested data.
+    requested data (see :func:`climate_data_link`).
 
     Parameters
     ----------
@@ -499,21 +574,18 @@ def prepare_climate_data(datasets: pd.DataFrame, climate_data_dir: Path) -> None
         The pandas dataframe describing the input datasets.
     climate_data_dir
         The directory where ESMValTool should look for input data.
+
+    Returns
+    -------
+        The links created, mapped to the files they point at.
     """
     # Track which directories we've already cleaned to avoid redundant work
     cleaned_dirs: set[Path] = set()
+    links: dict[Path, str] = {}
 
     for row in datasets.itertuples():
-        if not isinstance(row.instance_id, str):  # pragma: no branch
-            msg = f"Invalid instance_id encountered in {row}"
-            raise ValueError(msg)
+        tgt = climate_data_dir / climate_data_link(row)
         path = _require_path(row)
-        if row.instance_id.startswith("obs4MIPs."):
-            version = row.instance_id.split(".")[-1]
-            subdirs: list[str] = ["obs4MIPs", row.source_id, version]  # type: ignore[list-item]
-        elif row.instance_id.startswith("CMIP7."):
-            subdirs = row.instance_id.split(".")
-        else:
-            subdirs = row.instance_id.split(".")
-        tgt = climate_data_dir.joinpath(*subdirs) / Path(path).name
         _symlink_into_tree(tgt, path, cleaned_dirs)
+        links[tgt] = path
+    return links

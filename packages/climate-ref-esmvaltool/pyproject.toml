@@ -26,6 +26,8 @@ dependencies = [
     "climate-ref-core",
     "netcdf4>=1.7.2",
     "pooch >= 1.8",
+    # Reads the PROV-XML documents ESMValTool writes next to its outputs
+    "prov[xml]>=3.0.0",
     "pyyaml",
     "xarray >= 2023.3.0",
 ]

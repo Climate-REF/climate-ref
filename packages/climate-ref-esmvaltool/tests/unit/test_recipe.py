@@ -5,9 +5,12 @@ import pandas as pd
 import pytest
 from climate_ref_esmvaltool.recipe import (
     as_facets,
+    climate_data_link,
     get_child_and_parent_dataset,
     prepare_climate_data,
     prepare_reference_data,
+    recipe_hash,
+    reference_data_link,
     rewrite_mip_for_cmip7,
 )
 
@@ -379,11 +382,15 @@ def test_prepare_climate_data(tmp_path, datasets, expected):
     for path in datasets["path"]:
         Path(path).touch()
 
-    prepare_climate_data(datasets, climate_data_dir)
+    links = prepare_climate_data(datasets, climate_data_dir)
 
     for source_path, symlink in zip(datasets["path"], expected):
         assert Path(symlink).is_symlink()
         assert Path(symlink).resolve() == Path(source_path).resolve()
+    # The links created are returned, and computed without the file system by climate_data_link
+    assert links == {Path(symlink): source for symlink, source in zip(expected, datasets["path"])}
+    computed = [climate_data_dir / climate_data_link(row) for row in datasets.itertuples()]
+    assert computed == list(map(Path, expected))
 
 
 def test_prepare_reference_data(tmp_path):
@@ -411,12 +418,42 @@ def test_prepare_reference_data(tmp_path):
     datasets = pd.DataFrame({"path": [str(p) for p in source_paths]})
     reference_data_dir = tmp_path / "reference_data"
 
-    prepare_reference_data(datasets, reference_data_dir)
+    links = prepare_reference_data(datasets, reference_data_dir)
 
     for source_path, rel in zip(source_paths, expected_rel):
         symlink = reference_data_dir / rel
         assert symlink.is_symlink()
         assert symlink.resolve() == source_path.resolve()
+    assert links == {reference_data_dir / rel: str(path) for rel, path in zip(expected_rel, source_paths)}
+
+
+def test_reference_data_link_needs_no_file():
+    path = "/nowhere/ESMValTool/native6/Tier3/ERA5/v1/mon/tas/era5_tas_1980_monthly.nc"
+    assert reference_data_link(path) == Path("native6/Tier3/ERA5/v1/mon/tas/era5_tas_1980_monthly.nc")
+
+
+def test_climate_data_link_needs_no_file():
+    datasets = pd.DataFrame(
+        {
+            "instance_id": [
+                "CMIP6.C4MIP CDRMIP.MPI-M.MPI-ESM1-2-LR.esm-1pctCO2.r1i1p1f1.Amon.tas.gn.v20190815"
+            ],
+            "source_id": ["MPI-ESM1-2-LR"],
+            "path": ["/nowhere/tas_Amon_MPI-ESM1-2-LR_esm-1pctCO2_r1i1p1f1_gn_185001-186912.nc"],
+        }
+    )
+    (row,) = datasets.itertuples()
+    assert climate_data_link(row) == Path(
+        "CMIP6/C4MIP CDRMIP/MPI-M/MPI-ESM1-2-LR/esm-1pctCO2/r1i1p1f1/Amon/tas/gn/v20190815/"
+        "tas_Amon_MPI-ESM1-2-LR_esm-1pctCO2_r1i1p1f1_gn_185001-186912.nc"
+    )
+
+
+def test_recipe_hash():
+    assert recipe_hash("examples/recipe_python.yml") == (
+        "ab3f06d269bb2c1368f4dc39da9bcb232fb2adb1fa556ba769e6c16294ffb4a3"
+    )
+    assert recipe_hash("not/a/recipe.yml") is None
 
 
 def test_prepare_reference_data_rejects_a_non_string_path(tmp_path):

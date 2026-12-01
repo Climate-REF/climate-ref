@@ -1,0 +1,33 @@
+{
+ "type": "article",
+ "id": "https://doi.org/10.82965/byvk-wh18",
+ "author": [
+  {
+   "literal": "Bodas-Salcedo, Alejandro "
+  },
+  {
+   "literal": "Guiavarc'h, Catherine "
+  },
+  {
+   "literal": "Rostron, John "
+  },
+  {
+   "literal": "Kay, William "
+  },
+  {
+   "literal": "Mutton, Harry "
+  }
+ ],
+ "issued": {
+  "date-parts": [
+   [
+    2026
+   ]
+  ]
+ },
+ "DOI": "10.82965/BYVK-WH18",
+ "publisher": "STFC",
+ "title": "ESGF-NG CMIP7.CMIP.UKNCSP.UKCM2-0-LL.piControl version 1",
+ "URL": "https://cmip7-citations.ceda.ac.uk/citation/CMIP7.CMIP.UKNCSP.UKCM2-0-LL.piControl_v1",
+ "version": "1"
+}

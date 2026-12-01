@@ -19,6 +19,7 @@ from attrs import define
 from loguru import logger
 from sqlalchemy import insert
 
+from climate_ref.citations.store import ingest_execution_citations
 from climate_ref.database import Database
 from climate_ref.models import ScalarMetricValue, SeriesIndex, SeriesMetricValue
 from climate_ref.models.execution import (
@@ -27,6 +28,7 @@ from climate_ref.models.execution import (
     ExecutionOutput,
     ResultOutputType,
 )
+from climate_ref_core.citations import read_citations
 from climate_ref_core.diagnostics import ExecutionDefinition, ExecutionResult, ensure_relative_path
 from climate_ref_core.exceptions import InvalidProviderException, ResultValidationError
 from climate_ref_core.logging import EXECUTION_LOG_FILENAME
@@ -37,7 +39,7 @@ from climate_ref_core.output_files import copy_execution_outputs, referenced_out
 from climate_ref_core.providers import resolve_diagnostic
 from climate_ref_core.pycmec.controlled_vocabulary import CV
 from climate_ref_core.pycmec.metric import CMECMetric
-from climate_ref_core.pycmec.output import CMECOutput, OutputDict
+from climate_ref_core.pycmec.output import CMECOutput, OutputCV, OutputDict
 from climate_ref_core.resources import ResourceUsage
 
 if TYPE_CHECKING:
@@ -379,7 +381,7 @@ def ingest_execution_result(
     """
     Ingest a successful execution result into the database.
 
-    Registers output entries and ingests scalar and series metric values.
+    Registers output entries and citations, and ingests scalar and series metric values.
 
     Parameters
     ----------
@@ -417,6 +419,7 @@ def ingest_execution_result(
                 output_type=output_type,
                 base_path=output_base_path,
             )
+        ingest_citations(database, execution, result, cmec_output_bundle)
 
     if result.series_filename:
         ingest_series_values(
@@ -432,6 +435,46 @@ def ingest_execution_result(
         execution=execution,
         cv=cv,
     )
+
+
+def ingest_citations(
+    database: Database,
+    execution: Execution,
+    result: "ExecutionResult",
+    cmec_output_bundle: CMECOutput,
+) -> None:
+    """
+    Store the citations an execution wrote and link them to it.
+
+    The output bundle names the file under ``citations`` in its provenance block
+    (see [climate_ref_core.citations]).
+    Results without one, such as those from before citations were recorded, are left without.
+    A file that cannot be read is logged, and the execution is ingested without its citations.
+
+    Parameters
+    ----------
+    database
+        The active database session to use
+    execution
+        The execution record to link the citations to
+    result
+        The successful execution result
+    cmec_output_bundle
+        The execution's output bundle
+
+    Notes
+    -----
+    Callers are responsible for transaction boundaries.
+    """
+    filename = (cmec_output_bundle.provenance.model_extra or {}).get(OutputCV.CITATIONS.value)
+    if not isinstance(filename, str):
+        return
+    try:
+        entries = read_citations(result.to_output_path(filename))
+        with database.session.begin_nested():
+            ingest_execution_citations(database.session, execution.id, entries)
+    except Exception:
+        logger.opt(exception=True).warning(f"Could not ingest the citations of execution {execution.id}")
 
 
 def register_execution_outputs(

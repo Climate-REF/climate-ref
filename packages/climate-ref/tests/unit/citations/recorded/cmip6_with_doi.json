@@ -1,0 +1,46 @@
+{
+ "creators": [
+  {
+   "creatorName": "Brovkin, Victor",
+   "givenName": "Victor",
+   "familyName": "Brovkin",
+   "affiliation": "Max Planck Institute for Meteorology",
+   "nameIdentifier": {
+    "schemeURI": "https://orcid.org/",
+    "nameIdentifierScheme": "ORCID",
+    "pid": "0000-0001-6420-3198"
+   }
+  },
+  {
+   "creatorName": "Wieners, Karl-Hermann",
+   "givenName": "Karl-Hermann",
+   "familyName": "Wieners",
+   "affiliation": "Max Planck Institute for Meteorology",
+   "nameIdentifier": {
+    "schemeURI": "https://orcid.org/",
+    "nameIdentifierScheme": "ORCID",
+    "pid": "0000-0003-3797-7694"
+   }
+  },
+  {
+   "creatorName": "Giorgetta, Marco",
+   "givenName": "Marco",
+   "familyName": "Giorgetta",
+   "affiliation": "Max Planck Institute for Meteorology"
+  }
+ ],
+ "titles": [
+  "MPI-M MPI-ESM1.2-LR model output prepared for CMIP6 C4MIP esm-1pctCO2"
+ ],
+ "publisher": "Earth System Grid Federation",
+ "publicationYear": 2019,
+ "language": "en",
+ "resourceType": {
+  "resourceTypeGeneral": "Dataset",
+  "resourceType": "Digital"
+ },
+ "identifier": {
+  "identifierType": "DOI",
+  "id": "10.22033/ESGF/CMIP6.10736"
+ }
+}

@@ -6,6 +6,7 @@ import pandas as pd
 import pytest
 from attr import evolve
 
+from climate_ref_core.citations import CITATIONS_FILE
 from climate_ref_core.datasets import (
     DatasetCollection,
     ExecutionDatasetCollection,
@@ -23,7 +24,7 @@ from climate_ref_core.diagnostics import (
 from climate_ref_core.provenance import STEP_LOG, ProvenanceStep
 from climate_ref_core.providers import CommandLineDiagnosticProvider, DiagnosticProvider
 from climate_ref_core.pycmec.metric import CMECMetric
-from climate_ref_core.pycmec.output import CMECOutput
+from climate_ref_core.pycmec.output import CMECOutput, OutputCV
 
 
 @pytest.fixture
@@ -312,6 +313,8 @@ class TestExecutionResult:
         assert output_filename.is_file()
         with open(output_filename) as f:
             cmec_output = json.load(f)
+        # Without datasets there is no provenance document, but the citations are still written
+        assert cmec_output["provenance"].pop(OutputCV.CITATIONS.value) == CITATIONS_FILE
         assert cmec_output == cmec_right_output_dict
 
         assert output_filename.is_relative_to(tmp_path)

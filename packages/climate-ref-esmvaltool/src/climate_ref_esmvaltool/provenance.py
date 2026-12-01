@@ -21,8 +21,15 @@ from urllib.parse import unquote
 from prov.identifier import QualifiedName
 from prov.model import ProvActivity, ProvDocument
 
+from climate_ref_core.citations import (
+    METHOD,
+    CitationEntry,
+    merge_citations,
+    parse_citations,
+    without_esgf_data,
+)
 from climate_ref_core.datasets import ExecutionDatasetCollection, SourceDatasetType
-from climate_ref_core.provenance import ExecutionProvenance, ProvenanceStep, _name
+from climate_ref_core.provenance import ExecutionProvenance, ProvenanceStep, encode_local_name
 from climate_ref_esmvaltool.recipe import climate_data_link, reference_data_link
 
 ESMVALTOOL_URI = "https://www.esmvaltool.org/"
@@ -30,6 +37,9 @@ ESMVALTOOL_URI = "https://www.esmvaltool.org/"
 
 PROVENANCE_GLOBS = ("work/**/*_provenance.xml", "plots/**/*_provenance.xml")
 """Globs, relative to an ESMValTool session directory, matching the PROV documents ESMValTool writes."""
+
+CITATION_GLOBS = ("work/**/*_citation.bibtex", "plots/**/*_citation.bibtex")
+"""Globs, relative to an ESMValTool session directory, matching the BibTeX files ESMValTool writes."""
 
 CLIMATE_DATA_DIR = "climate_data"
 """Directory, relative to the output directory, that model and obs4MIPs input files are linked into."""
@@ -93,7 +103,7 @@ def _encode_identifiers(xml: str) -> str:
 
     def encode(match: re.Match[str]) -> str:
         attribute, prefix, local = match.groups()
-        return f'{attribute}{prefix}:{_name(html.unescape(local))}"'
+        return f'{attribute}{prefix}:{encode_local_name(html.unescape(local))}"'
 
     return _QUALIFIED_NAME_ATTRIBUTE.sub(encode, xml)
 
@@ -130,6 +140,31 @@ def read_esmvaltool_provenance(session_dir: Path) -> ProvDocument | None:
     unified = merged.unified()
     # unified() merges records by identifier only, so repeated relations need a set
     return ProvDocument(records=list(set(unified.get_records())), namespaces=unified.namespaces)
+
+
+def read_esmvaltool_citations(session_dir: Path) -> list[CitationEntry]:
+    """
+    Read the references ESMValTool reports for the outputs of a run.
+
+    ESMValTool writes a BibTeX file next to every output, with the ESMValTool paper,
+    the references of the recipe and its diagnostics, and the input datasets.
+    The entries of all of them are merged, and the entries of ESGF data are left out,
+    because the REF cites its input datasets itself.
+    Entries are cited as methods.
+
+    Parameters
+    ----------
+    session_dir
+        The ESMValTool session directory, which holds ``work`` and ``plots``
+
+    Returns
+    -------
+    :
+        The entries, without repeats
+    """
+    files = sorted({path for glob in CITATION_GLOBS for path in session_dir.glob(glob) if path.is_file()})
+    entries = [entry for file in files for entry in parse_citations(file.read_text(encoding="utf-8"), METHOD)]
+    return merge_citations(without_esgf_data(entries))
 
 
 def rename_esmvaltool_identifiers(provenance: ExecutionProvenance) -> Callable[[Any], Any]:
@@ -169,7 +204,7 @@ def rename_esmvaltool_identifiers(provenance: ExecutionProvenance) -> Callable[[
                 return provenance.id(f"esmvaltool/{kind}/{local}")
             if kind == "software":
                 return provenance.id(ESMVALTOOL_RUN)
-            return value.namespace[_name(local)]
+            return value.namespace[encode_local_name(local)]
         if isinstance(value, str):
             return provenance.relative(value)
         return value

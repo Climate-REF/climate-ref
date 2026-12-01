@@ -1,0 +1,61 @@
+# Citations of reference datasets, which carry no DOI of their own in their files.
+#
+# Each section is one registry family, keyed by the dataset's ``source_id``:
+#
+# - ``obs``: obs4MIPs, obs4REF and PMP climatologies (citation keys ``obs:<source_id>``)
+# - ``esmvaltool-obs``: ESMValTool reference data (citation keys ``esmvaltool-obs:<project>.<source_id>``)
+#
+# An entry gives either the ``doi`` of the dataset or of the paper that describes it,
+# or the ``bibtex`` to cite when there is no DOI.
+# Every DOI below was checked with DOI content negotiation at doi.org.
+# Datasets that are not listed stay unresolved ("citation pending") until an entry is added.
+
+obs:
+  CERES-EBAF-4-2:
+    doi: 10.5067/TERRA-AQUA-NOAA20/CERES/EBAF_L3B004.2
+  CMAP-V1902:
+    doi: 10.1175/1520-0477(1997)078<2539:GPAYMA>2.0.CO;2
+  ERA-5:
+    doi: 10.1002/qj.3803
+  FLUXNET2015-1-0:
+    doi: 10.1038/s41597-020-0534-3
+  GFED-5-0:
+    doi: 10.5194/essd-15-5227-2023
+  GPCP-2-3:
+    doi: 10.3390/atmos9040138
+  GPCP-3-3:
+    doi: 10.5067/MEASURES/GPCP/DATA306
+  GPCP-Monthly-3-2:
+    doi: 10.5067/MEASURES/GPCP/DATA304
+  HadISST-1-1:
+    doi: 10.1029/2002JD002670
+  Hoffman:
+    doi: 10.1002/2013JG002381
+  Hoffman-1-0:
+    doi: 10.1002/2013JG002381
+  LORA-1-0:
+    doi: 10.5194/hess-23-851-2019
+  LORA-1-1:
+    doi: 10.5194/hess-23-851-2019
+  TRMM-3B43v-7:
+    doi: 10.5067/TRMM/TMPA/MONTH/7
+  TropFlux-1-0:
+    doi: 10.1007/s00382-011-1115-0
+  WECANN-1-0:
+    doi: 10.5194/bg-14-4101-2017
+
+esmvaltool-obs:
+  CERES-EBAF:
+    doi: 10.1175/JCLI-D-17-0208.1
+  ERA5:
+    doi: 10.1002/qj.3803
+  GPCP-V2.3:
+    doi: 10.3390/atmos9040138
+  GPCP-V3.3:
+    doi: 10.5067/MEASURES/GPCP/DATA306
+  HadCRUT5:
+    doi: 10.1029/2019JD032361
+  ISCCP-FH:
+    doi: 10.1029/2003JD004457
+  TROPFLUX:
+    doi: 10.1007/s00382-011-1115-0

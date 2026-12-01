@@ -14,7 +14,7 @@ Of these, REF ingests the files named by a successful execution's bundles
 - the metric bundle
 - the output bundle
 - the files the output bundle references (plots/data/html)
-- the files its provenance block names, such as the execution's PROV document
+- the files its provenance block names, such as the execution's PROV document and citations
 - the series bundle
 
 Only files in the results directory are accessed by the API/public.
@@ -39,7 +39,7 @@ from climate_ref_core.pycmec.output import CMECOutput, OutputCV
 if TYPE_CHECKING:
     from climate_ref_core.diagnostics import ExecutionResult
 
-PROVENANCE_ARTEFACT_KEYS: tuple[str, ...] = (OutputCV.PROV_DOCUMENT.value,)
+PROVENANCE_ARTEFACT_KEYS: tuple[str, ...] = (OutputCV.PROV_DOCUMENT.value, OutputCV.CITATIONS.value)
 """REF-specific keys of the output bundle's provenance block that name a file in the output directory."""
 
 PLACEHOLDER_OUTPUT_DIR = "<OUTPUT_DIR>"

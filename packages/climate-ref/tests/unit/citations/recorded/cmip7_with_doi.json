@@ -1,0 +1,90 @@
+{
+ "title": "CMIP7.CMIP.UKNCSP.UKCM2-0-LL.piControl",
+ "abstract": "Project: CMIP7\n\nCMIP core common experiments i.e. the DECK (Diagnostic, Evaluation and Characterization of Klima).\n\nProduced by: UKNCSP is a strategic partnership between the Met Office and six NERC-f",
+ "drs_url": "",
+ "doi_url": "https://doi.org/10.82965/byvk-wh18",
+ "rights": "CC-BY-4.0",
+ "license": "CC-BY-4.0; CMIP7 data produced by UKNCSP is licensed under a Creative Commons Attribution 4.0 International License [(https://creativecommons.org/licenses/by/4.0)](https://creativecommons.org/licenses/by/4.0). Consult [https://wcrp-cmip.github.io/cmip7-guidance/docs/CMIP7/Guidance_for_users/#2-terms-of-use-and-citations-requirements](https://wcrp-cmip.github.io/cmip7-guidance/docs/CMIP7/Guidance_for_users/#2-terms-of-use-and-citations-requirements) for terms of use governing CMIP7 output, including citation requirements and proper acknowledgment. The data producers and data providers make no warranty, either express or implied, including, but not limited to, warranties of merchantability and fitness for a particular purpose. All liabilities arising from the supply of the information (including any liability arising in negligence) are excluded to the fullest extent permitted by law.",
+ "primary": {
+  "first_name": "Alejandro",
+  "last_name": "Bodas-Salcedo",
+  "middle_names": "",
+  "orcid": "0000-0002-7890-2536",
+  "affiliations": [
+   {
+    "name": "Met Office",
+    "acronym": "MO",
+    "country": "United Kingdom",
+    "id": "55ded7cffbbfb4252c84acd8b53483d285f7e576"
+   }
+  ],
+  "id": "d2431e8bd8762b3a54d3ad8f683cd4d885bec614"
+ },
+ "contacts": [
+  {
+   "first_name": "Matthew",
+   "last_name": "Mizielinski",
+   "middle_names": "",
+   "orcid": "0000-0002-3457-4702",
+   "affiliations": [
+    {
+     "name": "Met Office",
+     "acronym": "MO",
+     "country": "United Kingdom",
+     "id": "55ded7cffbbfb4252c84acd8b53483d285f7e576"
+    }
+   ],
+   "id": "5e0fce646fb3a53f6397efeb0224684bed1946bf"
+  },
+  {
+   "first_name": "Daniel",
+   "last_name": "Westwood",
+   "middle_names": "",
+   "orcid": "0009-0007-1866-5843",
+   "affiliations": [
+    {
+     "name": "Centre for Environmental Data Analysis",
+     "acronym": "CEDA",
+     "country": "United Kingdom",
+     "id": "66968787cae22e58d5c4608b54f8baa93c3787a4"
+    }
+   ],
+   "id": "430d35626d79e8bc0c4525855a173abe10fee261"
+  },
+  {
+   "first_name": "John",
+   "last_name": "Rostron",
+   "middle_names": "",
+   "orcid": "0000-0002-6746-7786",
+   "affiliations": [
+    {
+     "name": "Met Office",
+     "acronym": "MO",
+     "country": "United Kingdom",
+     "id": "55ded7cffbbfb4252c84acd8b53483d285f7e576"
+    }
+   ],
+   "id": "b71734c1da0833e8826f9d4d1ad84a676eb214db"
+  }
+ ],
+ "institutions": [
+  {
+   "name": "UKNCSP",
+   "acronym": "UKNCSP",
+   "country": "United Kingdom",
+   "id": "7734402378ce8542e7aa35685b21757c824218c7"
+  }
+ ],
+ "funders": [],
+ "id": "CMIP7.CMIP.UKNCSP.UKCM2-0-LL.piControl_v1",
+ "version": 1,
+ "publication_timestamp": "2026-11-25T18:17:56Z",
+ "project_id": "CMIP7",
+ "activity_id": "CMIP",
+ "domain_id": null,
+ "institution_id": "UKNCSP",
+ "source_id": "UKCM2-0-LL",
+ "experiment_id": "piControl",
+ "is_cited_by": [],
+ "is_referenced_by": []
+}

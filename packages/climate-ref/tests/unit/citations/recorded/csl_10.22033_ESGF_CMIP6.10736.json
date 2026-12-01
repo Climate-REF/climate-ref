@@ -1,0 +1,45 @@
+{
+ "type": "dataset",
+ "id": "https://doi.org/10.22033/esgf/cmip6.10736",
+ "categories": [
+  "CMIP6",
+  "climate",
+  "CMIP6.C4MIP.MPI-M.MPI-ESM1-2-LR.esm-1pctCO2"
+ ],
+ "language": "en",
+ "author": [
+  {
+   "family": "Brovkin",
+   "given": "Victor"
+  },
+  {
+   "family": "Wieners",
+   "given": "Karl-Hermann"
+  },
+  {
+   "family": "Giorgetta",
+   "given": "Marco"
+  },
+  {
+   "family": "Jungclaus",
+   "given": "Johann"
+  },
+  {
+   "family": "Reick",
+   "given": "Christian"
+  }
+ ],
+ "issued": {
+  "date-parts": [
+   [
+    2019
+   ]
+  ]
+ },
+ "DOI": "10.22033/ESGF/CMIP6.10736",
+ "publisher": "Earth System Grid Federation",
+ "title": "MPI-M MPI-ESM1.2-LR model output prepared for CMIP6 C4MIP esm-1pctCO2",
+ "URL": "http://cera-www.dkrz.de/WDCC/meta/CMIP6/CMIP6.C4MIP.MPI-M.MPI-ESM1-2-LR.esm-1pctCO2",
+ "copyright": "Creative Commons Attribution 4.0 International",
+ "version": "20250527"
+}

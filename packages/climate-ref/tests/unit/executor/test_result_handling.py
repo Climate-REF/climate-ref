@@ -18,7 +18,7 @@ from climate_ref.executor.result_handling import (
     record_resource_usage,
     register_execution_outputs,
 )
-from climate_ref.models import ScalarMetricValue, SeriesMetricValue
+from climate_ref.models import Citation, ScalarMetricValue, SeriesMetricValue, execution_citation
 from climate_ref.models.diagnostic import Diagnostic as DiagnosticModel
 from climate_ref.models.execution import (
     Execution,
@@ -29,6 +29,16 @@ from climate_ref.models.execution import (
 )
 from climate_ref.models.metric_value import MetricValueType
 from climate_ref.models.provider import Provider as ProviderModel
+from climate_ref_core.citations import (
+    CITATIONS_FILE,
+    METHOD,
+    REFERENCE_DATA,
+    SOFTWARE,
+    CitationEntry,
+    merge_citations,
+    parse_citations,
+    write_citations,
+)
 from climate_ref_core.diagnostics import ExecutionResult
 from climate_ref_core.exceptions import InvalidProviderException, ResultValidationError
 from climate_ref_core.logging import EXECUTION_LOG_FILENAME
@@ -37,7 +47,7 @@ from climate_ref_core.metric_values import SeriesMetricValue as TSeries
 from climate_ref_core.output_files import copy_output_file
 from climate_ref_core.pycmec.controlled_vocabulary import CV
 from climate_ref_core.pycmec.metric import CMECMetric
-from climate_ref_core.pycmec.output import CMECOutput
+from climate_ref_core.pycmec.output import CMECOutput, OutputCV
 from climate_ref_core.resources import ResourceUsage
 
 
@@ -1279,3 +1289,127 @@ class TestInferStartedAt:
 
         assert future.started_at is None
         assert future.queue_seconds is None
+
+
+_ILAMB_REFERENCES = """@ARTICLE{Harris2014,
+  title = {Updated high-resolution grids of monthly climatic observations},
+  doi = { https://doi.org/10.1002/joc.3711}
+}
+@ARTICLE{Wang2021a,
+  title = "Global Multi-layer Soil Moisture"
+}"""
+
+
+def _write_citations(scratch_dir):
+    """Write a citations.bib as a worker does, and name it in the output bundle."""
+    entries = [
+        CitationEntry.for_software("climate-ref==0.20.5"),
+        CitationEntry.for_software("ilamb3==2026.6.15"),
+        CitationEntry.from_doi("10.1029/2018MS001354", METHOD),
+        *parse_citations(_ILAMB_REFERENCES, REFERENCE_DATA),
+    ]
+    write_citations(scratch_dir, merge_citations(entries))
+    bundle = json.loads((scratch_dir / "output.json").read_text())
+    bundle["provenance"][OutputCV.CITATIONS.value] = CITATIONS_FILE
+    (scratch_dir / "output.json").write_text(json.dumps(bundle))
+
+
+def _execution_citations(session, execution_id):
+    return sorted(
+        session.execute(
+            select(Citation.key, Citation.kind, Citation.version)
+            .join(execution_citation, execution_citation.c.citation_id == Citation.id)
+            .where(execution_citation.c.execution_id == execution_id)
+        ).all()
+    )
+
+
+class TestIngestCitations:
+    EXPECTED: tuple[tuple[str, str, str | None], ...] = (
+        ("Wang2021a", REFERENCE_DATA, None),
+        ("doi:10.1002/joc.3711", REFERENCE_DATA, None),
+        ("doi:10.1029/2018ms001354", METHOD, None),
+        ("software:climate-ref==0.20.5", SOFTWARE, "0.20.5"),
+        ("software:ilamb3==2026.6.15", SOFTWARE, "2026.6.15"),
+    )
+
+    def _ingest(self, db, execution, scratch_dir, mock_result_factory, config):
+        ingest_execution_result(
+            db,
+            execution,
+            mock_result_factory(scratch_dir),
+            CV.load(config.paths.dimensions_cv_resource),
+            output_base_path=scratch_dir,
+        )
+        db.session.commit()
+
+    @pytest.mark.filterwarnings("ignore:Unknown dimension values.*:UserWarning")
+    def test_entries_are_stored_and_linked(
+        self, config, _ingestion_db, ingestion_execution, scratch_dir_with_data, mock_result_factory
+    ):
+        _write_citations(scratch_dir_with_data)
+        # Already looked up: its details are kept
+        _ingestion_db.session.add(
+            Citation(key="doi:10.1029/2018ms001354", kind=METHOD, doi="10.1029/2018ms001354", title="ILAMB")
+        )
+        _ingestion_db.session.commit()
+
+        self._ingest(_ingestion_db, ingestion_execution, scratch_dir_with_data, mock_result_factory, config)
+
+        session = _ingestion_db.session
+        assert _execution_citations(session, ingestion_execution.id) == list(self.EXPECTED)
+        ilamb = session.execute(
+            select(Citation).where(Citation.key == "doi:10.1029/2018ms001354")
+        ).scalar_one()
+        assert ilamb.title == "ILAMB"
+        assert ilamb.resolved_at is None
+        software = session.execute(
+            select(Citation).where(Citation.key.startswith("software:ilamb3"))
+        ).scalar_one()
+        assert software.bibtex.startswith("@software{software:ilamb3==2026.6.15,")
+        harris = session.execute(select(Citation).where(Citation.key == "doi:10.1002/joc.3711")).scalar_one()
+        assert harris.doi == "10.1002/joc.3711"
+        assert harris.title == "Updated high-resolution grids of monthly climatic observations"
+
+    @pytest.mark.filterwarnings("ignore:Unknown dimension values.*:UserWarning")
+    def test_reingest_links_the_new_execution(
+        self, config, _ingestion_db, ingestion_execution, scratch_dir_with_data, mock_result_factory
+    ):
+        _write_citations(scratch_dir_with_data)
+        self._ingest(_ingestion_db, ingestion_execution, scratch_dir_with_data, mock_result_factory, config)
+        with _ingestion_db.session.begin():
+            reingested = Execution(
+                execution_group_id=ingestion_execution.execution_group_id,
+                successful=True,
+                output_fragment="mock_provider/mock/def456",
+                dataset_hash="hash1",
+            )
+            _ingestion_db.session.add(reingested)
+
+        self._ingest(_ingestion_db, reingested, scratch_dir_with_data, mock_result_factory, config)
+
+        session = _ingestion_db.session
+        assert _execution_citations(session, reingested.id) == list(self.EXPECTED)
+        assert _execution_citations(session, ingestion_execution.id) == list(self.EXPECTED)
+        assert session.query(Citation).count() == len(self.EXPECTED)
+
+    @pytest.mark.filterwarnings("ignore:Unknown dimension values.*:UserWarning")
+    def test_missing_file_does_not_fail_ingest(
+        self, config, _ingestion_db, ingestion_execution, scratch_dir_with_data, mock_result_factory
+    ):
+        _write_citations(scratch_dir_with_data)
+        (scratch_dir_with_data / CITATIONS_FILE).unlink()
+
+        self._ingest(_ingestion_db, ingestion_execution, scratch_dir_with_data, mock_result_factory, config)
+
+        session = _ingestion_db.session
+        assert session.query(ScalarMetricValue).filter_by(execution_id=ingestion_execution.id).count() >= 1
+        assert _execution_citations(session, ingestion_execution.id) == []
+
+    @pytest.mark.filterwarnings("ignore:Unknown dimension values.*:UserWarning")
+    def test_bundle_without_citations(
+        self, config, _ingestion_db, ingestion_execution, scratch_dir_with_data, mock_result_factory
+    ):
+        self._ingest(_ingestion_db, ingestion_execution, scratch_dir_with_data, mock_result_factory, config)
+
+        assert _ingestion_db.session.query(Citation).count() == 0

@@ -101,6 +101,7 @@ def expected_commands() -> list[str]:
     return [
         "solve",
         "doctor",
+        "citations",
         "config",
         "datasets",
         "db",

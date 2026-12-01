@@ -1,0 +1,17 @@
+{
+ "hits": {
+  "total": 1,
+  "hits": [
+   {
+    "id": 24150257,
+    "doi": "10.5281/zenodo.24150257",
+    "conceptdoi": "10.5281/zenodo.15103441",
+    "conceptrecid": "15103441",
+    "metadata": {
+     "version": "v0.20.5",
+     "title": "Rapid Evaluation Framework"
+    }
+   }
+  ]
+ }
+}

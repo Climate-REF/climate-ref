@@ -35,6 +35,9 @@ The primary module providers interact with.
 - Set `Diagnostic.data_requirements`, `facets`, `slug`, `name`
 - Set `Diagnostic.test_data_spec` for test case support
 - Set `DataRequirement.fallback_source_types` to name the collections that may supply a requirement
+- Set `Diagnostic.references` to the DOIs of the papers behind a diagnostic's method,
+  and pass `citations=` to `ExecutionResult.build_from_output_bundle` to add references a tool reports itself
+  (see `climate_ref_core.citations`)
 
 ---
 
@@ -53,6 +56,7 @@ The primary module providers interact with.
 - Override `setup_environment(config)`, `fetch_data(config)`, `data_to_ingest(config)`
 - Override `validate_setup(config) -> bool`
 - Call `provider.register(diagnostic)` to add diagnostics
+- Set `DiagnosticProvider.references` to the DOIs of the papers that describe the provider's tool
 
 ---
 

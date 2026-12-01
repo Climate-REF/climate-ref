@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, Protocol, cast, runtime_checkab
 from attrs import field, frozen
 from loguru import logger
 
+from climate_ref_core.citations import CitationEntry, execution_citations, write_citations
 from climate_ref_core.constraints import GroupConstraint
 from climate_ref_core.datasets import ExecutionDatasetCollection, FacetFilter, SourceDatasetType
 from climate_ref_core.metric_values import SeriesMetricValue
@@ -285,21 +286,23 @@ class ExecutionResult:
         )
 
     @staticmethod
-    def build_from_output_bundle(
+    def build_from_output_bundle(  # noqa: PLR0913
         definition: ExecutionDefinition,
         *,
         cmec_output_bundle: CMECOutput | dict[str, Any],
         cmec_metric_bundle: CMECMetric | dict[str, Any],
         series: Sequence[SeriesMetricValue] = tuple(),
         provenance: ExecutionProvenance | None = None,
+        citations: Sequence[CitationEntry] = (),
     ) -> ExecutionResult:
         """
         Build a ExecutionResult from a CMEC output bundle.
 
         This also writes the execution's PROV document
         ([PROVENANCE_DOCUMENT][climate_ref_core.provenance.PROVENANCE_DOCUMENT])
-        and names it in the output bundle's provenance block under ``prov_document``.
-        A failure to write it is logged, and the bundle is written without the key.
+        and its citations ([CITATIONS_FILE][climate_ref_core.citations.CITATIONS_FILE]),
+        and names them in the output bundle's provenance block under ``prov_document`` and ``citations``.
+        A failure to write either is logged, and the bundle is written without its key.
 
         Parameters
         ----------
@@ -317,6 +320,13 @@ class ExecutionResult:
             When None, the document holds the execution definition and the steps in the step log.
             Either way, a ``build-result`` step that used the outputs the bundle names
             and generated the bundles is added, unless the caller already added one.
+        citations
+            Entries the provider adds to the execution's citations,
+            such as the references a tool reports itself.
+
+            The citations always hold the software the provenance credits
+            and the references the provider and the diagnostic declare
+            (see [execution_citations][climate_ref_core.citations.execution_citations]).
 
         Returns
         -------
@@ -345,6 +355,7 @@ class ExecutionResult:
             cmec_output,
             provenance,
             bundles=(output_filename, metric_filename, series_filename),
+            citations=citations,
         )
         if artefacts:
             cmec_output = cmec_output.model_copy(
@@ -431,9 +442,10 @@ def _write_provenance_artefacts(
     provenance: ExecutionProvenance | None,
     *,
     bundles: Sequence[str],
+    citations: Sequence[CitationEntry] = (),
 ) -> dict[str, str]:
     """
-    Write the files that describe how an execution's outputs were made.
+    Write the files that describe how an execution's outputs were made and whom to credit for them.
 
     Each file is written independently, and a failure is logged rather than raised,
     so that it never fails the execution.
@@ -448,6 +460,8 @@ def _write_provenance_artefacts(
         The provenance built by the caller, or None to build the default document.
     bundles
         Filenames of the bundles the build step generates.
+    citations
+        Entries the provider adds to the citations.
 
     Returns
     -------
@@ -479,6 +493,13 @@ def _write_provenance_artefacts(
     except Exception:
         # The message names the directory, since an incomplete definition may be the cause
         logger.exception(f"Could not write the provenance document in {definition.output_directory}")
+    try:
+        # The software the provenance credits, so the two always agree
+        credited = provenance.credited if provenance is not None else set()
+        entries = execution_citations(definition, credited, citations)
+        artefacts[OutputCV.CITATIONS.value] = write_citations(definition.output_directory, entries)
+    except Exception:
+        logger.exception(f"Could not write the citations in {definition.output_directory}")
     return artefacts
 
 
@@ -733,6 +754,16 @@ class Diagnostic(AbstractDiagnostic):
     series: Sequence[SeriesDefinition] = tuple()
     files: Sequence[FileDefinition] = tuple()
     test_data_spec: TestDataSpecification | None = None
+
+    references: tuple[str, ...] = ()
+    """
+    DOIs of the papers that describe this diagnostic's method, cited by each of its executions.
+
+    List here what is specific to the diagnostic;
+    papers about the provider's tool as a whole belong in
+    [DiagnosticProvider.references][climate_ref_core.providers.DiagnosticProvider.references].
+    They are written to the execution's citations (see [climate_ref_core.citations]).
+    """
 
     reconstruction_inputs: tuple[str, ...] = ()
     """

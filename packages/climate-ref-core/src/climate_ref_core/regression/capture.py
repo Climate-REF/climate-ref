@@ -26,6 +26,7 @@ import shutil
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from climate_ref_core.citations import CITATIONS_FILE
 from climate_ref_core.output_files import (
     PROVENANCE_ARTEFACT_KEYS,
     PlaceholderMap,
@@ -80,7 +81,7 @@ _REDACTED_PROVENANCE_CONDA_FIELDS: dict[str, str] = {
     "Platform": "<CONDA_PLATFORM>",
 }
 
-DERIVED_OUTPUT_FILES: frozenset[str] = frozenset({PROVENANCE_DOCUMENT})
+DERIVED_OUTPUT_FILES: frozenset[str] = frozenset({PROVENANCE_DOCUMENT, CITATIONS_FILE})
 """
 Files, relative to the output directory, that building the result derives from other outputs.
 

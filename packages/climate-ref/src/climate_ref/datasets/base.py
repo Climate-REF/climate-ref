@@ -8,6 +8,7 @@ from loguru import logger
 from sqlalchemy import Select
 from sqlalchemy.orm import selectinload
 
+from climate_ref.citations.store import safely_link_dataset_citations
 from climate_ref.database import Database, ModelState
 from climate_ref.datasets.utils import _is_na, _to_db_str, coerce_catalog_times, validate_path
 from climate_ref.models.dataset import Dataset, DatasetFile
@@ -323,6 +324,8 @@ class DatasetAdapter(Protocol):
         elif dataset_state == ModelState.UPDATED:
             logger.info(f"Updating existing dataset: {dataset}")
         db.session.flush()
+        # Without network access, so that ingest works offline; `ref citations resolve` looks them up
+        safely_link_dataset_citations(db.session, dataset)
 
         # Initialize result tracking
         files_added: list[str] = []

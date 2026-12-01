@@ -19,6 +19,7 @@ from climate_ref_esmvaltool.recipe import _RECIPES_REGISTRY_NAME
 from climate_ref_esmvaltool.types import Recipe
 from prov.model import ProvDocument
 
+from climate_ref_core.citations import CITATIONS_FILE, METHOD, read_citations
 from climate_ref_core.datasets import DatasetCollection, ExecutionDatasetCollection, SourceDatasetType
 from climate_ref_core.diagnostics import CommandLineDiagnostic, ExecutionDefinition
 from climate_ref_core.metric_values import SeriesMetricValue as SeriesMetricValueType
@@ -710,7 +711,34 @@ def _write_esmvaltool_run(definition: ExecutionDefinition, *, broken: bool = Fal
         )
         path = (output / target).with_name(f"{Path(target).stem}_provenance.xml")
         path.write_text(document, encoding="utf-8")
+        (output / target).with_name(f"{Path(target).stem}_citation.bibtex").write_text(
+            _ESMVALTOOL_BIBTEX, encoding="utf-8"
+        )
     return {"staged": staged, "preproc": preproc, "work": work}
+
+
+# As ESMValTool writes it next to each output: its own paper, a diagnostic's reference and the ESGF data
+_ESMVALTOOL_BIBTEX = """@article{righi20gmd,
+\tdoi = {10.5194/gmd-13-1179-2020},
+\turl = {https://doi.org/10.5194/gmd-13-1179-2020},
+\tyear = {2020},
+\ttitle = {Earth System Model Evaluation Tool (ESMValTool) v2.0 -- technical overview},
+\tjournal = {Geoscientific Model Development}
+}
+
+@article{gillett21nclimate,
+\tdoi = {10.1038/s41558-020-00965-9},
+\ttitle = {Constraining human contributions to observed warming since the pre-industrial period},
+\tyear = 2021
+}
+
+@misc{https://doi.org/10.22033/ESGF/CMIP6.7627,
+\turl = {https://doi.org/10.22033/ESGF/CMIP6.7627},
+\ttitle = {NCAR CESM2 model output prepared for CMIP6 CMIP historical},
+\tyear = 2019,
+\tdoi = {10.22033/ESGF/CMIP6.7627},
+}
+"""
 
 
 @pytest.fixture
@@ -768,6 +796,14 @@ def test_provenance_document(mocker, tmp_path, metric_definition, series_diagnos
 
     output_bundle = json.loads(result.to_output_path(result.output_bundle_filename).read_text())
     assert output_bundle[OutputCV.PROVENANCE.value]["prov_document"] == PROVENANCE_DOCUMENT
+    assert output_bundle[OutputCV.PROVENANCE.value]["citations"] == CITATIONS_FILE
+
+    # The citations credit what ran, the provider's paper and the diagnostic's references, but no ESGF data
+    citations = {entry.index_key: entry for entry in read_citations(result.to_output_path(CITATIONS_FILE))}
+    assert f"software:esmvaltool=={_ESMVALTOOL_VERSION}" in citations
+    assert citations["doi:10.5194/gmd-13-1179-2020"].key == "righi20gmd"
+    assert citations["doi:10.1038/s41558-020-00965-9"].kind == METHOD
+    assert not [key for key in citations if key.startswith("doi:10.22033/esgf")]
 
     provenance = ExecutionProvenance(definition)
     rows = definition.datasets[SourceDatasetType.CMIP6].datasets
@@ -883,6 +919,8 @@ def test_reconstruction_inputs_keep_the_provenance(metric_definition, series_dia
 
     assert "executions/recipe/work/diag/script1/out_provenance.xml" in copied
     assert "executions/recipe/plots/diag/script1/out_provenance.xml" in copied
+    assert "executions/recipe/work/diag/script1/out_citation.bibtex" in copied
+    assert CITATIONS_FILE not in copied
     assert STEP_LOG in copied
     assert PROVENANCE_DOCUMENT not in copied
     # The session name in ESMValTool's documents follows the renamed directory

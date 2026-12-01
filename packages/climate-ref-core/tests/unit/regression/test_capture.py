@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from climate_ref_core.citations import CITATIONS_FILE
 from climate_ref_core.logging import EXECUTION_LOG_FILENAME
 from climate_ref_core.output_files import (
     PLACEHOLDER_OUTPUT_DIR,
@@ -366,13 +367,16 @@ def test_native_output_files_leaves_out_provenance_document(tmp_path):
     base = _seed_execution(tmp_path, "frag", output_dir=tmp_path, test_data_dir=tmp_path)
     bundle = CMECOutput.create_template()
     bundle["provenance"][OutputCV.PROV_DOCUMENT.value] = PROVENANCE_DOCUMENT
+    bundle["provenance"][OutputCV.CITATIONS.value] = CITATIONS_FILE
     (base / "output.json").write_text(json.dumps(bundle))
     _touch(base, PROVENANCE_DOCUMENT)
+    _touch(base, CITATIONS_FILE)
     result = _FakeResult("diagnostic.json", "output.json", "series.json")
 
-    files = native_output_files(base, result, ("*.json",))
+    files = native_output_files(base, result, ("*.json", "*.bib"))
 
     assert PROVENANCE_DOCUMENT not in [p.as_posix() for p in files]
+    assert CITATIONS_FILE not in [p.as_posix() for p in files]
     assert [p.as_posix() for p in files] == ["diagnostic.json", "output.json", "series.json"]
 
 
@@ -452,10 +456,12 @@ class TestStripProvenanceArtefactKeys:
     def test_removes_only_artefact_keys_from_provenance_block(self):
         bundle = CMECOutput.create_template()
         bundle["provenance"][OutputCV.PROV_DOCUMENT.value] = PROVENANCE_DOCUMENT
+        bundle["provenance"][OutputCV.CITATIONS.value] = CITATIONS_FILE
         bundle["provenance"]["custom"] = "kept"
         bundle["data"] = {"d": {"filename": "x.nc", OutputCV.PROV_DOCUMENT.value: "kept too"}}
         expected = json.loads(json.dumps(bundle))
         del expected["provenance"][OutputCV.PROV_DOCUMENT.value]
+        del expected["provenance"][OutputCV.CITATIONS.value]
 
         assert strip_provenance_artefact_keys(bundle)
         assert bundle == expected
@@ -482,6 +488,7 @@ def test_write_committed_bundle_leaves_out_provenance_artefact_keys(tmp_path):
     source = _seed_execution(tmp_path / "scratch", "frag", output_dir=output_dir, test_data_dir=tmp_path)
     bundle = CMECOutput.create_template()
     bundle["provenance"][OutputCV.PROV_DOCUMENT.value] = PROVENANCE_DOCUMENT
+    bundle["provenance"][OutputCV.CITATIONS.value] = CITATIONS_FILE
     (source / "output.json").write_text(json.dumps(bundle))
     without_key = tmp_path / "without"
     (without_key / "frag").mkdir(parents=True)
@@ -497,6 +504,7 @@ def test_write_committed_bundle_leaves_out_provenance_artefact_keys(tmp_path):
 
     committed = json.loads((tmp_path / "regression" / "output.json").read_text())
     assert OutputCV.PROV_DOCUMENT.value not in committed["provenance"]
+    assert OutputCV.CITATIONS.value not in committed["provenance"]
     # A bundle that names the PROV document gives the same committed bytes as one from before the key
     assert digests["output.json"] == digests_without_key["output.json"]
 

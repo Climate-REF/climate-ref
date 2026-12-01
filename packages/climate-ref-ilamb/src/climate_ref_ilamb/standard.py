@@ -52,6 +52,7 @@ from climate_ref_ilamb.provenance import (
     input_references,
     note_transform,
     note_used,
+    reference_citations,
     wrapper_version,
     write_cache_provenance,
 )
@@ -1351,12 +1352,14 @@ class ILAMBStandard(Diagnostic):
         # output files
         series = _build_series(definition.output_directory, dataset_source, common_dimensions)
 
+        provenance = build_ilamb_provenance(definition)
         return ExecutionResult.build_from_output_bundle(
             definition,
             cmec_output_bundle=output_bundle,
             cmec_metric_bundle=metric_bundle,
             series=series,
-            provenance=build_ilamb_provenance(definition),
+            provenance=provenance,
+            citations=reference_citations(provenance),
         )
 
 

@@ -321,12 +321,19 @@ def test_referenced_output_files_includes_provenance_document(tmp_path):
     _write_output_bundle(tmp_path, "frag", "output.json", referenced=[("plots", "fig1", "fig_1.png")])
     bundle = json.loads((output_directory / "output.json").read_text())
     bundle["provenance"][OutputCV.PROV_DOCUMENT.value] = "provenance.json"
+    bundle["provenance"][OutputCV.CITATIONS.value] = "citations.bib"
     (output_directory / "output.json").write_text(json.dumps(bundle))
     result = _FakeResult(metric_bundle_filename="bundle.json", output_bundle_filename="output.json")
 
     files = referenced_output_files(output_directory, result)
 
-    assert [p.as_posix() for p in files] == ["bundle.json", "output.json", "fig_1.png", "provenance.json"]
+    assert [p.as_posix() for p in files] == [
+        "bundle.json",
+        "output.json",
+        "fig_1.png",
+        "provenance.json",
+        "citations.bib",
+    ]
 
 
 def test_referenced_output_files_accepts_absolute_filenames(tmp_path):

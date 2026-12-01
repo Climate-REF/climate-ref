@@ -13,6 +13,7 @@ import xarray as xr
 import yaml
 from loguru import logger
 
+from climate_ref_core.citations import CitationEntry
 from climate_ref_core.dataset_registry import dataset_registry_manager
 from climate_ref_core.datasets import ExecutionDatasetCollection, SourceDatasetType
 from climate_ref_core.diagnostics import (
@@ -32,11 +33,13 @@ from climate_ref_core.provenance import (
 from climate_ref_core.pycmec.metric import CMECMetric, MetricCV
 from climate_ref_core.pycmec.output import CMECOutput, OutputCV
 from climate_ref_esmvaltool.provenance import (
+    CITATION_GLOBS,
     CLIMATE_DATA_DIR,
     PROVENANCE_GLOBS,
     REFERENCE_DATA_DIR,
     STAGE_INPUTS_STEP,
     import_esmvaltool_provenance,
+    read_esmvaltool_citations,
     read_esmvaltool_provenance,
     reconstructed_stage_inputs,
 )
@@ -148,12 +151,14 @@ class ESMValToolDiagnostic(CommandLineDiagnostic):
     reconstruction_inputs = (
         f"executions/{_STABLE_SESSION_NAME}/{_PROVENANCE_GLOB}",
         *(f"executions/{_STABLE_SESSION_NAME}/{glob}" for glob in PROVENANCE_GLOBS),
+        *(f"executions/{_STABLE_SESSION_NAME}/{glob}" for glob in CITATION_GLOBS),
         STEP_LOG,
     )
     """Raw provenance that :meth:`build_execution_result` re-scans to rebuild the run's bundles.
 
     The provenance YAML lists the run's outputs,
-    and ESMValTool's PROV-XML documents and the REF's provenance step log make up the PROV document.
+    ESMValTool's PROV-XML documents and the REF's provenance step log make up the PROV document,
+    and ESMValTool's BibTeX files hold the references that go into the citations.
     These files are not referenced by the CMEC output bundle, so the regression native set would not
     include them; declaring them here persists them into the baseline so a ``replay`` can rebuild the
     bundle. ``prepare_regression_output`` first stabilises the timestamped session directory to
@@ -611,7 +616,21 @@ class ESMValToolDiagnostic(CommandLineDiagnostic):
                 output_bundle,
                 series_sources=[filename for filename, values in series_by_file.items() if values],
             ),
+            citations=self._read_citations(result_dir),
         )
+
+    @staticmethod
+    def _read_citations(result_dir: Path) -> list[CitationEntry]:
+        """
+        Read the references ESMValTool reports (see [climate_ref_esmvaltool.provenance]).
+
+        A failure is logged, and the execution is cited without them.
+        """
+        try:
+            return read_esmvaltool_citations(result_dir)
+        except Exception:
+            logger.exception(f"Could not read the ESMValTool citations in {result_dir}")
+            return []
 
     def _build_provenance(
         self,

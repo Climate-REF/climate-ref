@@ -33,6 +33,9 @@ _REGISTRY_NAMES = ("ilamb-test", "ilamb", "ilamb-regions")
 class ILAMBProvider(DiagnosticProvider):
     """Provider for ILAMB diagnostics."""
 
+    references = ("10.1029/2018MS001354",)
+    """Collier and others, 2018: The International Land Model Benchmarking (ILAMB) System."""
+
     def fetch_data(self, config: Any) -> None:
         """Fetch ILAMB reference data from all registries."""
         for name in _REGISTRY_NAMES:

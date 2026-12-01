@@ -48,6 +48,8 @@ class OutputCV(Enum):
     DIMENSIONS = "dimensions"
     PROV_DOCUMENT = "prov_document"
     """Key of the provenance block that names the execution's W3C PROV document"""
+    CITATIONS = "citations"
+    """Key of the provenance block that names the execution's BibTeX citations"""
 
 
 class OutputProvenance(BaseModel):

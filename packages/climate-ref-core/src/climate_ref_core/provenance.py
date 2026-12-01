@@ -101,7 +101,7 @@ Steps with this value get no times in the document.
 """
 
 
-def _name(text: str) -> str:
+def encode_local_name(text: str) -> str:
     """
     Percent-encode a local name.
 
@@ -146,7 +146,7 @@ def software_identifier(name_version: str) -> QualifiedName:
     name_version
         The software, as ``name==version``
     """
-    return SOFTWARE[_name(name_version)]
+    return SOFTWARE[encode_local_name(name_version)]
 
 
 def portable_identifier(reference: str) -> QualifiedName | None:
@@ -168,11 +168,12 @@ def portable_identifier(reference: str) -> QualifiedName | None:
         The identifier, or None if ``reference`` is not a portable reference
     """
     if reference.startswith(_DATASET_PREFIX):
-        return DATASET[_name(reference.removeprefix(_DATASET_PREFIX))]
+        return DATASET[encode_local_name(reference.removeprefix(_DATASET_PREFIX))]
     for prefix, namespace in _PREFIXES.items():
         if reference.startswith(prefix):
             # registry:<name>/<file> becomes registry/<name>/<file> in the namespace
-            return namespace[_name(f"{prefix.removesuffix(':')}/{reference.removeprefix(prefix)}")]
+            local = f"{prefix.removesuffix(':')}/{reference.removeprefix(prefix)}"
+            return namespace[encode_local_name(local)]
     return None
 
 
@@ -381,7 +382,7 @@ class ExecutionProvenance:
         self.output_directory = definition.output_directory
         base = get_env().str("REF_PROVENANCE_BASE_URI", DEFAULT_BASE_URI).rstrip("/") + "/"
         fragment = definition.output_fragment().as_posix()
-        self.namespace = Namespace("ref-execution", f"{base}executions/{_name(fragment)}/")
+        self.namespace = Namespace("ref-execution", f"{base}executions/{encode_local_name(fragment)}/")
         """Namespace of everything that belongs to this execution."""
 
         self.document = ProvDocument()
@@ -416,7 +417,7 @@ class ExecutionProvenance:
         name
             Local name, such as a path relative to the output directory
         """
-        return self.namespace[_name(name)]
+        return self.namespace[encode_local_name(name)]
 
     def relative(self, text: str) -> str:
         """
@@ -492,12 +493,12 @@ class ExecutionProvenance:
         for source_type, collection in definition.datasets.items():
             for slug, rows in collection.datasets.groupby(collection.slug_column):
                 dataset = self.document.entity(
-                    DATASET[_name(str(slug))],
+                    DATASET[encode_local_name(str(slug))],
                     {PROV_TYPE: REF["Dataset"], REF["source_type"]: source_type.value},
                 )
                 self.document.hadMember(plan, dataset)
                 for path in rows.get("path", ()):
-                    file = self.document.entity(DATASET[_name(f"{slug}/{Path(path).name}")])
+                    file = self.document.entity(DATASET[encode_local_name(f"{slug}/{Path(path).name}")])
                     self.document.hadMember(dataset, file)
                     self.input_files[str(path)] = file.identifier
                     directories[f"{Path(path).parent}/"] = f"{_DATASET_PREFIX}{slug}/"
@@ -525,7 +526,7 @@ class ExecutionProvenance:
             self.id(f"ref/{key}"),
             _time(step.started),
             _time(step.ended),
-            {REF[_name(k)]: self.relative(v) for k, v in step.parameters.items()},
+            {REF[encode_local_name(k)]: self.relative(v) for k, v in step.parameters.items()},
         )
         credit = step.produces_data
         ref = f"climate-ref=={step.ref_version}"

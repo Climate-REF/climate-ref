@@ -12,6 +12,8 @@ from climate_ref_pmp.diagnostics import annual_cycle as annual_cycle_module
 from climate_ref_pmp.pmp_driver import pmp_versions
 
 from climate_ref.solver import solve_executions
+from climate_ref_core.citations import CITATIONS_FILE, METHOD, read_citations
+from climate_ref_core.citations import SOFTWARE as SOFTWARE_KIND
 from climate_ref_core.dataset_registry import dataset_registry_manager
 from climate_ref_core.datasets import SourceDatasetType
 from climate_ref_core.provenance import (
@@ -212,6 +214,18 @@ def test_annual_cycle_document(annual_cycle_run, tmp_path):
     for key in ("userId", "platform", "openGL", "conda", "PMPObs", "cdat_info"):
         assert key not in text
     _assert_portable(document, tmp_path, Path.home(), definition.output_directory)
+
+
+def test_annual_cycle_citations(annual_cycle_run):
+    """The citations credit PMP at the version that ran, the wrappers and the PMP paper."""
+    definition = annual_cycle_run["definition"]
+
+    entries = {entry.index_key: entry for entry in read_citations(definition.to_output_path(CITATIONS_FILE))}
+
+    assert entries["software:pcmdi_metrics==4.2.1"].kind == SOFTWARE_KIND
+    assert entries["software:pcmdi_metrics==4.2.1"].field("version") == "4.2.1"
+    assert entries[f"software:{AGENT}"].kind == SOFTWARE_KIND
+    assert entries["doi:10.5194/gmd-17-3919-2024"].kind == METHOD
 
 
 def test_annual_cycle_provenance_failure_falls_back(mocker, solved_definition_factory):

@@ -31,6 +31,7 @@ from loguru import logger
 from prov.constants import PROV, PROV_TYPE
 from prov.model import ProvDocument
 
+from climate_ref_core.citations import REFERENCE_DATA, CitationEntry, merge_citations, parse_citations
 from climate_ref_core.data import resolve_cache_dir
 from climate_ref_core.dataset_registry import dataset_registry_manager
 from climate_ref_core.datasets import ExecutionDatasetCollection, SourceDatasetType
@@ -490,3 +491,39 @@ def build_ilamb_provenance(definition: ExecutionDefinition) -> ExecutionProvenan
         )
         return None
     return provenance
+
+
+def reference_citations(provenance: ExecutionProvenance | None) -> list[CitationEntry]:
+    """
+    Return the BibTeX of the reference files an ILAMB execution used, to cite them as reference data.
+
+    These files are read from ILAMB's registries rather than ingested as datasets,
+    so the REF cannot cite them from its database.
+    :func:`build_ilamb_provenance` records their BibTeX on the file entities as ``ref:references``.
+    A failure is logged, and the execution is cited without them.
+
+    Parameters
+    ----------
+    provenance
+        The execution's provenance, or None if it could not be built
+
+    Returns
+    -------
+    :
+        The entries, without repeats
+    """
+    if provenance is None:
+        return []
+    try:
+        texts = sorted(
+            {
+                str(value)
+                for record in provenance.document.get_records()
+                for key, value in record.extra_attributes
+                if key == REF[REFERENCES_ATTRIBUTE]
+            }
+        )
+        return merge_citations(entry for text in texts for entry in parse_citations(text, REFERENCE_DATA))
+    except Exception:
+        logger.exception("Could not read the references of the ILAMB reference files")
+        return []

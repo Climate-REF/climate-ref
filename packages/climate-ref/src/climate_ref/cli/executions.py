@@ -32,6 +32,7 @@ from climate_ref.cli._utils import (
 )
 from climate_ref.config import Config
 from climate_ref.models import Execution, ExecutionGroup
+from climate_ref.models.citation import execution_citation
 from climate_ref.models.execution import (
     ExecutionFailureReason,
     execution_datasets,
@@ -450,6 +451,9 @@ def delete_groups(  # noqa: PLR0912, PLR0913
                 # Delete many-to-many associations with datasets
                 session.execute(
                     execution_datasets.delete().where(execution_datasets.c.execution_id == execution.id)
+                )
+                session.execute(
+                    execution_citation.delete().where(execution_citation.c.execution_id == execution.id)
                 )
 
                 # Now delete the execution

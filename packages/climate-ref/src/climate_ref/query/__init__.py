@@ -26,6 +26,8 @@ Builders that count or summarise select labelled columns, listed on each builder
   [select_diagnostics_with_values][climate_ref.query.diagnostics.select_diagnostics_with_values].
 * [select_execution_resources][climate_ref.query.resources.select_execution_resources] and
   [select_resource_summary][climate_ref.query.resources.select_resource_summary].
+* [select_citations][climate_ref.query.citations.select_citations]:
+  the citations of executions, with how many of them cite each.
 
 [count][climate_ref.query.paging.count] and [paginate][climate_ref.query.paging.paginate]
 give the ``total_count`` and paging that the readers use.
@@ -45,6 +47,7 @@ rows = db.session.execute(paginate(stmt, offset=0, limit=50)).scalars().all()
 ```
 """
 
+from climate_ref.query.citations import select_citations
 from climate_ref.query.datasets import select_datasets
 from climate_ref.query.diagnostics import (
     select_diagnostics,
@@ -84,6 +87,7 @@ __all__ = [
     "filter_by_selectors",
     "latest_execution_id",
     "paginate",
+    "select_citations",
     "select_datasets",
     "select_diagnostics",
     "select_diagnostics_with_values",

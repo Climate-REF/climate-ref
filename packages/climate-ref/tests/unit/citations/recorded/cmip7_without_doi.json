@@ -1,0 +1,37 @@
+{
+ "title": "CMIP7.CMIP.EC-Earth-Consortium.EC-Earth3-ESM-1-1.esm-hist",
+ "abstract": "Project: CMIP7\n\nCMIP core common experiments i.e. the DECK (Diagnostic, Evaluation and Characterization of Klima).\n\nProduced by: EC-Earth-Consortium (Using Model/Source: EC-Earth3-ESM-1-1 with Experim",
+ "drs_url": "",
+ "doi_url": "",
+ "rights": "CC-BY-4.0",
+ "license": "CC-BY-4.0; CMIP7 data produced by EC-Earth-Consortium is licensed under a Creative Commons Attribution 4.0 International License [(https://creativecommons.org/licenses/by/4.0)](https://creativecommons.org/licenses/by/4.0). Consult [https://wcrp-cmip.github.io/cmip7-guidance/docs/CMIP7/Guidance_for_users/#2-terms-of-use-and-citations-requirements](https://wcrp-cmip.github.io/cmip7-guidance/docs/CMIP7/Guidance_for_users/#2-terms-of-use-and-citations-requirements) for terms of use governing CMIP7 output, including citation requirements and proper acknowledgment. The data producers and data providers make no warranty, either express or implied, including, but not limited to, warranties of merchantability and fitness for a particular purpose. All liabilities arising from the supply of the information (including any liability arising in negligence) are excluded to the fullest extent permitted by law.",
+ "primary": {
+  "first_name": "Citation",
+  "last_name": "Support",
+  "middle_names": "",
+  "orcid": "",
+  "affiliations": [],
+  "id": "ae2c49fdaa11a79c80029ea42d8f8c9aecdb687b"
+ },
+ "contacts": [],
+ "institutions": [
+  {
+   "name": "EC-Earth-Consortium",
+   "acronym": "EC-Earth-Consortium",
+   "country": "",
+   "id": "19aa7d8534dc31e7a86654767edc930cfe6bbb52"
+  }
+ ],
+ "funders": [],
+ "id": "CMIP7.CMIP.EC-Earth-Consortium.EC-Earth3-ESM-1-1.esm-hist_v1",
+ "version": 1,
+ "publication_timestamp": null,
+ "project_id": "CMIP7",
+ "activity_id": "CMIP",
+ "domain_id": null,
+ "institution_id": "EC-Earth-Consortium",
+ "source_id": "EC-Earth3-ESM-1-1",
+ "experiment_id": "esm-hist",
+ "is_cited_by": [],
+ "is_referenced_by": []
+}

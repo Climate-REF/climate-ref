@@ -12,7 +12,7 @@ from climate_ref_esmvaltool.provenance import (
 from prov.identifier import Namespace
 
 from climate_ref_core.datasets import DatasetCollection, ExecutionDatasetCollection, SourceDatasetType
-from climate_ref_core.provenance import DATASET, ExecutionProvenance, _name
+from climate_ref_core.provenance import DATASET, ExecutionProvenance, encode_local_name
 
 
 def _esmvaltool(kind: str) -> Namespace:
@@ -87,10 +87,10 @@ def test_rename_esmvaltool_identifiers(metric_definition):
 
     # A staged file, whose activity directory holds a space, is the file in the output directory
     staged = "climate_data/CMIP6/C4MIP CDRMIP/x.nc"
-    assert rename(file[_name(f"{output}/{staged}")]) == provenance.id(staged)
+    assert rename(file[encode_local_name(f"{output}/{staged}")]) == provenance.id(staged)
     # An input file read in place is the dataset's file
     input_path = metric_definition.datasets[SourceDatasetType.CMIP6].datasets["path"].iloc[0]
-    renamed_input = rename(file[_name(input_path)])
+    renamed_input = rename(file[encode_local_name(input_path)])
     assert renamed_input.namespace == DATASET
     assert renamed_input == provenance.input_files[input_path]
     # The recipe is the recipe the REF wrote
@@ -99,9 +99,10 @@ def test_rename_esmvaltool_identifiers(metric_definition):
     assert rename(_esmvaltool("task")["diag/script1"]) == provenance.id("esmvaltool/task/diag/script1")
     assert rename(_esmvaltool("preprocessor")["pp"]) == provenance.id("esmvaltool/preprocessor/pp")
     # ESMValTool's run is named after its version, which becomes an agent instead
-    assert rename(_esmvaltool("software")[_name("esmvaltool==2.15.0")]) == provenance.id("esmvaltool/run")
+    run = _esmvaltool("software")[encode_local_name("esmvaltool==2.15.0")]
+    assert rename(run) == provenance.id("esmvaltool/run")
     # Other identifiers keep their namespace
-    author = _esmvaltool("author")[_name("Doe, Jane")]
+    author = _esmvaltool("author")[encode_local_name("Doe, Jane")]
     assert rename(author) == author
     # Strings lose the output directory, and other values are kept
     assert rename(f"{output}/executions/recipe/work/x.nc") == "executions/recipe/work/x.nc"
@@ -139,7 +140,7 @@ def test_read_esmvaltool_provenance_merges_and_encodes(tmp_path):
     # The shared activity and input are merged, so each appears once
     assert len(records) == len(set(records)) == 6
     identifiers = {record.identifier for record in records if record.identifier is not None}
-    assert _esmvaltool("file")[_name("/data/C4MIP CDRMIP/in & out.nc")] in identifiers
+    assert _esmvaltool("file")[encode_local_name("/data/C4MIP CDRMIP/in & out.nc")] in identifiers
     assert esmvaltool_versions(document) == ["2.15.0"]
 
 

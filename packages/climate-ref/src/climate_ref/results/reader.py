@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from climate_ref.database import Database
 from climate_ref.results.artifacts import ArtifactsReader
+from climate_ref.results.citations import CitationsReader
 from climate_ref.results.datasets import DatasetsReader
 from climate_ref.results.diagnostics import DiagnosticsReader
 from climate_ref.results.executions import ExecutionsReader
@@ -27,6 +28,7 @@ class Reader:
     * [datasets][climate_ref.results.reader.Reader.datasets]: the datasets that have been ingested.
     * [diagnostics][climate_ref.results.reader.Reader.diagnostics]: diagnostics and how many groups succeeded.
     * [resources][climate_ref.results.reader.Reader.resources]: CPU and memory use of executions.
+    * [citations][climate_ref.results.reader.Reader.citations]: whom to credit for executions and charts.
     * [artifacts][climate_ref.results.reader.Reader.artifacts]: paths of output files (needs ``results``).
 
     Parameters
@@ -97,6 +99,11 @@ class Reader:
     def resources(self) -> ResourcesReader:
         """Reader for the CPU and memory use of executions."""
         return ResourcesReader(self._db, session=self._session)
+
+    @functools.cached_property
+    def citations(self) -> CitationsReader:
+        """Reader for the citations of executions and of the values in a chart."""
+        return CitationsReader(self._db, session=self._session)
 
     @functools.cached_property
     def artifacts(self) -> ArtifactsReader:

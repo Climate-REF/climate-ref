@@ -32,6 +32,9 @@ from climate_ref_esmvaltool.recipe import (
 class ESMValToolProvider(CondaDiagnosticProvider):
     """Provider for ESMValTool diagnostics."""
 
+    references = ("10.5194/gmd-13-1179-2020",)
+    """Righi and others, 2020: ESMValTool v2.0, technical overview."""
+
     results_exclude = (
         # Preprocessed input data, which ESMValCore only deletes after a successful run
         "executions/*/preproc/*",

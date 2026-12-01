@@ -261,6 +261,9 @@ _SUBCOMMANDS: dict[str, _Subcommand] = {
     "doctor": _Subcommand(
         "climate_ref.cli.doctor", "doctor", "Check this deployment for data and configuration problems."
     ),
+    "citations": _Subcommand(
+        "climate_ref.cli.citations", "app", "Look up the citations of datasets and executions"
+    ),
     "config": _Subcommand("climate_ref.cli.config", "app", "View and update the REF configuration"),
     "datasets": _Subcommand("climate_ref.cli.datasets", "app", "View and ingest input datasets"),
     "db": _Subcommand("climate_ref.cli.db", "app", "Database management commands"),

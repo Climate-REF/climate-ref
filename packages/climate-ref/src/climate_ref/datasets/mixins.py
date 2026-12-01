@@ -9,6 +9,7 @@ from typing import Any
 import pandas as pd
 from loguru import logger
 
+from climate_ref.citations.store import safely_link_dataset_citations
 from climate_ref.database import Database
 from climate_ref.datasets.base import DatasetParsingFunction
 from climate_ref.datasets.catalog_builder import parse_files
@@ -297,6 +298,8 @@ class FinaliseableDatasetAdapterMixin:
                             if not _is_na(val) and hasattr(dataset_record, col):
                                 setattr(dataset_record, col, val)
                     dataset_record.finalised = True
+                    # The complete metadata may name more activities than the path did
+                    safely_link_dataset_citations(db.session, dataset_record)
 
                     # Update file-level metadata for files in this subset.
                     # Use file_specific_metadata (excluding "path") so adapters

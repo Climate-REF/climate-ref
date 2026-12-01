@@ -18,10 +18,13 @@ from climate_ref_ilamb.provenance import (
     input_references,
     note_transform,
     portable_reference,
+    reference_citations,
     resolve_reference_files,
 )
 from climate_ref_ilamb.standard import ILAMBStandard, _CoarsenSpatial, _RelationshipTimeTransform
 
+from climate_ref_core.citations import CITATIONS_FILE, METHOD, REFERENCE_DATA, read_citations
+from climate_ref_core.citations import SOFTWARE as SOFTWARE_KIND
 from climate_ref_core.dataset_registry import dataset_registry_manager
 from climate_ref_core.datasets import DatasetCollection, ExecutionDatasetCollection, SourceDatasetType
 from climate_ref_core.diagnostics import ExecutionDefinition
@@ -365,6 +368,41 @@ class TestResolveReferenceFiles:
         assert portable_reference("/elsewhere/tas.nc") is None
 
 
+class TestReferenceCitations:
+    BIBTEX = """
+@ARTICLE{Martens2017,
+  title = {GLEAM v3: satellite-based land evaporation and root-zone soil moisture},
+  doi = {https://doi.org/10.5194/gmd-10-1903-2017}
+}
+@ARTICLE{Wang2021a,
+  author = "Yaoping Wang and Jiafu Mao",
+  title = "Global Multi-layer Soil Moisture"
+}"""
+
+    def test_bibtex_of_the_reference_files(self, tmp_path, fine_reference):
+        definition = _definition(tmp_path, "citations", fine_reference)
+        provenance = build_ilamb_provenance(definition)
+        provenance.document.entity(provenance.reference("registry:ilamb/a.nc"), {REF["references"]: BIBTEX})
+        provenance.document.entity(
+            provenance.reference("registry:ilamb/b.nc"), {REF["references"]: self.BIBTEX}
+        )
+        # The same reference in two files is cited once
+        provenance.document.entity(
+            provenance.reference("registry:ilamb/c.nc"), {REF["references"]: self.BIBTEX}
+        )
+
+        entries = reference_citations(provenance)
+
+        assert [(entry.index_key, entry.kind) for entry in entries] == [
+            ("Wang2021a", REFERENCE_DATA),
+            ("doi:10.5194/gmd-10-1903-2017", REFERENCE_DATA),
+            ("example2026", REFERENCE_DATA),
+        ]
+
+    def test_without_provenance(self):
+        assert reference_citations(None) == []
+
+
 def test_provenance_roots():
     roots = provider.provenance_roots()
 
@@ -426,3 +464,10 @@ def test_standard_site_document(cmip6_data_catalog, definition_factory, tmp_path
         if generation["prov:activity"] == analysis
     }
     assert any(entity.endswith("index.html") for entity in generated)
+
+    citations = {
+        entry.index_key: entry.kind for entry in read_citations(definition.to_output_path(CITATIONS_FILE))
+    }
+    assert citations[f"software:{ILAMB3}"] == SOFTWARE_KIND
+    assert citations[f"software:{WRAPPER}"] == SOFTWARE_KIND
+    assert citations["doi:10.1029/2018ms001354"] == METHOD

@@ -1,0 +1,23 @@
+# Citations of the software that produces REF results, keyed by the name it is credited under
+# in an execution's provenance (``software:<name>==<version>`` citation keys).
+#
+# ``doi`` is the DOI to cite for the project.
+# ``zenodo_concept`` is the record id of the project's Zenodo concept,
+# under which Zenodo gives each release a DOI of its own:
+# when a release of the credited version is found there, its DOI is cited instead.
+# ``prefix: true`` also applies the entry to every name that starts with the key and a dash,
+# such as the REF's provider wrappers ``climate-ref-esmvaltool``.
+
+climate-ref:
+  doi: 10.5281/zenodo.15103441
+  zenodo_concept: "15103441"
+  prefix: true
+esmvaltool:
+  # Righi and others, 2020: ESMValTool v2.0, technical overview
+  doi: 10.5194/gmd-13-1179-2020
+pcmdi_metrics:
+  # Lee and others, 2024: PCMDI Metrics Package (PMP) version 3
+  doi: 10.5194/gmd-17-3919-2024
+ilamb3:
+  # Collier and others, 2018: The International Land Model Benchmarking (ILAMB) System
+  doi: 10.1029/2018MS001354

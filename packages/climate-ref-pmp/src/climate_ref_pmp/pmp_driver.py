@@ -11,7 +11,7 @@ from rich.pretty import pretty_repr
 
 from climate_ref_core.datasets import SourceDatasetType
 from climate_ref_core.diagnostics import ExecutionDefinition
-from climate_ref_core.provenance import REF, ExecutionProvenance, _name
+from climate_ref_core.provenance import REF, ExecutionProvenance, encode_local_name
 from climate_ref_core.pycmec.metric import CMECMetric
 from climate_ref_core.pycmec.output import CMECOutput
 
@@ -209,7 +209,10 @@ def build_pmp_provenance(
             if dependencies:
                 provenance.document.agent(
                     agent,
-                    {REF[_name(f"dependency/{name}")]: value for name, value in dependencies.items()},
+                    {
+                        REF[encode_local_name(f"dependency/{name}")]: value
+                        for name, value in dependencies.items()
+                    },
                 )
             if metrics_step in provenance.steps:
                 provenance.document.wasAssociatedWith(provenance.steps[metrics_step], agent)

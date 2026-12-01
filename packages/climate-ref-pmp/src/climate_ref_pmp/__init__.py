@@ -45,6 +45,9 @@ class PMPDiagnosticProvider(CondaDiagnosticProvider):
     Provider for PMP diagnostics.
     """
 
+    references = ("10.5194/gmd-17-3919-2024",)
+    """Lee and others, 2024: Systematic and objective evaluation of Earth system models: PMP version 3."""
+
     results_exclude = (
         # Input timeseries the ENSO driver joins into one file for EnsoMetrics, a full copy of the input data
         "ref_landmask/*_concatenated_*.nc",

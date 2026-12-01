@@ -1,0 +1,46 @@
+{
+ "creators": [
+  {
+   "creatorName": "Brovkin, Victor",
+   "givenName": "Victor",
+   "familyName": "Brovkin",
+   "affiliation": "Max Planck Institute for Meteorology",
+   "nameIdentifier": {
+    "schemeURI": "https://orcid.org/",
+    "nameIdentifierScheme": "ORCID",
+    "pid": "0000-0001-6420-3198"
+   }
+  },
+  {
+   "creatorName": "Ilyina, Tatiana",
+   "givenName": "Tatiana",
+   "familyName": "Ilyina",
+   "affiliation": "Max-Planck-Institut fuer Meteorologie"
+  },
+  {
+   "creatorName": "Pongratz, Julia",
+   "givenName": "Julia",
+   "familyName": "Pongratz",
+   "affiliation": "Ludwig-Maximilians-University Munich",
+   "nameIdentifier": {
+    "schemeURI": "https://orcid.org/",
+    "nameIdentifierScheme": "ORCID",
+    "pid": "0000-0003-0372-3960"
+   }
+  }
+ ],
+ "titles": [
+  "MPI-M MPI-ESM1.2-LR model output prepared for CMIP6 CDRMIP esm-1pctCO2"
+ ],
+ "publisher": "Earth System Grid Federation",
+ "publicationYear": 2019,
+ "language": "en",
+ "resourceType": {
+  "resourceTypeGeneral": "Dataset",
+  "resourceType": "Digital"
+ },
+ "identifier": {
+  "identifierType": "URL",
+  "id": "http://cera-www.dkrz.de/WDCC/meta/CMIP6/CMIP6.CDRMIP.MPI-M.MPI-ESM1-2-LR.esm-1pctCO2"
+ }
+}

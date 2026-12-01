@@ -30,7 +30,7 @@ with Database.from_config(config, read_only=True) as db:
 """
 
 from collections.abc import Mapping, Sequence
-from typing import Any
+from typing import Any, Literal
 
 import attrs
 import pandas as pd
@@ -50,6 +50,59 @@ from climate_ref.query import (
 from climate_ref.results._page import Page, check_paging
 from climate_ref.results.frames import collect_facets, scalar_values_to_frame, series_values_to_frame
 from climate_ref.results.outliers import OutlierPolicy, select_outlier_flags
+
+
+def select_value_execution_ids(
+    filters: MetricValueFilter | None = None,
+    *,
+    outliers: OutlierPolicy | None = None,
+    include_unverified: bool = False,
+    value_type: Literal["scalar", "series"] = "scalar",
+) -> Select[tuple[int]]:
+    """
+    Build a ``Select`` of the ids of the executions behind a set of values, such as those in a chart.
+
+    The values are chosen exactly as [ValuesReader][climate_ref.results.values.ValuesReader] chooses them,
+    with the same filter and outlier policy,
+    so that what is credited or traced for a chart matches what is plotted.
+
+    Parameters
+    ----------
+    filters
+        Which values, as for ``reader.values``.
+    outliers
+        Flags unusual scalar values, as for ``reader.values.scalar_values``.
+    include_unverified
+        Keep the executions whose only values are flagged as outliers.
+        By default, values flagged as outliers are left out, as ``reader.values`` leaves them out.
+    value_type
+        Whether the chart shows scalar values or series.
+
+    Returns
+    -------
+    :
+        A ``Select`` of distinct execution ids
+
+    Raises
+    ------
+    ValueError
+        If ``outliers`` is enabled for series, which have no outlier detection
+    """
+    filters = filters or MetricValueFilter()
+    policy = outliers or OutlierPolicy(method="off")
+    if value_type == "series":
+        if policy.enabled:
+            raise ValueError("Outlier detection applies only to scalar values")
+        value_ids = select_value_ids(MetricValueType.SERIES, filters)
+    else:
+        value_ids = select_value_ids(MetricValueType.SCALAR, filters)
+        if policy.enabled:
+            flags = select_outlier_flags(value_ids, policy).subquery("outlier_flags")
+            kept = select(flags.c.id)
+            if not include_unverified:
+                kept = kept.where(~flags.c.is_outlier)
+            value_ids = kept
+    return select(MetricValue.execution_id).where(MetricValue.id.in_(value_ids)).distinct()
 
 
 def _select_page(

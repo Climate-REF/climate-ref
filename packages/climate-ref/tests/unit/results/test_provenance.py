@@ -1,0 +1,406 @@
+"""Provenance of executions, outputs and charts, through ``Reader(db, results=...).provenance``."""
+
+import json
+
+import pandas as pd
+import pytest
+from prov.constants import PROV_ATTR_ENTITY
+from prov.model import ProvActivity, ProvDocument, ProvEntity, ProvUsage
+from prov.serializers import Registry
+from sqlalchemy import insert
+
+from climate_ref.models import (
+    Citation,
+    Execution,
+    ExecutionGroup,
+    ExecutionOutput,
+    ScalarMetricValue,
+    dataset_citation,
+    execution_citation,
+)
+from climate_ref.models.dataset import CMIP6Dataset
+from climate_ref.models.diagnostic import Diagnostic
+from climate_ref.models.execution import ResultOutputType, execution_datasets
+from climate_ref.results import MetricValueFilter, OutlierPolicy, Reader
+from climate_ref.results.provenance import execution_namespace, to_prov_json, to_prov_xml
+from climate_ref_core.citations import MODEL_DATA, SOFTWARE
+from climate_ref_core.datasets import DatasetCollection, ExecutionDatasetCollection, SourceDatasetType
+from climate_ref_core.diagnostics import DataRequirement, ExecutionDefinition, ExecutionResult
+from climate_ref_core.diagnostics import Diagnostic as CoreDiagnostic
+from climate_ref_core.provenance import DATASET, REF, ExecutionProvenance, ProvenanceStep
+from climate_ref_core.providers import DiagnosticProvider
+from climate_ref_core.pycmec.output import CMECOutput, OutputCV
+
+AGENT = "climate-ref-example==1.0"
+
+TAS = "CMIP6.CMIP.NCAR.CESM2.historical.r1i1p1f1.Amon.tas.gn.v29990101"
+PR = "CMIP6.CMIP.NCAR.CESM2.historical.r1i1p1f1.Amon.pr.gn.v29990101"
+
+
+class _Diagnostic(CoreDiagnostic):
+    name = "Provenance reader test"
+    slug = "provenance-reader-test"
+    data_requirements = (DataRequirement(source_type=SourceDatasetType.CMIP6, filters=(), group_by=None),)
+
+    def execute(self, definition):
+        """No-op execute."""
+
+    def build_execution_result(self, definition):
+        """Unused."""
+
+
+@pytest.fixture
+def core_diagnostic():
+    provider = DiagnosticProvider("Example", "1.0")
+    provider.register(_Diagnostic())
+    return provider.get("provenance-reader-test")
+
+
+def _write_result(results, fragment, diagnostic, input_dir):
+    """
+    Write the result of an execution that made ``tas.png`` from the tas dataset and ``pr.png`` from pr.
+
+    The files are written as a real execution writes them, with the PROV document named by ``output.json``.
+    """
+    rows = [{"instance_id": slug, "path": str(input_dir / slug / "file.nc")} for slug in (TAS, PR)]
+    definition = ExecutionDefinition(
+        diagnostic=diagnostic,
+        key=fragment,
+        datasets=ExecutionDatasetCollection(
+            {SourceDatasetType.CMIP6: DatasetCollection(pd.DataFrame(rows), "instance_id")}
+        ),
+        root_directory=results,
+        output_directory=results / fragment,
+    )
+    tas, pr = (row["path"] for row in rows)
+    provenance = ExecutionProvenance(definition)
+    provenance.add_step(
+        ProvenanceStep(
+            name="run-provider",
+            agent=AGENT,
+            tools=["tool==2.0"],
+            used=[tas, pr],
+            derivations=[("tas.png", tas), ("pr.png", pr)],
+        )
+    )
+    output = CMECOutput.create_template()
+    output["plots"] = {
+        name: {"filename": name, "long_name": name, "description": ""} for name in ("tas.png", "pr.png")
+    }
+    ExecutionResult.build_from_output_bundle(
+        definition,
+        cmec_output_bundle=output,
+        cmec_metric_bundle={"DIMENSIONS": {"json_structure": []}, "RESULTS": {}},
+        provenance=provenance,
+    )
+    return provenance
+
+
+def _cmip6(slug, variable):
+    return CMIP6Dataset(
+        slug=slug,
+        instance_id=slug,
+        activity_id="CMIP",
+        institution_id="NCAR",
+        source_id="CESM2",
+        experiment_id="historical",
+        member_id="r1i1p1f1",
+        table_id="Amon",
+        variable_id=variable,
+        grid_label="gn",
+        variant_label="r1i1p1f1",
+        version="v29990101",
+    )
+
+
+def _execution(session, diagnostic_id, key, values, datasets):
+    group = ExecutionGroup(key=key, diagnostic_id=diagnostic_id, selectors={})
+    session.add(group)
+    session.flush()
+    execution = Execution(
+        execution_group_id=group.id,
+        output_fragment=f"example/provenance-reader-test/{key}",
+        dataset_hash=key,
+        successful=True,
+        path="diagnostic.json",
+    )
+    session.add(execution)
+    session.flush()
+    session.add_all(
+        ScalarMetricValue.build(
+            execution_id=execution.id,
+            value=value,
+            attributes=None,
+            dimensions={"source_id": source_id, "metric": "tas", "statistic": "rmse"},
+        )
+        for source_id, value in values.items()
+    )
+    outputs = {}
+    for name in ("tas.png", "pr.png"):
+        output = ExecutionOutput.build(
+            execution_id=execution.id,
+            output_type=ResultOutputType.Plot,
+            dimensions={},
+            filename=name,
+            short_name=name,
+        )
+        session.add(output)
+        session.flush()
+        outputs[name] = output.id
+    session.execute(
+        insert(execution_datasets),
+        [{"execution_id": execution.id, "dataset_id": dataset.id} for dataset in datasets],
+    )
+    return execution, outputs
+
+
+@pytest.fixture
+def chart(db_seeded, tmp_path, core_diagnostic):
+    """
+    Two executions of one diagnostic, each using the tas and the pr dataset.
+
+    The first recorded its provenance; the second is from before provenance was recorded,
+    and its single value is an outlier.
+    """
+    results = tmp_path / "results"
+    session = db_seeded.session
+    with session.begin():
+        diagnostic = session.query(Diagnostic).order_by(Diagnostic.id).first()
+        datasets = [_cmip6(TAS, "tas"), _cmip6(PR, "pr")]
+        tas_citation = Citation(key=f"cmip6:{TAS}", kind=MODEL_DATA)
+        pr_citation = Citation(key=f"cmip6:{PR}", kind=MODEL_DATA)
+        software = Citation(key="software:tool==2.0", kind=SOFTWARE, version="2.0")
+        session.add_all([*datasets, tas_citation, pr_citation, software])
+        session.flush()
+        for dataset, citation in zip(datasets, (tas_citation, pr_citation)):
+            session.execute(
+                insert(dataset_citation), [{"dataset_id": dataset.id, "citation_id": citation.id}]
+            )
+
+        first, first_outputs = _execution(
+            session, diagnostic.id, "first", {f"M{i}": 1.0 + i / 100 for i in range(8)}, datasets
+        )
+        second, second_outputs = _execution(session, diagnostic.id, "second", {"M9": 1000.0}, datasets)
+        for execution in (first, second):
+            session.execute(
+                insert(execution_citation), [{"execution_id": execution.id, "citation_id": software.id}]
+            )
+        first_fragment, second_fragment = first.output_fragment, second.output_fragment
+        first_id, second_id = first.id, second.id
+        slug = diagnostic.slug
+
+    provenance = _write_result(results, first_fragment, core_diagnostic, tmp_path / "data")
+    # The second execution's results are from before provenance was recorded
+    (results / second_fragment).mkdir(parents=True)
+    (results / second_fragment / "output.json").write_text(json.dumps({"provenance": {}}))
+    return {
+        "db": db_seeded,
+        "results": results,
+        "reader": Reader(db_seeded, results=results),
+        "first": first_id,
+        "second": second_id,
+        "first_outputs": first_outputs,
+        "second_outputs": second_outputs,
+        "namespace": provenance.namespace,
+        "slug": slug,
+    }
+
+
+def _entities(document):
+    return {record.identifier for record in document.get_records(ProvEntity)}
+
+
+def _query(document):
+    (activity,) = document.get_records(ProvActivity)
+    return activity
+
+
+def _used(document):
+    return {usage.get_attribute(PROV_ATTR_ENTITY).pop() for usage in document.get_records(ProvUsage)}
+
+
+def _attribute(record, name):
+    (value,) = record.get_attribute(REF[name])
+    return value
+
+
+class TestForExecution:
+    def test_document_is_found(self, chart):
+        document = chart["reader"].provenance.for_execution(chart["first"])
+
+        assert isinstance(document, ProvDocument)
+        assert execution_namespace(document).uri == chart["namespace"].uri
+        assert chart["namespace"]["tas.png"] in _entities(document)
+        assert DATASET[TAS] in _entities(document)
+
+    def test_retracted_execution_is_read(self, chart):
+        session = chart["db"].session
+        with session.begin():
+            session.get(Execution, chart["first"]).retracted = True
+
+        assert chart["reader"].provenance.for_execution(chart["first"]) is not None
+
+    def test_missing_document_is_not_recorded(self, chart):
+        provenance = chart["reader"].provenance
+
+        assert provenance.for_execution(chart["second"]) is None
+        assert provenance.for_execution(999_999) is None
+
+    def test_bundle_naming_a_missing_file_is_not_recorded(self, chart):
+        bundle = chart["results"] / "example/provenance-reader-test/second/output.json"
+        bundle.write_text(json.dumps({"provenance": {OutputCV.PROV_DOCUMENT.value: "provenance.json"}}))
+
+        assert chart["reader"].provenance.for_execution(chart["second"]) is None
+
+    def test_path_outside_the_output_folder_is_refused(self, chart):
+        # Point the second execution at the first execution's document
+        bundle = chart["results"] / "example/provenance-reader-test/second/output.json"
+        bundle.write_text(
+            json.dumps({"provenance": {OutputCV.PROV_DOCUMENT.value: "../first/provenance.json"}})
+        )
+
+        with pytest.raises(ValueError, match="escapes"):
+            chart["reader"].provenance.for_execution(chart["second"])
+
+    def test_needs_a_results_root(self, chart):
+        with pytest.raises(ValueError, match="results root"):
+            Reader(chart["db"]).provenance
+        with pytest.raises(ValueError, match="results root"):
+            Reader(chart["db"]).citations.for_output(chart["first_outputs"]["tas.png"])
+
+
+class TestForOutput:
+    def test_lineage_keeps_only_its_own_inputs(self, chart):
+        provenance = chart["reader"].provenance
+        namespace = chart["namespace"]
+
+        for name, own, other in (("tas.png", TAS, PR), ("pr.png", PR, TAS)):
+            view = provenance.for_output(chart["first_outputs"][name])
+
+            entities = _entities(view)
+            assert namespace[name] in entities
+            assert {DATASET[own], DATASET[f"{own}/file.nc"]} <= entities
+            assert DATASET[other] not in entities
+            assert DATASET[f"{other}/file.nc"] not in entities
+            assert namespace["output.json"] not in entities
+
+    def test_datasets_of_output(self, chart):
+        provenance = chart["reader"].provenance
+
+        assert provenance.datasets_of_output(chart["first_outputs"]["tas.png"]) == (TAS,)
+        assert provenance.datasets_of_output(chart["first_outputs"]["pr.png"]) == (PR,)
+        assert provenance.datasets_of_output(chart["second_outputs"]["tas.png"]) is None
+
+    def test_not_recorded(self, chart):
+        provenance = chart["reader"].provenance
+
+        assert provenance.for_output(chart["second_outputs"]["tas.png"]) is None
+        assert provenance.for_output(999_999) is None
+
+    def test_output_missing_from_the_document(self, chart):
+        session = chart["db"].session
+        with session.begin():
+            session.get(ExecutionOutput, chart["first_outputs"]["tas.png"]).filename = "other.png"
+
+        assert chart["reader"].provenance.for_output(chart["first_outputs"]["tas.png"]) is None
+
+
+class TestCitationsForOutput:
+    def test_cites_only_the_data_the_output_was_made_from(self, chart):
+        citations = chart["reader"].citations
+
+        tas = citations.for_output(chart["first_outputs"]["tas.png"])
+        pr = citations.for_output(chart["first_outputs"]["pr.png"])
+
+        assert {item.key for item in tas} == {f"cmip6:{TAS}", "software:tool==2.0"}
+        assert {item.key for item in pr} == {f"cmip6:{PR}", "software:tool==2.0"}
+        assert tas.execution_ids == (chart["first"],)
+
+    def test_without_a_document_cites_the_whole_execution(self, chart):
+        collection = chart["reader"].citations.for_output(chart["second_outputs"]["tas.png"])
+
+        assert {item.key for item in collection} == {f"cmip6:{TAS}", f"cmip6:{PR}", "software:tool==2.0"}
+
+    def test_missing_output(self, chart):
+        assert chart["reader"].citations.for_output(999_999) is None
+
+
+class TestForValues:
+    def test_query_uses_the_bundles_of_every_execution(self, chart):
+        filters = MetricValueFilter(diagnostic_slug=chart["slug"])
+
+        document = chart["reader"].provenance.for_values(filters)
+
+        activity = _query(document)
+        assert activity.identifier.namespace.prefix == "ref-query"
+        assert activity.identifier.localpart.startswith("query-values/")
+        namespace = chart["namespace"]
+        assert {(qn.namespace.uri, qn.localpart) for qn in _used(document)} == {
+            (namespace.uri, "diagnostic.json"),
+            (namespace.uri, "series.json"),
+        }
+        assert json.loads(_attribute(activity, "unrecorded_executions")) == [chart["second"]]
+        assert json.loads(_attribute(activity, "filter")) == {"diagnostic_slug": [chart["slug"]]}
+        assert json.loads(_attribute(activity, "diagnostic_versions")) == {f"example/{chart['slug']}": [1]}
+        assert _attribute(activity, "retrieved_at").endswith("+00:00")
+        # The executions' own documents are not copied in
+        assert DATASET[TAS] not in _entities(document)
+
+    def test_same_chart_gets_the_same_identifier(self, chart):
+        provenance = chart["reader"].provenance
+        filters = MetricValueFilter(diagnostic_slug=chart["slug"])
+
+        first = _query(provenance.for_values(filters)).identifier
+        again = _query(provenance.for_values(MetricValueFilter(diagnostic_slug=chart["slug"]))).identifier
+        other = _query(provenance.for_values(filters, outliers=OutlierPolicy())).identifier
+
+        assert first == again
+        assert other != first
+
+    def test_outliers_are_left_out_as_reader_values_leaves_them_out(self, chart):
+        filters = MetricValueFilter(diagnostic_slug=chart["slug"])
+        policy = OutlierPolicy()
+
+        document = chart["reader"].provenance.for_values(filters, outliers=policy)
+        with_unverified = chart["reader"].provenance.for_values(
+            filters, outliers=policy, include_unverified=True
+        )
+
+        activity = _query(document)
+        assert REF["unrecorded_executions"] not in dict(activity.attributes)
+        assert {qn.namespace.uri for qn in _used(document)} == {chart["namespace"].uri}
+        assert json.loads(_attribute(activity, "outliers"))["method"] == "iqr"
+        unrecorded = _attribute(_query(with_unverified), "unrecorded_executions")
+        assert json.loads(unrecorded) == [chart["second"]]
+
+    def test_no_values(self, chart):
+        document = chart["reader"].provenance.for_values(MetricValueFilter(diagnostic_slug="nothing"))
+
+        assert _used(document) == set()
+        assert json.loads(_attribute(_query(document), "diagnostic_versions")) == {}
+
+
+class TestSerialisation:
+    def test_json_round_trips(self, chart):
+        document = chart["reader"].provenance.for_output(chart["first_outputs"]["tas.png"])
+
+        text = to_prov_json(document)
+
+        assert ProvDocument.deserialize(content=text, format="json") == document
+
+    def test_xml(self, chart):
+        document = chart["reader"].provenance.for_values(MetricValueFilter(diagnostic_slug=chart["slug"]))
+
+        text = to_prov_xml(document)
+
+        assert text.lstrip().startswith("<?xml")
+        assert "query-values/" in text
+
+    def test_xml_without_lxml(self, chart, monkeypatch):
+        document = chart["reader"].provenance.for_values()
+        Registry.load_serializers()
+        serializers = {k: v for k, v in Registry.serializers.items() if k != "xml"}
+        monkeypatch.setattr(Registry, "serializers", serializers)
+
+        with pytest.raises(ImportError, match=r"prov\[xml\]"):
+            to_prov_xml(document)

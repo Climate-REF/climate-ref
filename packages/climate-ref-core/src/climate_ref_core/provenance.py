@@ -75,6 +75,9 @@ PROVENANCE_DOCUMENT = "provenance.json"
 DEFAULT_BASE_URI = "https://climate-ref.org/deployments/unnamed/"
 """Base of execution identifiers when ``REF_PROVENANCE_BASE_URI`` is not set."""
 
+EXECUTION_PREFIX = "ref-execution"
+"""Prefix of the namespace of everything that belongs to one execution (see :class:`ExecutionProvenance`)."""
+
 _PREFIXES: dict[str, Namespace] = {
     "registry:": REF,
     "cache:": REF,
@@ -122,6 +125,11 @@ def _time(text: str) -> datetime.datetime | None:
         return datetime.datetime.fromisoformat(text)
     except ValueError:
         return None
+
+
+def base_uri() -> str:
+    """Return the base of this deployment's identifiers, ``REF_PROVENANCE_BASE_URI``, ending in ``/``."""
+    return get_env().str("REF_PROVENANCE_BASE_URI", DEFAULT_BASE_URI).rstrip("/") + "/"
 
 
 def ref_version() -> str:
@@ -380,9 +388,8 @@ class ExecutionProvenance:
     def __init__(self, definition: ExecutionDefinition) -> None:
         self.definition = definition
         self.output_directory = definition.output_directory
-        base = get_env().str("REF_PROVENANCE_BASE_URI", DEFAULT_BASE_URI).rstrip("/") + "/"
         fragment = definition.output_fragment().as_posix()
-        self.namespace = Namespace("ref-execution", f"{base}executions/{encode_local_name(fragment)}/")
+        self.namespace = Namespace(EXECUTION_PREFIX, f"{base_uri()}executions/{encode_local_name(fragment)}/")
         """Namespace of everything that belongs to this execution."""
 
         self.document = ProvDocument()

@@ -30,21 +30,23 @@ if citations.mixed_versions:
 """
 
 import datetime
-from collections.abc import Iterator, Mapping
+from collections.abc import Collection, Iterator, Mapping
 from typing import Any, Literal
 
 import attrs
 import pandas as pd
-from sqlalchemy import Select, select
+from sqlalchemy import Select
 from sqlalchemy.orm import Session
 
 from climate_ref.citations.formats import csl_to_bibtex, with_entry_key
 from climate_ref.database import Database
 from climate_ref.models.citation import Citation
-from climate_ref.models.metric_value import MetricValue, MetricValueType
-from climate_ref.query import MetricValueFilter, select_value_ids
+from climate_ref.models.execution import ExecutionOutput
+from climate_ref.query import MetricValueFilter
 from climate_ref.query.citations import select_citations
-from climate_ref.results.outliers import OutlierPolicy, select_outlier_flags
+from climate_ref.results.outliers import OutlierPolicy
+from climate_ref.results.provenance import ProvenanceReader
+from climate_ref.results.values import select_value_execution_ids
 from climate_ref_core.citations import KIND_FIELD, SOFTWARE, set_bibtex_field
 
 
@@ -230,23 +232,34 @@ class CitationsReader:
 
     Use it as ``Reader(db).citations``.
     Pass ``session`` only if you manage the database session yourself.
+    [for_output][climate_ref.results.citations.CitationsReader.for_output] reads the output's provenance,
+    so it needs ``provenance``, which ``Reader`` passes when it has a results root.
     """
 
-    def __init__(self, database: Database, *, session: Session | None = None) -> None:
+    def __init__(
+        self,
+        database: Database,
+        *,
+        session: Session | None = None,
+        provenance: ProvenanceReader | None = None,
+    ) -> None:
         self._db = database
         self._session = session
+        self._provenance = provenance
 
     @property
     def session(self) -> Session:
         """The database session the reads use."""
         return self._session if self._session is not None else self._db.session
 
-    def _collection(self, execution_ids: Select[Any] | tuple[int, ...]) -> CitationCollection:
+    def _collection(
+        self, execution_ids: Select[Any] | tuple[int, ...], datasets: Collection[str] | None = None
+    ) -> CitationCollection:
         if isinstance(execution_ids, Select):
             ids = tuple(self.session.execute(execution_ids).scalars().all())
         else:
             ids = execution_ids
-        rows = self.session.execute(select_citations(execution_ids)).all() if ids else []
+        rows = self.session.execute(select_citations(execution_ids, datasets=datasets)).all() if ids else []
         items = tuple(_to_item(citation, count) for citation, count in rows)
         return CitationCollection(items=items, execution_ids=tuple(sorted(ids)))
 
@@ -265,6 +278,42 @@ class CitationsReader:
             The citations of the datasets the execution used and of its ``citations.bib``
         """
         return self._collection((execution_id,))
+
+    def for_output(self, output_id: int) -> CitationCollection | None:
+        """
+        Get the citations of one output of an execution, such as a figure.
+
+        An execution may make each output from only some of its input datasets.
+        The output cites the data of the datasets in its provenance
+        (see [datasets_of_output][climate_ref.results.provenance.ProvenanceReader.datasets_of_output]),
+        and everything else the execution cites, such as its software and methods.
+        An output whose provenance was not recorded cites everything its execution cites.
+
+        Parameters
+        ----------
+        output_id
+            Id of the output
+
+        Returns
+        -------
+        CitationCollection | None
+            The citations, or None if there is no output with that id
+
+        Raises
+        ------
+        ValueError
+            If this reader was built without a results root, to read provenance from
+        """
+        if self._provenance is None:
+            raise ValueError(
+                "citations.for_output reads provenance and requires a results root; construct "
+                "Reader(database, results=config.paths.results)."
+            )
+        output = self.session.get(ExecutionOutput, output_id)
+        if output is None:
+            return None
+        datasets = self._provenance.datasets_of_output(output_id)
+        return self._collection((output.execution_id,), datasets)
 
     def for_values(
         self,
@@ -302,21 +351,9 @@ class CitationsReader:
         ValueError
             If ``outliers`` is enabled for series, which have no outlier detection
         """
-        filters = filters or MetricValueFilter()
-        policy = outliers or OutlierPolicy(method="off")
-        if value_type == "series":
-            if policy.enabled:
-                raise ValueError("Outlier detection applies only to scalar values")
-            value_ids = select_value_ids(MetricValueType.SERIES, filters)
-        else:
-            value_ids = select_value_ids(MetricValueType.SCALAR, filters)
-            if policy.enabled:
-                flags = select_outlier_flags(value_ids, policy).subquery("outlier_flags")
-                kept = select(flags.c.id)
-                if not include_unverified:
-                    kept = kept.where(~flags.c.is_outlier)
-                value_ids = kept
-        execution_ids = select(MetricValue.execution_id).where(MetricValue.id.in_(value_ids)).distinct()
+        execution_ids = select_value_execution_ids(
+            filters, outliers=outliers, include_unverified=include_unverified, value_type=value_type
+        )
         return self._collection(execution_ids)
 
 

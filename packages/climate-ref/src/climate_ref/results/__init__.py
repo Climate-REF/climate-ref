@@ -15,8 +15,14 @@ Each property of a ``Reader`` reads one kind of result:
 * ``reader.diagnostics``: the diagnostics, with how many of their execution groups succeeded or failed.
 * ``reader.datasets``: the datasets that have been ingested.
 * ``reader.resources``: how much CPU time and memory the executions used.
-* ``reader.citations``: whom to credit for an execution, or for the values in a chart.
+* ``reader.citations``: whom to credit for an execution, one of its figures, or the values in a chart.
+* ``reader.provenance``: how an execution's outputs, or the values in a chart, were made,
+  as [W3C PROV](https://www.w3.org/TR/prov-overview/) documents.
+  Executions from before provenance was recorded give ``None``, "not recorded".
 * ``reader.artifacts``: where the output files of an execution are on disk.
+
+``reader.artifacts``, ``reader.provenance`` and ``reader.citations.for_output``
+read files, so they need the results folder as well as the database.
 
 Most reads return a collection.
 Loop over it, or call ``to_pandas()`` on it to get a DataFrame.
@@ -82,6 +88,21 @@ with Database.from_config(config, read_only=True) as db:
     reader = Reader(db, results=config.paths.results)
     execution = reader.executions.execution(execution_id=42)
     log = reader.artifacts.log_file(execution.output_fragment)
+```
+
+Cite the values of a chart, and describe how they were read, with the same filter as the chart:
+
+```python
+from climate_ref.results.provenance import to_prov_json
+
+filters = MetricValueFilter(diagnostic_slug="transient-climate-response-emissions")
+
+with Database.from_config(config, read_only=True) as db:
+    reader = Reader(db, results=config.paths.results)
+    bibtex = reader.citations.for_values(filters).to_bibtex()
+    chart = to_prov_json(reader.provenance.for_values(filters))
+    figure = reader.provenance.for_output(output_id)  # None if not recorded
+    figure_citations = reader.citations.for_output(output_id)
 ```
 """
 

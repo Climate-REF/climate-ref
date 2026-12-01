@@ -11,6 +11,7 @@ from climate_ref.results.citations import CitationsReader
 from climate_ref.results.datasets import DatasetsReader
 from climate_ref.results.diagnostics import DiagnosticsReader
 from climate_ref.results.executions import ExecutionsReader
+from climate_ref.results.provenance import ProvenanceReader
 from climate_ref.results.resources import ResourcesReader
 from climate_ref.results.values import ValuesReader
 
@@ -29,6 +30,8 @@ class Reader:
     * [diagnostics][climate_ref.results.reader.Reader.diagnostics]: diagnostics and how many groups succeeded.
     * [resources][climate_ref.results.reader.Reader.resources]: CPU and memory use of executions.
     * [citations][climate_ref.results.reader.Reader.citations]: whom to credit for executions and charts.
+    * [provenance][climate_ref.results.reader.Reader.provenance]: how outputs and charts were made
+      (needs ``results``).
     * [artifacts][climate_ref.results.reader.Reader.artifacts]: paths of output files (needs ``results``).
 
     Parameters
@@ -36,7 +39,8 @@ class Reader:
     database
         The open REF database.
     results
-        The folder that holds the results, e.g. ``config.paths.results``. Only ``reader.artifacts`` needs it.
+        The folder that holds the results, e.g. ``config.paths.results``.
+        Only ``reader.artifacts``, ``reader.provenance`` and ``reader.citations.for_output`` need it.
     session
         A database session that you manage yourself, such as one from
         [Database.session_scope][climate_ref.database.Database.session_scope].
@@ -103,7 +107,25 @@ class Reader:
     @functools.cached_property
     def citations(self) -> CitationsReader:
         """Reader for the citations of executions and of the values in a chart."""
-        return CitationsReader(self._db, session=self._session)
+        provenance = self.provenance if self._results is not None else None
+        return CitationsReader(self._db, session=self._session, provenance=provenance)
+
+    @functools.cached_property
+    def provenance(self) -> ProvenanceReader:
+        """
+        Reader for the PROV documents of executions, of their outputs and of the values in a chart.
+
+        Raises
+        ------
+        ValueError
+            If no ``results`` root was passed to ``Reader``.
+        """
+        if self._results is None:
+            raise ValueError(
+                "reader.provenance requires a results root; construct "
+                "Reader(database, results=config.paths.results)."
+            )
+        return ProvenanceReader(self._db, self._results, session=self._session)
 
     @functools.cached_property
     def artifacts(self) -> ArtifactsReader:

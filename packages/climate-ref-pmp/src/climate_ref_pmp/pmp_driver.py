@@ -3,6 +3,7 @@ import importlib.resources
 import json
 import os
 import pathlib
+from collections.abc import Mapping
 from typing import Any
 
 from loguru import logger
@@ -10,6 +11,7 @@ from rich.pretty import pretty_repr
 
 from climate_ref_core.datasets import SourceDatasetType
 from climate_ref_core.diagnostics import ExecutionDefinition
+from climate_ref_core.provenance import REF, ExecutionProvenance, _name
 from climate_ref_core.pycmec.metric import CMECMetric
 from climate_ref_core.pycmec.output import CMECOutput
 
@@ -19,6 +21,15 @@ MODEL_SOURCE_TYPES = (SourceDatasetType.CMIP7, SourceDatasetType.CMIP6)
 # Raw PMP driver CMEC JSON that ``build_execution_result`` re-scans (via :func:`process_json_result`)
 # to rebuild the bundle, but which the CMEC output bundle does not reference
 PMP_RECONSTRUCTION_INPUTS: tuple[str, ...] = ("*_cmec.json",)
+
+PMP_SOFTWARE = "pcmdi_metrics"
+"""Name of PMP's Python distribution, under which it is credited in provenance documents."""
+
+RUN_PROVIDER_STEP = "run-provider"
+"""Name of the provenance step that runs a PMP driver, logged by the command line diagnostic."""
+
+_PMP_PACKAGE_KEY = "PMP"
+"""Key of PMP's own version in the ``packages`` block of PMP's provenance."""
 
 
 def get_model_source_type(definition: ExecutionDefinition) -> SourceDatasetType:
@@ -129,6 +140,88 @@ def process_json_result(
     logger.info(f"cmec_metric: {pretty_repr(cmec_metric)}")
 
     return CMECOutput(**cmec_output), CMECMetric(**cmec_metric)
+
+
+def pmp_versions(pmp_provenance: Mapping[str, Any] | None) -> tuple[str | None, dict[str, str]]:
+    """
+    Read the software versions from the provenance block PMP writes into its CMEC JSON.
+
+    Only the ``packages`` block is read.
+    Entries that are not plain versions, such as ``PMPObs``, which points at the references,
+    and packages PMP could not find are left out.
+    The user, host, operating system, graphics and conda platform details are never read.
+
+    Parameters
+    ----------
+    pmp_provenance
+        The ``provenance`` block of PMP's CMEC JSON, or of an output bundle built from it
+
+    Returns
+    -------
+    :
+        The version of PMP, or None if the block does not name one,
+        and the versions of the other packages PMP reports, by package name
+    """
+    packages = (pmp_provenance or {}).get("packages")
+    if not isinstance(packages, Mapping):
+        return None, {}
+    versions = {
+        str(name): value
+        for name, value in packages.items()
+        if isinstance(value, str) and value and not any(char.isspace() for char in value)
+    }
+    return versions.pop(_PMP_PACKAGE_KEY, None), dict(sorted(versions.items()))
+
+
+def build_pmp_provenance(
+    definition: ExecutionDefinition, cmec_output: CMECOutput, metrics_step: str
+) -> ExecutionProvenance | None:
+    """
+    Build the provenance of a PMP execution, crediting the version of PMP that ran.
+
+    The document holds the steps in the step log.
+    PMP's version, from its own provenance block (see :func:`pmp_versions`),
+    is credited as ``pcmdi_metrics==<version>`` and associated with ``metrics_step`` when it was logged.
+    The versions of the libraries PMP reports are attributes of that software agent,
+    named ``ref:dependency/<package>``.
+
+    Parameters
+    ----------
+    definition
+        The execution definition
+    cmec_output
+        The output bundle built from PMP's CMEC JSON (see :func:`process_json_result`)
+    metrics_step
+        Name of the logged step that ran PMP's metrics driver
+
+    Returns
+    -------
+    :
+        The provenance, or None if it could not be built,
+        so that the default document is written and the execution does not fail
+    """
+    try:
+        provenance = ExecutionProvenance(definition)
+        provenance.add_logged_steps()
+        version, dependencies = pmp_versions(cmec_output.provenance.model_dump())
+        if version is not None:
+            agent = provenance.software(f"{PMP_SOFTWARE}=={version}", credit=True)
+            if dependencies:
+                provenance.document.agent(
+                    agent,
+                    {REF[_name(f"dependency/{name}")]: value for name, value in dependencies.items()},
+                )
+            if metrics_step in provenance.steps:
+                provenance.document.wasAssociatedWith(provenance.steps[metrics_step], agent)
+            else:
+                logger.debug(f"No {metrics_step!r} step was logged to associate {PMP_SOFTWARE} with")
+    except Exception:
+        logger.exception(
+            f"Could not build the PMP provenance in {definition.output_directory}, "
+            "writing the default document instead"
+        )
+        return None
+    return provenance
 
 
 def _get_resource(package: str, resource_name: str | pathlib.Path, use_resources: bool) -> str:

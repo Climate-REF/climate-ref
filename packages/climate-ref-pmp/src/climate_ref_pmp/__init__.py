@@ -98,6 +98,21 @@ class PMPDiagnosticProvider(CondaDiagnosticProvider):
             return False
         return True
 
+    def provenance_roots(self) -> dict[str, str]:
+        """
+        Absolute directories of this provider's software and data, mapped to portable references.
+
+        Adds the directory of the PMP climatology registry as ``registry:pmp-climatology/``
+        to the directories of the parent class,
+        which cover the parameter files and drivers in this package and the conda environment.
+        Climatologies that are inputs of an execution are named by their dataset instead,
+        because the directory of an input dataset is longer and replaced first.
+        """
+        roots = super().provenance_roots()
+        registry = dataset_registry_manager[_REGISTRY_NAME]
+        roots[f"{registry.abspath}/"] = f"registry:{_REGISTRY_NAME}/"  # type: ignore[attr-defined]
+        return roots
+
     def get_data_path(self) -> Path | None:
         """Get the path where PMP data is cached."""
         return resolve_cache_dir(_REGISTRY_NAME)

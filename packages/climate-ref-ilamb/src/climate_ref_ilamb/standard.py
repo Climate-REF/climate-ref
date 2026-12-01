@@ -38,11 +38,22 @@ from climate_ref_core.diagnostics import (
 from climate_ref_core.esgf import CMIP6Request, CMIP7Request, RegistryRequest
 from climate_ref_core.esgf.obs4mips import Obs4MIPsRequest
 from climate_ref_core.metric_values.typing import MetricValueKind, SeriesMetricValue
+from climate_ref_core.provenance import provenance_step, provider_agent, utc_now
 from climate_ref_core.pycmec.metric import CMECMetric
 from climate_ref_core.pycmec.output import CMECOutput, OutputCV
 from climate_ref_core.testing import TestCase, TestDataSpecification
 from climate_ref_ilamb.datasets import (
     registry_to_collection,
+)
+from climate_ref_ilamb.provenance import (
+    ANALYSIS_STEP,
+    build_ilamb_provenance,
+    describe_analysis,
+    input_references,
+    note_transform,
+    note_used,
+    wrapper_version,
+    write_cache_provenance,
 )
 
 
@@ -62,6 +73,7 @@ class _RelationshipTimeTransform(ILAMBTransform):
         return [self.variable_id]
 
     def __call__(self, ds: xr.Dataset) -> xr.Dataset:
+        note_transform("climate_ref_relationship_time", {"variable_id": self.variable_id})
         if "time" not in ds.coords:
             return ds
 
@@ -105,10 +117,16 @@ class _MsftmzToRapid(msftmz_to_rapid):
     def __call__(self, ds: xr.Dataset) -> xr.Dataset:
         # CMIP7 renamed this DReq variable from ``msftmz`` to ``msftm``.
         # ILAMB's transform still uses the CMIP6 name internally.
-        if "msftmz" not in ds and "msftm" in ds:
+        renamed = "msftmz" not in ds and "msftm" in ds
+        if renamed:
             ds = ds.rename(msftm="msftmz")
-        if "msftmz" in ds and "basin" not in ds["msftmz"].dims:
+        added_basin = "msftmz" in ds and "basin" not in ds["msftmz"].dims
+        if added_basin:
             ds = ds.assign(msftmz=ds["msftmz"].expand_dims("basin"))
+        note_transform(
+            "climate_ref_msftmz_to_rapid",
+            {"renamed_msftm_to_msftmz": renamed, "added_basin_dimension": added_basin},
+        )
         return super().__call__(ds)
 
 
@@ -127,6 +145,11 @@ class _CoarsenSpatial(ILAMBTransform):
     The coarsened reference is the same for every model comparison in a solve, so the result
     is cached to disk keyed on the source data and resolution. The first execution computes it,
     later ones read the cached file. Set ``REF_ILAMB_COARSEN_NO_CACHE`` to disable the cache.
+
+    A cached file has its provenance written next to it
+    (see [climate_ref_ilamb.provenance.write_cache_provenance]),
+    and the running provenance step names it as ``cache:ilamb-coarsened/<file>``,
+    whether it was computed or read, so that the execution's document shows the coarsening.
     """
 
     # Bump when the coarsening algorithm changes so stale cache entries are ignored.
@@ -146,15 +169,32 @@ class _CoarsenSpatial(ILAMBTransform):
         if self._spacing(ds) >= self.resolution:
             # Already at or coarser than the target (e.g. model data); leave it lazy.
             return ds
+        note_transform(
+            "climate_ref_coarsen_spatial", {"variable_id": self.variable_id, "resolution": self.resolution}
+        )
 
         cache_path = self._cache_path(ds)
         if cache_path is not None and cache_path.exists():
             logger.debug(f"Reusing cached coarsened reference {cache_path}")
+            note_used(f"cache:{self._CACHE_NAME}/{cache_path.name}")
             return xr.open_dataset(cache_path).load()
 
+        started = utc_now()
         coarse = self._coarsen(ds)
-        if cache_path is not None:
-            self._write_cache(coarse, cache_path)
+        if cache_path is not None and self._write_cache(coarse, cache_path):
+            write_cache_provenance(
+                cache_path,
+                cache_name=self._CACHE_NAME,
+                transform="climate_ref_coarsen_spatial",
+                sources=self._sources(ds),
+                attributes={
+                    "variable_id": self.variable_id,
+                    "resolution": self.resolution,
+                    "cache_version": self._CACHE_VERSION,
+                },
+                started=started,
+            )
+            note_used(f"cache:{self._CACHE_NAME}/{cache_path.name}")
         return coarse
 
     # Time steps coarsened per pass, which bounds the memory of a cold coarsen.
@@ -231,6 +271,15 @@ class _CoarsenSpatial(ILAMBTransform):
         digest = hashlib.sha256(fingerprint.encode()).hexdigest()[:32]
         return resolve_cache_dir(self._CACHE_NAME) / f"{self.variable_id}_{digest}.nc"
 
+    def _sources(self, ds: xr.Dataset) -> list[str]:
+        """Return the on-disk source files recorded in the dataset encoding, sorted."""
+        sources = set()
+        for candidate in (ds, ds.get(self.variable_id)):
+            source = getattr(candidate, "encoding", {}).get("source")
+            if isinstance(source, str):
+                sources.add(source)
+        return sorted(sources)
+
     def _source_fingerprint(self, ds: xr.Dataset) -> str | None:
         """
         Build a stable identity for the source data behind a cached coarsening.
@@ -241,13 +290,9 @@ class _CoarsenSpatial(ILAMBTransform):
         """
         parts = [f"v{self._CACHE_VERSION}", self.variable_id, f"{self.resolution:g}"]
 
-        sources = set()
-        for candidate in (ds, ds.get(self.variable_id)):
-            source = getattr(candidate, "encoding", {}).get("source")
-            if isinstance(source, str):
-                sources.add(source)
+        sources = self._sources(ds)
         if sources:
-            for source in sorted(sources):
+            for source in sources:
                 try:
                     stat = os.stat(source)
                     parts.append(f"{source}:{stat.st_size}:{stat.st_mtime_ns}")
@@ -270,8 +315,12 @@ class _CoarsenSpatial(ILAMBTransform):
                 parts.append(f"{attr}={ds.attrs[attr]}")
         return "|".join(parts)
 
-    def _write_cache(self, coarse: xr.Dataset, cache_path: Path) -> None:
-        """Write the coarsened reference atomically so concurrent executions never read a partial file."""
+    def _write_cache(self, coarse: xr.Dataset, cache_path: Path) -> bool:
+        """
+        Write the coarsened reference atomically so concurrent executions never read a partial file.
+
+        Returns whether the file was written.
+        """
         try:
             cache_path.parent.mkdir(parents=True, exist_ok=True)
             tmp_path = cache_path.with_name(f"{cache_path.stem}.{os.getpid()}.tmp{cache_path.suffix}")
@@ -280,6 +329,8 @@ class _CoarsenSpatial(ILAMBTransform):
             logger.debug(f"Cached coarsened reference {cache_path}")
         except Exception as exc:  # pragma: no cover - a cache write failure must not fail the run
             logger.warning(f"Could not cache coarsened reference {cache_path}: {exc}")
+            return False
+        return True
 
 
 ilamb3.transform.ALL_TRANSFORMS.setdefault("climate_ref_coarsen_spatial", _CoarsenSpatial)
@@ -817,6 +868,10 @@ def _build_test_data_spec(  # noqa: PLR0913
     )
 
 
+REGION_MASK_FILES = ("ilamb/regions/GlobalLand.nc", "ilamb/regions/Koppen_coarse.nc")
+"""Keys of the region mask files ILAMB loads from the region masks registry."""
+
+
 def _set_ilamb3_options(masks_registry: pooch.Pooch | None) -> None:
     """
     Set options for ILAMB, optionally loading region masks from a registry.
@@ -831,8 +886,8 @@ def _set_ilamb3_options(masks_registry: pooch.Pooch | None) -> None:
     ilamb3.conf.reset()  # type: ignore
     if masks_registry is not None:
         ilamb_regions = ilr.Regions()
-        ilamb_regions.add_netcdf(masks_registry.fetch("ilamb/regions/GlobalLand.nc"))
-        ilamb_regions.add_netcdf(masks_registry.fetch("ilamb/regions/Koppen_coarse.nc"))
+        for key in REGION_MASK_FILES:
+            ilamb_regions.add_netcdf(masks_registry.fetch(key))
         ilamb3.conf.set(regions=["global", "tropical"])
     # REF's data requirement correctly will add measure data from another
     # ensemble, but internally I also groupby. Since REF is only giving 1
@@ -1131,6 +1186,10 @@ class ILAMBStandard(Diagnostic):
     def execute(self, definition: ExecutionDefinition) -> None:
         """
         Run the ILAMB standard analysis.
+
+        The analysis is logged as the ``ilamb-analysis`` provenance step
+        (see [climate_ref_ilamb.provenance.describe_analysis]),
+        which generated every file ilamb3 wrote to the output directory.
         """
         _set_ilamb3_options(
             dataset_registry_manager[self.region_masks] if self.region_masks is not None else None
@@ -1196,8 +1255,23 @@ class ILAMBStandard(Diagnostic):
         # line color not be black
         run.set_model_colors(model_datasets)
 
-        # Run ILAMB in a single-threaded mode to avoid issues with multithreading (#394)
-        with dask.config.set(scheduler="synchronous"):
+        # Run ILAMB in a single-threaded mode to avoid issues with multithreading (#394).
+        # This also keeps the REF's transforms in the thread of the provenance step they report into.
+        with (
+            dask.config.set(scheduler="synchronous"),
+            provenance_step(definition, ANALYSIS_STEP, agent=self._agent(), track_outputs=True) as step,
+            input_references(definition.datasets),
+        ):
+            describe_analysis(
+                step,
+                model_data=model_datasets,
+                reference_data=ref_datasets,
+                options=ilamb_kwargs,
+                configuration=ilamb3.conf,
+                region_masks=[f"registry:{self.region_masks}/{key}" for key in REGION_MASK_FILES]
+                if self.region_masks is not None
+                else [],
+            )
             run.run_single_block(
                 self.slug,
                 ref_datasets,
@@ -1205,6 +1279,14 @@ class ILAMBStandard(Diagnostic):
                 definition.output_directory,
                 **ilamb_kwargs,
             )
+
+    def _agent(self) -> str:
+        """Return the wrapper package that runs this diagnostic, as ``name==version``."""
+        try:
+            return provider_agent(self.provider)
+        except (AttributeError, ValueError):
+            # Not registered with a provider, as in tests
+            return wrapper_version()
 
     def build_execution_result(self, definition: ExecutionDefinition) -> ExecutionResult:
         """
@@ -1270,7 +1352,11 @@ class ILAMBStandard(Diagnostic):
         series = _build_series(definition.output_directory, dataset_source, common_dimensions)
 
         return ExecutionResult.build_from_output_bundle(
-            definition, cmec_output_bundle=output_bundle, cmec_metric_bundle=metric_bundle, series=series
+            definition,
+            cmec_output_bundle=output_bundle,
+            cmec_metric_bundle=metric_bundle,
+            series=series,
+            provenance=build_ilamb_provenance(definition),
         )
 
 

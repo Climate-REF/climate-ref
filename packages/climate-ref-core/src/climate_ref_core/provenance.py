@@ -23,9 +23,11 @@ from __future__ import annotations
 import datetime
 import importlib.metadata
 import json
+import re
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.parse import quote
@@ -135,6 +137,57 @@ def provider_agent(provider: DiagnosticProvider) -> str:
     return f"climate-ref-{provider.slug}=={provider.version}"
 
 
+def software_identifier(name_version: str) -> QualifiedName:
+    """
+    Return the identifier of a software agent.
+
+    Parameters
+    ----------
+    name_version
+        The software, as ``name==version``
+    """
+    return SOFTWARE[_name(name_version)]
+
+
+def portable_identifier(reference: str) -> QualifiedName | None:
+    """
+    Return the identifier of a portable reference to a file outside the output directory.
+
+    The identifiers are the same in every execution's document,
+    so records written outside an execution, such as the provenance of a cached file,
+    can name the files they share with it.
+
+    Parameters
+    ----------
+    reference
+        A ``ref-dataset:<slug>/<file>``, ``registry:``, ``cache:``, ``package:`` or ``software:`` reference
+
+    Returns
+    -------
+    :
+        The identifier, or None if ``reference`` is not a portable reference
+    """
+    if reference.startswith(_DATASET_PREFIX):
+        return DATASET[_name(reference.removeprefix(_DATASET_PREFIX))]
+    for prefix, namespace in _PREFIXES.items():
+        if reference.startswith(prefix):
+            # registry:<name>/<file> becomes registry/<name>/<file> in the namespace
+            return namespace[_name(f"{prefix.removesuffix(':')}/{reference.removeprefix(prefix)}")]
+    return None
+
+
+def _without_directory(text: str, directory: Path) -> str:
+    """
+    Remove a directory from the paths in ``text``.
+
+    Paths below it become relative to it, and the directory itself becomes ``.``,
+    for example in a command line that names the output directory as an argument.
+    """
+    text = text.replace(f"{directory}/", "")
+    # Only where the directory ends, so that a sibling such as ``<directory>2`` is kept
+    return re.sub(rf"{re.escape(str(directory))}(?![\w.-])", ".", text)
+
+
 def _pairs(values: Iterable[Sequence[str]]) -> list[tuple[str, str]]:
     """Convert ``(generated, used)`` pairs read from JSON, where they are lists, to tuples."""
     return [(generated, used) for generated, used in values]
@@ -199,6 +252,16 @@ class ProvenanceStep:
         return cls(**{key: value for key, value in record.items() if key in known})
 
 
+current_step: ContextVar[ProvenanceStep | None] = ContextVar("current_step", default=None)
+"""
+The step whose block is running in this context, set by :func:`provenance_step`.
+
+Code that the step calls, such as a transform run inside a provider's library,
+can add what it used or how it was configured to the step,
+without being passed the step.
+"""
+
+
 def _file_states(directory: Path) -> dict[str, tuple[int, int]]:
     """
     Return the size and modification time of every regular file under ``directory``.
@@ -231,6 +294,7 @@ def provenance_step(
     Nothing is logged if it raises.
     With ``track_outputs``, every file the block creates or changes counts as generated,
     for tools that report no lineage of their own.
+    While the block runs, the step is :data:`current_step`.
     Paths under the output directory are stored relative to it,
     so the log stays valid when reingest or a regression replay moves the directory.
 
@@ -261,7 +325,11 @@ def provenance_step(
         except OSError:
             logger.opt(exception=True).warning(f"Could not list the files in {output} before {name!r}")
     step = ProvenanceStep(name=name, agent=agent)
-    yield step
+    token = current_step.set(step)
+    try:
+        yield step
+    finally:
+        current_step.reset(token)
     try:
         _finish_step(step, output, before if track_outputs else None)
         output.mkdir(parents=True, exist_ok=True)
@@ -284,10 +352,8 @@ def _finish_step(step: ProvenanceStep, output: Path, before: dict[str, tuple[int
         changed = [path for path, state in after.items() if before.get(path) != state and path != STEP_LOG]
         step.generated += [path for path in changed if path not in step.generated]
 
-    prefix = f"{output}/"
-
     def relative(text: str) -> str:
-        return text.replace(prefix, "")
+        return _without_directory(text, output)
 
     step.used = [relative(path) for path in step.used]
     step.generated = list(dict.fromkeys(relative(path) for path in step.generated))
@@ -356,13 +422,15 @@ class ExecutionProvenance:
         """
         Replace every known absolute directory in ``text``, so no worker paths leak.
 
-        The output directory is removed, input dataset directories become ``ref-dataset:<slug>/``,
+        The output directory is removed from paths below it and is itself replaced with ``.``,
+        input dataset directories become ``ref-dataset:<slug>/``,
         and the provider's software directories become the references of
         [provenance_roots][climate_ref_core.providers.DiagnosticProvider.provenance_roots].
         """
         for old, new in self._replacements:
             text = text.replace(old, new)
-        return text
+        # The output directory itself, as in a command line argument, after the paths below it
+        return _without_directory(text, self.output_directory)
 
     def reference(self, path: str) -> QualifiedName:
         """
@@ -378,13 +446,8 @@ class ExecutionProvenance:
         if path in self.input_files:
             return self.input_files[path]
         path = self.relative(path)
-        if path.startswith(_DATASET_PREFIX):
-            return DATASET[_name(path.removeprefix(_DATASET_PREFIX))]
-        for prefix, namespace in _PREFIXES.items():
-            if path.startswith(prefix):
-                # registry:<name>/<file> becomes registry/<name>/<file> in the namespace
-                return namespace[_name(f"{prefix.removesuffix(':')}/{path.removeprefix(prefix)}")]
-        return self.id(path)
+        identifier = portable_identifier(path)
+        return identifier if identifier is not None else self.id(path)
 
     def software(self, name_version: str, *, credit: bool = False) -> QualifiedName:
         """
@@ -399,7 +462,7 @@ class ExecutionProvenance:
         """
         if credit:
             self.credited.add(name_version)
-        agent = self.document.agent(SOFTWARE[_name(name_version)], {PROV_TYPE: PROV["SoftwareAgent"]})
+        agent = self.document.agent(software_identifier(name_version), {PROV_TYPE: PROV["SoftwareAgent"]})
         return agent.identifier
 
     def _add_definition(self) -> dict[str, str]:

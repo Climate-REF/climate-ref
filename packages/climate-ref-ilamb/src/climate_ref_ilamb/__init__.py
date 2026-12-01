@@ -22,7 +22,8 @@ from climate_ref_core.dataset_registry import (
     validate_registry_cache,
 )
 from climate_ref_core.providers import DiagnosticProvider
-from climate_ref_ilamb.standard import ILAMBStandard
+from climate_ref_ilamb.provenance import registry_roots
+from climate_ref_ilamb.standard import ILAMBStandard, _CoarsenSpatial
 
 __version__ = importlib.metadata.version("climate-ref-ilamb")
 
@@ -58,6 +59,21 @@ class ILAMBProvider(DiagnosticProvider):
             )
             return False
         return True
+
+    def provenance_roots(self) -> dict[str, str]:
+        """
+        Absolute directories of this provider's software and data, mapped to portable references.
+
+        Adds the directories of the registries ILAMB reads references from as ``registry:<name>/``
+        (see [climate_ref_ilamb.provenance.registry_roots]),
+        and the cache of coarsened references as ``cache:ilamb-coarsened/``,
+        to the directories of the parent class.
+        """
+        roots = super().provenance_roots()
+        roots.update(registry_roots())
+        cache = _CoarsenSpatial._CACHE_NAME
+        roots[f"{resolve_cache_dir(cache)}/"] = f"cache:{cache}/"
+        return roots
 
     def get_data_path(self) -> Path | None:
         """Get the path where ILAMB data is cached."""

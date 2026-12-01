@@ -1,4 +1,5 @@
 import json
+import shlex
 from pathlib import Path
 from typing import Any
 
@@ -13,6 +14,7 @@ from climate_ref_core.diagnostics import (
 )
 from climate_ref_core.esgf import CMIP6Request, CMIP7Request, RegistryRequest
 from climate_ref_core.metric_values import SeriesMetricValue
+from climate_ref_core.provenance import provenance_step, provider_agent
 from climate_ref_core.pycmec.metric import remove_dimensions
 from climate_ref_core.pycmec.output import CMECOutput, OutputCV
 from climate_ref_core.testing import TestCase, TestDataSpecification
@@ -20,6 +22,7 @@ from climate_ref_pmp.pmp_driver import (
     PMP_RECONSTRUCTION_INPUTS,
     build_glob_pattern,
     build_pmp_command,
+    build_pmp_provenance,
     get_model_source_type,
     process_json_result,
 )
@@ -325,6 +328,31 @@ def combine_results_files(results_files: list[Any], output_directory: str | Path
 # PMP diagnostics main class: annual cycle diagnostic
 # ===================================================
 
+CLIMATOLOGY_STEP = "compute-climatology"
+"""Name of the provenance step that computes the model climatology."""
+
+METRICS_STEP = "compute-metrics"
+"""Name of the provenance step that compares the model climatology with the reference climatology."""
+
+OBS_DICT_FILENAME = "obs_dict.json"
+"""File in the output directory that tells PMP's metrics driver where the reference climatology is."""
+
+
+def _input_paths(definition: ExecutionDefinition, source_type: SourceDatasetType | None = None) -> list[str]:
+    """
+    Return the paths of the input files of a source type, for provenance.
+
+    Without a source type, the model files are returned.
+    A failure is logged and gives no paths, so that provenance never fails the execution.
+    """
+    try:
+        if source_type is None:
+            source_type = get_model_source_type(definition)
+        return [str(path) for path in definition.datasets[source_type].datasets["path"]]
+    except Exception:
+        logger.opt(exception=True).warning(f"Could not list the {source_type} input files for provenance")
+        return []
+
 
 def _add_climatology_outputs(
     output_bundle: CMECOutput,
@@ -626,7 +654,7 @@ class AnnualCycle(CommandLineDiagnostic):
         }
 
         # Generate a JSON file based on the obs_dict
-        with open(f"{output_directory_path}/obs_dict.json", "w") as f:
+        with open(f"{output_directory_path}/{OBS_DICT_FILENAME}", "w") as f:
             json.dump(obs_dict, f)
 
         if variable_id in ["ua", "va", "ta"]:
@@ -650,7 +678,7 @@ class AnnualCycle(CommandLineDiagnostic):
         # Build the command for each level
         params = {
             "vars": variables,
-            "custom_observations": f"{output_directory_path}/obs_dict.json",
+            "custom_observations": f"{output_directory_path}/{OBS_DICT_FILENAME}",
             "test_data_path": output_directory_path,
             "test_data_set": source_id,
             "realization": member_id,
@@ -773,23 +801,41 @@ class AnnualCycle(CommandLineDiagnostic):
             cmec_output_bundle=cmec_output_bundle,
             cmec_metric_bundle=cmec_metric_bundle,
             series=series,
+            provenance=build_pmp_provenance(definition, cmec_output_bundle, METRICS_STEP),
         )
 
     def execute(self, definition: ExecutionDefinition) -> None:
         """
         Run the diagnostic on the given configuration.
 
+        The two PMP commands are logged as provenance steps (see [climate_ref_core.provenance]).
+        ``compute-climatology`` used the model files and the first parameter file,
+        and ``compute-metrics`` used the climatology the first step generated,
+        the reference climatology, ``obs_dict.json`` and the second parameter file.
+        Each step generated every file its command wrote to the output directory.
+
         Parameters
         ----------
         definition : ExecutionDefinition
             The configuration to run the diagnostic on.
-
-        Returns
-        -------
-        :
-            The result of running the diagnostic.
         """
-        cmds = self.build_cmds(definition)
+        climatology_cmd, metrics_cmd = self.build_cmds(definition)
+        agent = provider_agent(self.provider)
+        parameters = f"package:{agent}/params"
 
-        runs = [self.provider.run(cmd) for cmd in cmds]
+        with provenance_step(definition, CLIMATOLOGY_STEP, agent=agent, track_outputs=True) as climatology:
+            climatology.used = [*_input_paths(definition), f"{parameters}/{self.parameter_file_1}"]
+            climatology.parameters["command"] = shlex.join(climatology_cmd)
+            runs = [self.provider.run(climatology_cmd)]
+
+        with provenance_step(definition, METRICS_STEP, agent=agent, track_outputs=True) as metrics:
+            metrics.used = [
+                # Relative to the output directory once the first step's block has ended
+                *climatology.generated,
+                *_input_paths(definition, SourceDatasetType.PMPClimatology),
+                OBS_DICT_FILENAME,
+                f"{parameters}/{self.parameter_file_2}",
+            ]
+            metrics.parameters["command"] = shlex.join(metrics_cmd)
+            runs.append(self.provider.run(metrics_cmd))
         logger.debug(f"runs: {runs}")

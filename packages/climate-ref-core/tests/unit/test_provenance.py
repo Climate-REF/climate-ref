@@ -24,9 +24,12 @@ from climate_ref_core.provenance import (
     TIME_PLACEHOLDER,
     ExecutionProvenance,
     ProvenanceStep,
+    current_step,
     lineage,
+    portable_identifier,
     provenance_step,
     provider_agent,
+    software_identifier,
 )
 from climate_ref_core.providers import CondaDiagnosticProvider, DiagnosticProvider
 from climate_ref_core.pycmec.metric import CMECMetric
@@ -132,6 +135,34 @@ class TestProvenanceStep:
         assert logged.used == ["recipe.yml", str(input_dir / "CMIP6.tas" / "tas.nc")]
         assert logged.generated == ["sub/plot.png"]
         assert logged.parameters == {"command": "run recipe.yml -o sub"}
+
+    def test_output_directory_argument_becomes_dot(self, definition):
+        output = definition.output_directory
+        with provenance_step(definition, "run-provider", agent=AGENT) as step:
+            step.parameters = {"command": f"run --results {output} --other {output}2/x --out {output}/a.nc"}
+
+        (logged,) = _logged_steps(definition)
+
+        assert logged.parameters == {"command": f"run --results . --other {output}2/x --out a.nc"}
+
+    def test_current_step_is_set_while_the_block_runs(self, definition):
+        assert current_step.get() is None
+        with provenance_step(definition, "outer", agent=AGENT) as outer:
+            assert current_step.get() is outer
+            with provenance_step(definition, "inner", agent=AGENT) as inner:
+                assert current_step.get() is inner
+                current_step.get().used.append("cache:example/x.nc")
+            assert current_step.get() is outer
+        assert current_step.get() is None
+
+        assert _logged_steps(definition)[0].used == ["cache:example/x.nc"]
+
+    def test_current_step_is_reset_when_the_block_raises(self, definition):
+        with pytest.raises(RuntimeError):
+            with provenance_step(definition, "run-provider", agent=AGENT):
+                raise RuntimeError("tool failed")
+
+        assert current_step.get() is None
 
     def test_steps_are_appended(self, definition):
         for name in ("first", "second"):
@@ -266,6 +297,26 @@ class TestExecutionProvenance:
         assert (
             provenance.reference("software:conda/env/bin/python") == SOFTWARE["software/conda/env/bin/python"]
         )
+
+    def test_portable_identifier(self, definition):
+        provenance = ExecutionProvenance(definition)
+
+        for reference in (
+            "ref-dataset:CMIP6.tas/tas.nc",
+            "registry:ilamb/a b.nc",
+            "cache:ilamb-coarsened/x.nc",
+            f"package:{AGENT}/params.json",
+        ):
+            assert portable_identifier(reference) == provenance.reference(reference)
+        assert portable_identifier("out.nc") is None
+        assert portable_identifier("/abs/out.nc") is None
+        assert software_identifier("tool==1.0") == provenance.software("tool==1.0")
+
+    def test_relative_output_directory(self, definition):
+        provenance = ExecutionProvenance(definition)
+        output = definition.output_directory
+
+        assert provenance.relative(f"--out {output} --file {output}/a.nc") == "--out . --file a.nc"
 
     def test_add_step(self, definition, input_dir):
         provenance = ExecutionProvenance(definition)

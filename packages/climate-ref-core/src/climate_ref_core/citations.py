@@ -7,7 +7,9 @@ The output bundle names it in its provenance block under ``citations``.
 It holds:
 
 - the software that produced the data, at the versions that ran,
-  as ``@software`` entries keyed ``software:<name>==<version>``
+  as ``@software`` entries keyed ``software:<name>==<version>``;
+  when no logged step produced data, the wrapper package and climate-ref that built the result
+  (see [ExecutionProvenance.cited][climate_ref_core.provenance.ExecutionProvenance.cited])
 - the method papers that the provider and the diagnostic declare in code
   ([DiagnosticProvider.references][climate_ref_core.providers.DiagnosticProvider.references] and
   [Diagnostic.references][climate_ref_core.diagnostics.Diagnostic.references])
@@ -474,8 +476,8 @@ def execution_citations(
     definition
         The execution definition, whose diagnostic and provider declare method references
     credited
-        Software that produced data, as ``name==version``,
-        such as [ExecutionProvenance.credited][climate_ref_core.provenance.ExecutionProvenance.credited]
+        Software to cite, as ``name==version``,
+        such as [ExecutionProvenance.cited][climate_ref_core.provenance.ExecutionProvenance.cited]
     extra
         Entries the provider adds.
         They come before the declared references, so that a full entry wins over a bare DOI.

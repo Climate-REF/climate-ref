@@ -225,7 +225,12 @@ class ProvenanceStep:
     """Tools the step ran, as ``name==version``, e.g. ``ilamb3==2026.6.15``."""
 
     produces_data: bool = True
-    """False for steps that only repackage results, which are not credited in citations."""
+    """
+    False for steps that only repackage results.
+
+    Their software is not credited in citations,
+    unless no step of the execution produced data (see :attr:`ExecutionProvenance.cited`).
+    """
 
     used: list[str] = attrs.field(factory=list)
     """
@@ -406,6 +411,9 @@ class ExecutionProvenance:
         self.credited: set[str] = set()
         """Software, as ``name==version``, that ran steps producing data."""
 
+        self.ran: set[str] = set()
+        """Every software agent added with :meth:`software`, as ``name==version``, credited or not."""
+
         dataset_directories = self._add_definition()
         replacements = {
             f"{self.output_directory}/": "",
@@ -468,10 +476,25 @@ class ExecutionProvenance:
         credit
             Whether the software produced data, so that it is cited (see :attr:`credited`)
         """
+        self.ran.add(name_version)
         if credit:
             self.credited.add(name_version)
         agent = self.document.agent(software_identifier(name_version), {PROV_TYPE: PROV["SoftwareAgent"]})
         return agent.identifier
+
+    @property
+    def cited(self) -> set[str]:
+        """
+        The software to cite, as ``name==version``.
+
+        This is the software that produced data (:attr:`credited`).
+        When nothing did, as for a diagnostic that computes its outputs in Python without logging steps,
+        it is the software that ran the execution's steps (:attr:`ran`),
+        such as the wrapper package and climate-ref that ran ``build-result``,
+        so that the code that made the outputs is still credited.
+        Once any step produced data, steps that only repackage results add nothing.
+        """
+        return set(self.credited or self.ran)
 
     def _add_definition(self) -> dict[str, str]:
         """

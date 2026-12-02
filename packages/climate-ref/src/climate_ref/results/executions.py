@@ -226,11 +226,14 @@ class OutputView:
 
     Get them from [ExecutionsReader.outputs][climate_ref.results.executions.ExecutionsReader.outputs].
     Join ``filename`` onto the execution's ``output_fragment`` to find the file.
+    Pass ``id`` to ``reader.provenance.for_output`` or ``reader.citations.for_output``
+    to find out how the output was made and whom to credit for it.
 
     Examples
     --------
     >>> from climate_ref.results.executions import OutputView
     >>> output = OutputView(
+    ...     id=7,
     ...     execution_id=42,
     ...     output_type="plot",
     ...     filename="plots/enso_tel.png",
@@ -242,6 +245,9 @@ class OutputView:
     >>> output.output_type
     'plot'
     """
+
+    id: int
+    """Id of the output in the REF database, as ``reader.provenance`` and ``reader.citations`` take it."""
 
     execution_id: int
     """The execution that registered this output."""
@@ -569,20 +575,22 @@ class ExecutionsReader:
 
         The outputs are ordered by type, then id.
         ``OutputView.filename`` is ``None`` when the output has no file.
-        Pass ``output_fragment`` and ``filename`` to ``reader.artifacts.output_file`` to get a path on disk.
+        Pass ``output_fragment`` and ``filename`` to ``reader.artifacts.output_file`` to get a path on disk,
+        and ``OutputView.id`` to ``reader.citations.for_output`` or ``reader.provenance.for_output``.
 
         Examples
         --------
         ```python
         with Database.from_config(config, read_only=True) as db:
             for output in Reader(db).executions.outputs(42):
-                print(output.output_type, output.short_name, output.filename)
+                print(output.id, output.output_type, output.short_name, output.filename)
         ```
         """
         stmt = select_execution_outputs(execution_id)
         rows = self.session.execute(stmt).scalars().all()
         return tuple(
             OutputView(
+                id=row.id,
                 execution_id=row.execution_id,
                 output_type=row.output_type.value,
                 filename=row.filename,

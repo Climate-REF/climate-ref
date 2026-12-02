@@ -287,7 +287,10 @@ class CitationsReader:
         The output cites the data of the datasets in its provenance
         (see [datasets_of_output][climate_ref.results.provenance.ProvenanceReader.datasets_of_output]),
         and everything else the execution cites, such as its software and methods.
-        An output whose provenance was not recorded cites everything its execution cites.
+        An output whose provenance was not recorded, or whose provenance links it to no dataset,
+        cites everything its execution cites.
+        The second happens for diagnostics that log no steps, such as the example provider:
+        their outputs were made from the execution's data, but the document does not say from which.
 
         Parameters
         ----------
@@ -312,7 +315,8 @@ class CitationsReader:
         output = self.session.get(ExecutionOutput, output_id)
         if output is None:
             return None
-        datasets = self._provenance.datasets_of_output(output_id)
+        # An empty lineage is unknown rather than "no data", so the output cites every dataset
+        datasets = self._provenance.datasets_of_output(output_id) or None
         return self._collection((output.execution_id,), datasets)
 
     def for_values(

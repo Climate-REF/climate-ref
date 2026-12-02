@@ -17,7 +17,13 @@ from climate_ref_core.constraints import GroupConstraint
 from climate_ref_core.datasets import ExecutionDatasetCollection, FacetFilter, SourceDatasetType
 from climate_ref_core.metric_values import SeriesMetricValue
 from climate_ref_core.metric_values.typing import FileDefinition, SeriesDefinition
-from climate_ref_core.provenance import ExecutionProvenance, ProvenanceStep, provenance_step, provider_agent
+from climate_ref_core.provenance import (
+    ExecutionProvenance,
+    ProvenanceStep,
+    provenance_step,
+    provider_agent,
+    ref_version,
+)
 from climate_ref_core.pycmec.metric import CMECMetric
 from climate_ref_core.pycmec.output import CMECOutput, OutputCV
 from climate_ref_core.resources import ResourceUsage
@@ -325,6 +331,9 @@ class ExecutionResult:
             such as the references a tool reports itself.
 
             The citations always hold the software the provenance credits
+            ([ExecutionProvenance.cited][climate_ref_core.provenance.ExecutionProvenance.cited]:
+            what produced data, or the wrapper and climate-ref that built the result
+            when no logged step produced data)
             and the references the provider and the diagnostic declare
             (see [execution_citations][climate_ref_core.citations.execution_citations]).
 
@@ -495,8 +504,12 @@ def _write_provenance_artefacts(
         logger.exception(f"Could not write the provenance document in {definition.output_directory}")
     try:
         # The software the provenance credits, so the two always agree
-        credited = provenance.credited if provenance is not None else set()
-        entries = execution_citations(definition, credited, citations)
+        if provenance is not None:
+            cited = provenance.cited
+        else:
+            # No document could be built; the wrapper and climate-ref still built the result
+            cited = {provider_agent(definition.diagnostic.provider), f"climate-ref=={ref_version()}"}
+        entries = execution_citations(definition, cited, citations)
         artefacts[OutputCV.CITATIONS.value] = write_citations(definition.output_directory, entries)
     except Exception:
         logger.exception(f"Could not write the citations in {definition.output_directory}")

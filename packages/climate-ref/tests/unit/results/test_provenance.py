@@ -56,11 +56,13 @@ def core_diagnostic():
     return provider.get("provenance-reader-test")
 
 
-def _write_result(results, fragment, diagnostic, input_dir):
+def _write_result(results, fragment, diagnostic, input_dir, *, steps=True):
     """
     Write the result of an execution that made ``tas.png`` from the tas dataset and ``pr.png`` from pr.
 
     The files are written as a real execution writes them, with the PROV document named by ``output.json``.
+    Without ``steps``, nothing but the ``build-result`` step is recorded,
+    as for a diagnostic that computes its outputs in Python, such as the example provider.
     """
     rows = [{"instance_id": slug, "path": str(input_dir / slug / "file.nc")} for slug in (TAS, PR)]
     definition = ExecutionDefinition(
@@ -74,15 +76,16 @@ def _write_result(results, fragment, diagnostic, input_dir):
     )
     tas, pr = (row["path"] for row in rows)
     provenance = ExecutionProvenance(definition)
-    provenance.add_step(
-        ProvenanceStep(
-            name="run-provider",
-            agent=AGENT,
-            tools=["tool==2.0"],
-            used=[tas, pr],
-            derivations=[("tas.png", tas), ("pr.png", pr)],
+    if steps:
+        provenance.add_step(
+            ProvenanceStep(
+                name="run-provider",
+                agent=AGENT,
+                tools=["tool==2.0"],
+                used=[tas, pr],
+                derivations=[("tas.png", tas), ("pr.png", pr)],
+            )
         )
-    )
     output = CMECOutput.create_template()
     output["plots"] = {
         name: {"filename": name, "long_name": name, "description": ""} for name in ("tas.png", "pr.png")
@@ -201,9 +204,20 @@ def chart(db_seeded, tmp_path, core_diagnostic):
         "second": second_id,
         "first_outputs": first_outputs,
         "second_outputs": second_outputs,
+        "first_fragment": first_fragment,
+        "core_diagnostic": core_diagnostic,
         "namespace": provenance.namespace,
         "slug": slug,
     }
+
+
+@pytest.fixture
+def without_steps(chart, tmp_path):
+    """The first execution's results, written again as by a diagnostic that logs no steps."""
+    _write_result(
+        chart["results"], chart["first_fragment"], chart["core_diagnostic"], tmp_path / "data", steps=False
+    )
+    return chart
 
 
 def _entities(document):
@@ -291,6 +305,14 @@ class TestForOutput:
         assert provenance.datasets_of_output(chart["first_outputs"]["pr.png"]) == (PR,)
         assert provenance.datasets_of_output(chart["second_outputs"]["tas.png"]) is None
 
+    def test_datasets_of_output_without_logged_steps(self, without_steps):
+        provenance = without_steps["reader"].provenance
+        output_id = without_steps["first_outputs"]["tas.png"]
+
+        # The document names the figure, but nothing links it to a dataset
+        assert without_steps["namespace"]["tas.png"] in _entities(provenance.for_output(output_id))
+        assert provenance.datasets_of_output(output_id) == ()
+
     def test_not_recorded(self, chart):
         provenance = chart["reader"].provenance
 
@@ -321,8 +343,31 @@ class TestCitationsForOutput:
 
         assert {item.key for item in collection} == {f"cmip6:{TAS}", f"cmip6:{PR}", "software:tool==2.0"}
 
+    def test_without_logged_steps_cites_all_the_execution_data(self, without_steps):
+        citations = without_steps["reader"].citations
+
+        for name in ("tas.png", "pr.png"):
+            collection = citations.for_output(without_steps["first_outputs"][name])
+
+            assert {item.key for item in collection.of_kind(MODEL_DATA)} == {f"cmip6:{TAS}", f"cmip6:{PR}"}
+            assert collection == citations.for_execution(without_steps["first"])
+
     def test_missing_output(self, chart):
         assert chart["reader"].citations.for_output(999_999) is None
+
+    def test_output_id_from_the_executions_reader(self, chart):
+        reader = chart["reader"]
+
+        outputs = {output.filename: output for output in reader.executions.outputs(chart["first"])}
+
+        assert outputs["tas.png"].id == chart["first_outputs"]["tas.png"]
+        tas = outputs["tas.png"].id
+        assert reader.provenance.datasets_of_output(tas) == (TAS,)
+        assert chart["namespace"]["tas.png"] in _entities(reader.provenance.for_output(tas))
+        assert {item.key for item in reader.citations.for_output(tas)} == {
+            f"cmip6:{TAS}",
+            "software:tool==2.0",
+        }
 
 
 class TestForValues:

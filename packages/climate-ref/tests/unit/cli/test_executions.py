@@ -1093,6 +1093,7 @@ class TestExecutionInspect:
     def test_outputs_panel_links_filename_rows_only(self, db_seeded, tmp_path):
         outputs = (
             OutputView(
+                id=1,
                 execution_id=1,
                 output_type="plot",
                 filename="plot.png",
@@ -1102,6 +1103,7 @@ class TestExecutionInspect:
                 dimensions={},
             ),
             OutputView(
+                id=2,
                 execution_id=1,
                 output_type="html",
                 filename=None,

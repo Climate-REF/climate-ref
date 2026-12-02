@@ -11,6 +11,8 @@ from prov.constants import PROV_ATTR_ACTIVITY, PROV_ATTR_ENTITY
 from prov.model import ProvActivity, ProvAgent, ProvDocument, ProvEntity, ProvGeneration, ProvUsage
 from rdflib import Graph
 
+from climate_ref_core.citations import CITATIONS_FILE, read_citations
+from climate_ref_core.citations import SOFTWARE as SOFTWARE_KIND
 from climate_ref_core.datasets import DatasetCollection, ExecutionDatasetCollection, SourceDatasetType
 from climate_ref_core.diagnostics import BUILD_RESULT_STEP, DataRequirement, Diagnostic, ExecutionDefinition
 from climate_ref_core.diagnostics import ExecutionResult as Result
@@ -29,6 +31,7 @@ from climate_ref_core.provenance import (
     portable_identifier,
     provenance_step,
     provider_agent,
+    ref_version,
     software_identifier,
 )
 from climate_ref_core.providers import CondaDiagnosticProvider, DiagnosticProvider
@@ -375,6 +378,31 @@ class TestExecutionProvenance:
         assert provenance.credited == set()
         assert SOFTWARE[AGENT] in _identifiers(provenance.document, ProvAgent)
 
+    def test_cited_falls_back_to_the_software_that_built_the_result(self, definition):
+        provenance = ExecutionProvenance(definition)
+
+        provenance.add_step(
+            ProvenanceStep(name="build-result", agent=AGENT, ref_version="0.20.5", produces_data=False)
+        )
+
+        assert provenance.credited == set()
+        assert provenance.cited == {AGENT, "climate-ref==0.20.5"}
+
+    def test_cited_leaves_out_repackaging_once_a_step_produced_data(self, definition):
+        provenance = ExecutionProvenance(definition)
+        provenance.add_step(
+            ProvenanceStep(name="run", agent=AGENT, ref_version="0.20.5", tools=["tool==2.0"])
+        )
+
+        provenance.add_step(
+            ProvenanceStep(
+                name="build-result", agent="climate-ref-other==3.0", ref_version="0.21.0", produces_data=False
+            )
+        )
+
+        assert provenance.ran >= {"climate-ref-other==3.0", "climate-ref==0.21.0"}
+        assert provenance.cited == {AGENT, "climate-ref==0.20.5", "tool==2.0"}
+
     def test_add_logged_steps(self, definition):
         with provenance_step(definition, "first", agent=AGENT) as step:
             step.generated = ["a.nc"]
@@ -612,6 +640,47 @@ class TestBuildFromOutputBundle:
             if usage.get_attribute(PROV_ATTR_ACTIVITY).pop().localpart == f"ref/{BUILD_RESULT_STEP}"
         }
         assert used == {"plot.png"}
+
+    def test_citations_credit_the_builders_without_logged_steps(self, definition):
+        # A diagnostic that computes its outputs in Python, such as the example provider, logs no steps
+        output, metric = _bundles(definition.output_directory)
+
+        result = Result.build_from_output_bundle(
+            definition, cmec_output_bundle=output, cmec_metric_bundle=metric
+        )
+
+        entries = read_citations(result.to_output_path(CITATIONS_FILE))
+        assert {entry.key for entry in entries if entry.kind == SOFTWARE_KIND} == {
+            f"software:{AGENT}",
+            f"software:climate-ref=={ref_version()}",
+        }
+
+    def test_citations_credit_only_data_producers_with_logged_steps(self, definition):
+        with provenance_step(definition, "run-provider", agent=AGENT) as step:
+            step.tools = ["tool==2.0"]
+            step.generated = ["plot.png"]
+        output, metric = _bundles(definition.output_directory)
+
+        result = Result.build_from_output_bundle(
+            definition, cmec_output_bundle=output, cmec_metric_bundle=metric
+        )
+
+        keys = [entry.key for entry in read_citations(result.to_output_path(CITATIONS_FILE))]
+        # build-result ran with the same wrapper and climate-ref, which are listed once
+        assert sorted(keys) == sorted(
+            {f"software:{AGENT}", f"software:climate-ref=={ref_version()}", "software:tool==2.0"}
+        )
+
+    def test_citations_without_a_document_credit_the_builders(self, definition, mocker):
+        mocker.patch.object(ExecutionProvenance, "__init__", side_effect=RuntimeError("broken"))
+        output, metric = _bundles(definition.output_directory)
+
+        result = Result.build_from_output_bundle(
+            definition, cmec_output_bundle=output, cmec_metric_bundle=metric
+        )
+
+        keys = {entry.key for entry in read_citations(result.to_output_path(CITATIONS_FILE))}
+        assert keys == {f"software:{AGENT}", f"software:climate-ref=={ref_version()}"}
 
     def test_caller_provenance_is_used(self, definition):
         provenance = ExecutionProvenance(definition)

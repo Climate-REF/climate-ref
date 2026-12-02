@@ -676,6 +676,9 @@ class TestOutputs:
         assert [o.output_type for o in outs] == ["data", "html", "plot"]
 
         data_out = next(o for o in outs if o.output_type == "data")
+        row = db.session.query(ExecutionOutput).filter_by(execution_id=execution_id, short_name="data-short")
+        assert data_out.id == row.one().id
+        assert len({o.id for o in outs}) == 3
         assert data_out.execution_id == execution_id
         assert data_out.filename == "data.csv"
         assert data_out.short_name == "data-short"

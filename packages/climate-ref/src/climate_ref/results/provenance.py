@@ -296,6 +296,14 @@ class ProvenanceReader:
 
         These are the ``ref-dataset:`` datasets in the output's lineage (see :meth:`for_output`),
         and the datasets of the input files in it.
+        This is what the document records, and nothing more.
+
+        An empty tuple means the document names the output but links it to no input dataset.
+        It does not mean that the output was made without data:
+        a diagnostic that computes its outputs in Python without logging steps, such as the example provider,
+        records only that its result was built, so its outputs' lineage reaches no dataset.
+        [CitationsReader.for_output][climate_ref.results.citations.CitationsReader.for_output]
+        then cites every dataset of the execution.
 
         Parameters
         ----------
@@ -305,7 +313,7 @@ class ProvenanceReader:
         Returns
         -------
         tuple[str, ...] | None
-            The slugs of the datasets, sorted,
+            The slugs of the datasets, sorted, which is empty if the lineage reaches no dataset,
             or None if the output's provenance was not recorded (see :meth:`for_output`)
         """
         document = self.for_output(output_id)

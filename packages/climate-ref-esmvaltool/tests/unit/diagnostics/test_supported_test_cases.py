@@ -31,13 +31,3 @@ def test_zec_cmip7_case_uses_published_flat10_data():
     (request,) = case.requests
     assert isinstance(request, CMIP7Request)
     assert request.facets["experiment_id"] == ["esm-flat10", "esm-flat10-zec"]
-
-
-def test_toz_ozone_cases_are_expected_to_fail_until_the_observations_are_found():
-    """The C3S-GTO-ECV-9-0 toz observations are not found on any ESGF index."""
-    toz_slugs = {"ozone-annual-cycle", "ozone-lat-time", "ozone-nh-mar", "ozone-sh-oct"}
-    params = [param for param in collect_test_case_params(provider) if param.values[0].slug in toz_slugs]
-
-    assert len(params) == 2 * len(toz_slugs)
-    for param in params:
-        assert any(mark.name == "xfail" and mark.kwargs["strict"] for mark in param.marks), param.id

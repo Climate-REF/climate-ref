@@ -28,6 +28,11 @@ ozone_obs_filter = FacetFilter(
     },
 )
 
+# Only the CEDA Solr index served this obs4MIPs dataset, see Obs4MIPsRequest.fetch_datasets
+ozone_obs_unavailable = (
+    "obs4MIPs C3S-GTO-ECV-9-0 toz is not found on any ESGF index since the CEDA Solr index stopped answering"
+)
+
 toz_data_requirement = (
     (
         DataRequirement(
@@ -131,6 +136,7 @@ toz_test_spec = TestDataSpecification(
                     time_span=("1996", "2015"),
                 ),
             ),
+            xfail=ozone_obs_unavailable,
         ),
         TestCase(
             name="cmip7",
@@ -159,6 +165,7 @@ toz_test_spec = TestDataSpecification(
                     time_span=("1996", "2021"),
                 ),
             ),
+            xfail=ozone_obs_unavailable,
         ),
     ),
 )

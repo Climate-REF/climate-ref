@@ -165,8 +165,12 @@ for example in a memory-constrained container or a profiling run.
 
 Base address of the identifiers in the provenance documents (`provenance.json`) that executions write.
 Each execution's records are identified below `<base>executions/<output fragment>/`,
+and the reads of a chart's values below `<base>queries/`,
 so documents from different deployments can be combined without their identifiers clashing.
-Set this to an address that is unique to the deployment, such as its public API address.
+Set this to an address that is unique to the deployment, such as its public API address;
+it is an identifier and does not need to resolve.
+Use the same value wherever results are built (workers, `ref executions reingest`) or read.
+Documents keep the identifiers they were written with.
 
 This defaults to `https://climate-ref.org/deployments/unnamed/`.
 

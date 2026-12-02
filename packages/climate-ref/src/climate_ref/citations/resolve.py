@@ -7,7 +7,7 @@ Citations are recorded under keys computed without network access
 
 - ``cmip7:<activity>.<institution>.<source>.<experiment>``: the CMIP7 citation service run by CEDA.
   A record without a DOI is stored with its landing page, and looked up again with ``--refresh``,
-  because DOIs are being minted for CMIP7 records now.
+  because a record can get a DOI after it is first published.
 - ``cmip6:<activity>.<institution>.<source>.<experiment>``: the CMIP6 citation service at DKRZ.
   Some CMIP6 citations have only a landing page and no DOI.
 - ``obs:<source_id>`` and ``esmvaltool-obs:<project>.<source_id>``: the DOI or BibTeX

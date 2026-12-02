@@ -1,0 +1,1 @@
+Added citations of the datasets, software and papers behind each result, and `ref citations resolve` to look up their DOIs and details; `--refresh` also picks up DOIs registered since the last lookup. `Reader(db).citations` cites an execution, a figure or the values in a chart, and exports them as BibTeX or CSL-JSON.

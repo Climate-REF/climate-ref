@@ -1,0 +1,173 @@
+# Cite and trace results
+
+Every successful execution records whom to credit for its results (**citations**)
+and how its outputs were made (**provenance**, a [W3C PROV](https://www.w3.org/TR/prov-overview/) document).
+This guide shows how to look up and export citations, and read provenance,
+for an execution, a figure or the values in a chart.
+
+The examples need a database with results. They share this setup:
+
+```python
+from climate_ref.config import Config
+from climate_ref.database import Database
+from climate_ref.results import MetricValueFilter, OutlierPolicy, Reader
+
+config = Config.default()
+```
+
+## Look up citations
+
+Citations are recorded without network access, under keys such as
+`cmip6:C4MIP.MPI-M.MPI-ESM1-2-LR.esm-1pctCO2` or `software:climate-ref==0.20.5`.
+Their DOIs, titles, authors and BibTeX are looked up separately:
+
+```bash
+ref citations resolve
+```
+
+Run it after ingesting datasets and after executions finish.
+A citation that has not been looked up yet is shown as *pending*, and is still exported from what is known locally.
+A failed lookup is reported and tried again on the next run.
+Reference data and software that the REF has no entry for stay pending.
+
+`ref citations resolve --refresh` also looks up again every citation that was found without a DOI,
+so DOIs registered since the last lookup are picked up. Run it from time to time.
+
+This command is the only part of the REF that needs network access for citations.
+On an HPC system, run it on any host that can reach the database and these services over HTTPS:
+`cmip7-citations.ceda.ac.uk`, `cera-www.dkrz.de`, `doi.org` and `zenodo.org`, and the hosts they redirect to.
+
+## Cite an execution
+
+```python
+with Database.from_config(config, read_only=True) as db:
+    citations = Reader(db).citations.for_execution(42)
+
+for item in citations:
+    print(item.kind, item.key, item.doi, "pending" if item.pending else "")
+```
+
+An execution cites the datasets it used, the software that produced its outputs at the versions that ran,
+and the papers behind its methods.
+Each item's `kind` is `model-data`, `reference-data`, `software` or `method`;
+`citations.of_kind("model-data")` keeps one kind and `citations.to_pandas()` gives one row per work.
+
+## Export BibTeX and CSL-JSON
+
+```python
+bibtex = citations.to_bibtex()  # one entry per work
+csl = citations.to_csl_json()  # a list of CSL-JSON items
+```
+
+BibTeX entries are keyed by their REF key, such as `doi:10.5194/gmd-17-3919-2024`.
+
+## Cite a figure
+
+An execution may make each figure from only some of its inputs.
+`for_output` cites the input data in the figure's provenance,
+plus everything else the execution cites, such as its software and methods.
+It reads provenance from the results folder, so the reader needs the results root.
+Outputs are identified by their `id`:
+
+```python
+with Database.from_config(config, read_only=True) as db:
+    reader = Reader(db, results=config.paths.results)
+    figure = next(
+        output
+        for output in reader.executions.outputs(42)
+        if output.filename and output.filename.endswith("tcre.png")
+    )
+    citations = reader.citations.for_output(figure.id)
+```
+
+When the provenance does not say which inputs a figure came from,
+the figure cites all of its execution's data.
+
+## Cite the values in a chart
+
+`for_values` takes the same filter and outlier policy as `reader.values`,
+so it cites exactly the executions behind the plotted values:
+
+```python
+filters = MetricValueFilter(
+    provider_slug="esmvaltool", diagnostic_slug="transient-climate-response-emissions"
+)
+outliers = OutlierPolicy(method="iqr", factor=10.0)
+
+with Database.from_config(config, read_only=True) as db:
+    reader = Reader(db)
+    values = reader.values.scalar_values(filters, outliers=outliers).to_pandas()
+    citations = reader.citations.for_values(filters, outliers=outliers)
+
+for item in citations.of_kind("model-data"):
+    print(item.title or item.key, item.execution_count)
+for name, versions in citations.mixed_versions.items():
+    print(f"Values come from {name} versions {', '.join(versions)}")
+```
+
+Each work is listed once; `execution_count` says how many of the chart's executions cite it.
+`mixed_versions` names software that ran in several versions.
+For a chart of series pass `value_type="series"`,
+and pass `include_unverified=True` if the chart also shows values flagged as outliers.
+
+## Read provenance
+
+`reader.provenance` returns [prov](https://prov.readthedocs.io) `ProvDocument` objects,
+or `None` when provenance was not recorded, such as for older executions or removed results.
+
+```python
+from climate_ref.results.provenance import to_prov_json
+
+with Database.from_config(config, read_only=True) as db:
+    reader = Reader(db, results=config.paths.results)
+    execution = reader.provenance.for_execution(42)
+    figure_document = reader.provenance.for_output(figure.id)
+    datasets = reader.provenance.datasets_of_output(figure.id)
+    chart = reader.provenance.for_values(filters, outliers=outliers)
+
+if execution is not None:
+    print(to_prov_json(execution))
+```
+
+- `for_execution` gives the whole document, also on disk as the execution's `provenance.json`:
+  its input datasets and files, and each step with the software that ran it and what it used and generated.
+- `for_output` keeps only what explains one output: the inputs it was derived from and the steps that made it.
+  `datasets_of_output` lists the input datasets in it.
+  An empty tuple means the document does not link the output to particular datasets.
+- `for_values` describes how a chart's values were read: one `query-values` activity that used the
+  bundles of every execution behind them, with the filter and the time of the read as attributes.
+  Merge in the executions' own documents with `ProvDocument.update` if needed.
+
+`to_prov_xml` writes PROV-XML instead, and needs lxml (`pip install "prov[xml]"`).
+
+## Set the deployment's identifiers
+
+Identifiers in the documents are scoped to the deployment by
+[`REF_PROVENANCE_BASE_URI`](../configuration.md#ref_provenance_base_uri).
+Set it to an address unique to the deployment, the same everywhere results are built or read:
+
+```bash
+export REF_PROVENANCE_BASE_URI=https://ref.example.org/
+```
+
+## Backfill an existing deployment
+
+Executions that ran before citations and provenance were recorded can be filled in:
+
+1. Migrate the database with `ref db migrate`.
+   This also computes the citation keys of every dataset already ingested.
+2. Run `ref citations resolve`.
+   Every execution now cites the datasets it used, but not yet its software or methods.
+3. Rebuild the results that need software, method citations or provenance,
+   then look up the new citations:
+
+    ```bash
+    ref executions reingest --provider esmvaltool --dry-run
+    ref executions reingest --provider esmvaltool
+    ref citations resolve
+    ```
+
+    [`ref executions reingest`](../cli.md#app-executions-reingest) builds the result again
+    from the original scratch directory, as a new execution in the same group,
+    and writes `provenance.json` and `citations.bib`.
+    Executions run before steps were logged get a shorter document.

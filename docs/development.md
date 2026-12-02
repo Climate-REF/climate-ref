@@ -340,6 +340,14 @@ uv run alembic -c packages/climate-ref/src/climate_ref/alembic.ini \
    revision --autogenerate --message "your_migration_message"
 ```
 
+## Feature internals
+
+Notes on how individual features work, for developers changing them:
+
+- [Provenance and citations internals](development/provenance-and-citations.md):
+  the files each execution writes, how the PROV document and citations are built and stored,
+  and how to add a resolver or a provider.
+
 [](){#releasing-reference}
 
 ## Releasing

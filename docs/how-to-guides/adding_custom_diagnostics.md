@@ -300,7 +300,65 @@ ref providers setup --provider myprovider
 ref providers setup --validate-only
 ```
 
-## 6. Write basic tests
+## 6. Record provenance and declare references (optional)
+
+[ExecutionResult.build_from_output_bundle][climate_ref_core.diagnostics.ExecutionResult.build_from_output_bundle]
+writes every execution's provenance document, `provenance.json`, and its citations, `citations.bib`.
+A [CommandLineDiagnostic][climate_ref_core.diagnostics.CommandLineDiagnostic] records its command
+as a `run-provider` step that used every input file.
+A diagnostic that records no steps cites its wrapper package and climate-ref as software,
+and its figures cite all of the execution's data.
+Recording never uses the network and never fails the execution.
+
+Declare the DOIs of the papers behind your methods; every execution cites them:
+
+```python
+class MyProvider(DiagnosticProvider):
+    references = ("10.5194/gmd-17-3919-2024",)  # papers about the tool
+
+
+class GlobalMeanTimeseries(Diagnostic):
+    references = ("10.1029/2018MS001354",)  # papers about this diagnostic only
+```
+
+Wrap each step of `execute()` in [provenance_step][climate_ref_core.provenance.provenance_step]
+and fill in what it used, generated and ran.
+Software in `tools` is credited in the citations:
+
+```python
+from climate_ref_core.provenance import provenance_step, provider_agent
+
+with provenance_step(definition, "compute-timeseries", agent=provider_agent(self.provider)) as step:
+    step.used = input_files
+    step.tools = [f"mytool=={mytool.__version__}"]
+    compute(input_files, output_file)
+    step.generated.append(str(output_file))
+```
+
+With `track_outputs=True`, every file the block creates or changes is recorded as generated.
+A `CommandLineDiagnostic` does this; set `provenance_tracks_outputs = False` if your tool describes its outputs itself.
+
+If your tool reads files outside the output directory, such as a data registry, override
+[provenance_roots][climate_ref_core.providers.DiagnosticProvider.provenance_roots]
+so their paths become portable references:
+
+```python
+def provenance_roots(self) -> dict[str, str]:
+    roots = super().provenance_roots()
+    roots[f"{my_registry_directory()}/"] = "registry:my-registry/"
+    return roots
+```
+
+To add your tool's own records or references, build an
+[ExecutionProvenance][climate_ref_core.provenance.ExecutionProvenance] in `build_execution_result()`
+and pass it with `provenance=`, and pass extra BibTeX entries with `citations=`.
+If building fails, log the error and pass `provenance=None`.
+Add `STEP_LOG` and any files the document is built from to `reconstruction_inputs`,
+so a regression replay rebuilds the same document.
+
+See [Provenance and citations internals](../development/provenance-and-citations.md) for details.
+
+## 7. Write basic tests
 
 Add unit tests under `packages/climate-ref-myprovider/tests/` to verify the data requirements and execution logic of your diagnostics.
 
@@ -366,7 +424,7 @@ See [Regression baselines](../background/regression-baselines.md)
 for the full two-layer model and the CI coupling gate,
 and [Testing diagnostics](testing-diagnostics.md) for the day-to-day workflow.
 
-## 7. Enable your provider in configuration
+## 8. Enable your provider in configuration
 
 Edit your `ref.toml` configuration file to include your new provider:
 
@@ -377,7 +435,7 @@ provider = "climate_ref_myprovider:provider"
 
 Next time you run a `ref` command you should see your provider being added to the database.
 
-## 8. Update Controlled Vocabulary (optional)
+## 9. Update Controlled Vocabulary (optional)
 
 If your metrics use new facets in its metric output (e.g. custom experiment IDs or grid labels),
 extend the controlled vocabulary in `climate-ref-core`:

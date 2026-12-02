@@ -51,6 +51,8 @@ It holds the database and exposes one sub-reader per domain as a property:
 - `reader.datasets` — ingested datasets,
 - `reader.diagnostics` — diagnostics and their status counts,
 - `reader.resources` — time, CPU and memory use of executions,
+- `reader.citations` and `reader.provenance` — whom to credit for results and how they were made
+  (see [Cite and trace results](cite-and-trace-results.md)),
 - `reader.artifacts` — filesystem paths for execution outputs.
 
 `reader.artifacts` needs to know where output files live,

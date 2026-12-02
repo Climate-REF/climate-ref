@@ -1,0 +1,1 @@
+Every execution now records how its outputs were made as a W3C PROV document, `provenance.json`, including ESMValTool's own records and the steps PMP and ILAMB run. Read it for an execution, a figure or the values in a chart with `Reader(db, results=...).provenance`, and use `ref executions reingest` to add it to existing executions.

@@ -30,6 +30,7 @@ nav:
       - how-to-guides/index.md
       - how-to-guides/using-pre-computed-results.py
       - how-to-guides/reading-results-locally.md
+      - how-to-guides/cite-and-trace-results.md
       - how-to-guides/executors.md
       - how-to-guides/hpc_executor.md
       - how-to-guides/control-memory-use.md
@@ -48,7 +49,9 @@ nav:
       - Versioning and Compatibility: versioning-and-compatibility.md
   - CLI: cli.md
   - API: api/
-  - Development: development.md
+  - Development:
+      - development.md
+      - Provenance and Citations Internals: development/provenance-and-citations.md
   - Changelog: changelog.md
 
 theme:

@@ -35,6 +35,9 @@ The primary module providers interact with.
 - Set `Diagnostic.data_requirements`, `facets`, `slug`, `name`
 - Set `Diagnostic.test_data_spec` for test case support
 - Set `DataRequirement.fallback_source_types` to name the collections that may supply a requirement
+- Wrap the steps of `execute()` in `provenance_step`, and pass `provenance=` to
+  `ExecutionResult.build_from_output_bundle` to add records of your own (see `climate_ref_core.provenance`)
+- Set `CommandLineDiagnostic.provenance_tracks_outputs = False` for tools that describe their outputs themselves
 - Set `Diagnostic.references` to the DOIs of the papers behind a diagnostic's method,
   and pass `citations=` to `ExecutionResult.build_from_output_bundle` to add references a tool reports itself
   (see `climate_ref_core.citations`)
@@ -57,6 +60,7 @@ The primary module providers interact with.
 - Override `validate_setup(config) -> bool`
 - Call `provider.register(diagnostic)` to add diagnostics
 - Set `DiagnosticProvider.references` to the DOIs of the papers that describe the provider's tool
+- Override `DiagnosticProvider.provenance_roots()` to map more software or data directories to portable references
 
 ---
 
@@ -98,6 +102,38 @@ The primary module providers interact with.
 | `Executor`            | Protocol | Interface for execution backends           |
 | `execute_locally`     | Function | Run a diagnostic in the current process    |
 | `import_executor_cls` | Function | Import an executor by fully qualified name |
+
+---
+
+## `climate_ref_core.provenance` (Provisional)
+
+| Symbol                            | Kind            | Description                                              |
+| --------------------------------- | --------------- | -------------------------------------------------------- |
+| `provenance_step`                 | Context manager | Log a step of an execution to its step log               |
+| `ProvenanceStep`                  | Class (attrs)   | One logged step: what it used, generated and ran         |
+| `current_step`                    | ContextVar      | The running step, for code called inside it              |
+| `provider_agent`                  | Function        | A provider's wrapper package as `name==version`          |
+| `ExecutionProvenance`             | Class           | Builds an execution's PROV document                      |
+| `lineage`                         | Function        | The part of a document that explains one entity          |
+| `encode_local_name`               | Function        | Percent-encode a local name for an identifier            |
+| `portable_identifier`             | Function        | Identifier of a portable reference such as `registry:`   |
+| `STEP_LOG`, `PROVENANCE_DOCUMENT` | Constants       | File names of the step log and the PROV document         |
+
+Provisional because the `ref:` vocabulary of the documents may still grow.
+See [Provenance and citations internals](development/provenance-and-citations.md).
+
+---
+
+## `climate_ref_core.citations` (Provisional)
+
+| Symbol              | Kind          | Description                                             |
+| ------------------- | ------------- | ------------------------------------------------------- |
+| `CitationEntry`     | Class (attrs) | One BibTeX entry with the kind of work it credits       |
+| `parse_citations`   | Function      | Read the entries of BibTeX                              |
+| `merge_citations`   | Function      | Remove repeated entries, by DOI or key                  |
+| `without_esgf_data` | Function      | Leave out entries for data published on ESGF            |
+| `CITATION_KINDS`    | Constant      | `software`, `method`, `model-data` and `reference-data` |
+| `CITATIONS_FILE`    | Constant      | File name of an execution's citations, `citations.bib`  |
 
 ---
 

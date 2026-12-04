@@ -10,6 +10,7 @@ from climate_ref.datasets.netcdf_utils import (
     read_mandatory_attr,
     read_time_bounds,
     read_time_metadata,
+    read_tracking_id,
     read_variable_attrs,
     read_vertical_levels,
 )
@@ -333,3 +334,24 @@ class TestReadTimeMetadata:
 
         assert units == "days since 1950-01-01"
         assert calendar == "365_day"
+
+
+@pytest.mark.parametrize(
+    "value, expected",
+    [
+        ("hdl:21.14100/abc", "hdl:21.14100/abc"),
+        ("  hdl:21.14100/abc \n", "hdl:21.14100/abc"),
+        ("", None),
+        ("   ", None),
+        (np.int32(5), None),
+        (None, None),
+    ],
+)
+def test_read_tracking_id(tmp_path, value, expected):
+    filepath = tmp_path / "tracking.nc"
+    with netCDF4.Dataset(filepath, "w") as ds:
+        if value is not None:
+            ds.tracking_id = value
+
+    with netCDF4.Dataset(filepath, "r") as ds:
+        assert read_tracking_id(ds) == expected

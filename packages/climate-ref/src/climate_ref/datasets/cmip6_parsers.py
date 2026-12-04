@@ -17,6 +17,7 @@ from climate_ref.datasets.netcdf_utils import (
     read_global_attrs,
     read_time_bounds,
     read_time_metadata,
+    read_tracking_id,
     read_variable_attrs,
     read_vertical_levels,
 )
@@ -248,6 +249,7 @@ def parse_cmip6_complete(file: str, **kwargs: Any) -> dict[str, Any]:
             info["end_time"] = end_time
             info["time_units"] = time_units
             info["calendar"] = calendar
+            info["tracking_id"] = read_tracking_id(ds)
             if not (start_time and end_time):
                 info["time_range"] = None
             else:
@@ -272,6 +274,8 @@ def parse_cmip6_drs(file: str, **kwargs: Any) -> dict[str, Any]:
 
     This parser extracts metadata according to the CMIP6 Data Reference Syntax (DRS).
     This includes the essential metadata required to identify the dataset and is included in the filename.
+    It does not open the file, so it reads no ``tracking_id``;
+    finalisation reads it with :func:`parse_cmip6_complete`.
 
     Parameters
     ----------

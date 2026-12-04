@@ -16,6 +16,7 @@
   source_version_number: '1.1'
   start_time: '1980-01-15 00:00:00'
   time_range: 1980-01-15 00:00:00-2012-12-15 00:00:00
+  tracking_id: hdl:21.14102/24c06cba-7a30-4304-b53b-f3279e2d9c7f
   units: kg m-2 s-1
   variable_id: mrro
   variant_label: REF
@@ -39,6 +40,7 @@
   source_version_number: '1.0'
   start_time: '1993-01-16 12:00:00'
   time_range: 1993-01-16 12:00:00-2019-12-16 12:00:00
+  tracking_id: hdl:21.14102/2c3d20c7-c795-46a1-bff5-49da08f13d53
   units: m
   variable_id: zos
   variant_label: PCMDI
@@ -63,6 +65,7 @@
   source_version_number: '1'
   start_time: '2007-01-15 00:00:00'
   time_range: 2007-01-15 00:00:00-2015-12-15 00:00:00
+  tracking_id: hdl:21.14102/f475d34c-11be-4d5c-a9e9-d4c417fd392c
   units: kg m-2 s-1
   variable_id: gpp
   variant_label: REF
@@ -86,6 +89,7 @@
   source_version_number: '1'
   start_time: '2007-01-15 00:00:00'
   time_range: 2007-01-15 00:00:00-2015-12-15 00:00:00
+  tracking_id: hdl:21.14102/f475d34c-11be-4d5c-a9e9-d4c417fd392c
   units: W m-2
   variable_id: hfls
   variant_label: REF
@@ -109,6 +113,7 @@
   source_version_number: '1'
   start_time: '2007-01-15 00:00:00'
   time_range: 2007-01-15 00:00:00-2015-12-15 00:00:00
+  tracking_id: hdl:21.14102/f475d34c-11be-4d5c-a9e9-d4c417fd392c
   units: W m-2
   variable_id: hfss
   variant_label: REF
@@ -132,6 +137,7 @@
   source_version_number: '1.0'
   start_time: '1979-01-15 00:00:00'
   time_range: 1979-01-15 00:00:00-2017-07-15 12:00:00
+  tracking_id: hdl:21.14102/22b1fbe7-03ec-47c0-96e8-d09cca38c64d
   units: W m-2
   variable_id: hfls
   variant_label: PCMDI
@@ -155,6 +161,7 @@
   source_version_number: '1.0'
   start_time: '1979-01-16 12:00:00'
   time_range: 1979-01-16 12:00:00-2017-07-16 12:00:00
+  tracking_id: hdl:21.14102/367e2e2f-8f32-42ce-9ff6-fad3e84a6aa5
   units: W m-2
   variable_id: hfls
   variant_label: PCMDI
@@ -178,6 +185,7 @@
   source_version_number: '1.0'
   start_time: '1979-01-15 00:00:00'
   time_range: 1979-01-15 00:00:00-2017-07-15 12:00:00
+  tracking_id: hdl:21.14102/b470e506-ae5b-45b2-ab2e-d47c6656c3e7
   units: W m-2
   variable_id: hfns
   variant_label: PCMDI
@@ -201,6 +209,7 @@
   source_version_number: '1.0'
   start_time: '1979-01-15 00:00:00'
   time_range: 1979-01-15 00:00:00-2017-07-15 12:00:00
+  tracking_id: hdl:21.14102/e965e925-4c74-460e-a9c1-f671b047df2f
   units: W m-2
   variable_id: hfss
   variant_label: PCMDI
@@ -224,6 +233,7 @@
   source_version_number: '1.0'
   start_time: '1979-01-16 12:00:00'
   time_range: 1979-01-16 12:00:00-2017-07-16 12:00:00
+  tracking_id: hdl:21.14102/72f95902-83f5-48e0-bdbc-aa24f18981ad
   units: W m-2
   variable_id: hfss
   variant_label: PCMDI
@@ -247,6 +257,7 @@
   source_version_number: '1.0'
   start_time: '1979-01-15 00:00:00'
   time_range: 1979-01-15 00:00:00-2017-07-15 12:00:00
+  tracking_id: hdl:21.14102/1f2952bc-a9c5-401d-b170-ab1a261cb728
   units: K
   variable_id: tas
   variant_label: PCMDI
@@ -270,6 +281,7 @@
   source_version_number: '1.0'
   start_time: '1979-01-16 12:00:00'
   time_range: 1979-01-16 12:00:00-2017-07-16 12:00:00
+  tracking_id: hdl:21.14102/6274fce1-136b-4f71-a9ea-cf4f28414ea2
   units: K
   variable_id: tas
   variant_label: PCMDI
@@ -293,6 +305,7 @@
   source_version_number: '1.0'
   start_time: '1979-01-15 00:00:00'
   time_range: 1979-01-15 00:00:00-2017-07-15 12:00:00
+  tracking_id: hdl:21.14102/b0a2f225-16f7-4058-a833-f2b6e4638b68
   units: Pa
   variable_id: tauu
   variant_label: PCMDI
@@ -316,6 +329,7 @@
   source_version_number: '1.0'
   start_time: '1979-01-16 12:00:00'
   time_range: 1979-01-16 12:00:00-2017-07-16 12:00:00
+  tracking_id: hdl:21.14102/6aa4ddd3-e2e8-4a85-82d5-7ac798547e1e
   units: Pa
   variable_id: tauu
   variant_label: PCMDI
@@ -339,6 +353,7 @@
   source_version_number: '1.0'
   start_time: '1979-01-15 00:00:00'
   time_range: 1979-01-15 00:00:00-2017-07-15 12:00:00
+  tracking_id: hdl:21.14102/7b16fe06-b52f-4688-ba91-6c485895753f
   units: Pa
   variable_id: tauv
   variant_label: PCMDI
@@ -362,6 +377,7 @@
   source_version_number: '1.0'
   start_time: '1979-01-15 00:00:00'
   time_range: 1979-01-15 00:00:00-2017-07-15 12:00:00
+  tracking_id: hdl:21.14102/bcd8af6a-2b24-49c7-9427-7bf70851ca33
   units: K
   variable_id: ts
   variant_label: PCMDI
@@ -385,6 +401,7 @@
   source_version_number: 1-1
   start_time: '1870-01-16 11:59:59.464417'
   time_range: 1870-01-16 11:59:59.464417-2019-07-16 12:00:00
+  tracking_id: hdl:21.14102/f46211a4-b27a-46e7-82e0-c75132ffa3cf
   units: K
   variable_id: ts
   variant_label: PCMDI
@@ -408,6 +425,7 @@
   source_version_number: 1-1
   start_time: '1870-01-16 12:00:00'
   time_range: 1870-01-16 12:00:00-2025-01-16 12:00:00
+  tracking_id: hdl:21.14102/a5a2c670-b960-49c2-9833-7b40ff4fc0ec
   units: K
   variable_id: ts
   variant_label: PCMDI
@@ -431,6 +449,7 @@
   source_version_number: '3.2'
   start_time: '1983-01-16 12:00:00'
   time_range: 1983-01-16 12:00:00-2023-03-16 12:00:00
+  tracking_id: hdl:21.14102/4103de64-fef5-43e0-9c5d-6f430fde260e
   units: kg m-2 s-1
   variable_id: pr
   variant_label: RSS
@@ -454,6 +473,7 @@
   source_version_number: 3B43v.7
   start_time: '1998-01-16 12:00:00'
   time_range: 1998-01-16 12:00:00-2017-12-16 12:00:00
+  tracking_id: hdl:21.14102/09b6d275-54bd-4dd0-ac77-72a4d7754d8c
   units: kg m-2 s-1
   variable_id: pr
   variant_label: PCMDI
@@ -477,6 +497,7 @@
   source_version_number: '4.2'
   start_time: '2000-03-16 12:00:00'
   time_range: 2000-03-16 12:00:00-2023-09-16 00:00:00
+  tracking_id: hdl:21.14102/50c0b634-f881-43a8-959b-ead73355530c
   units: W m-2
   variable_id: rlds
   variant_label: RSS
@@ -500,6 +521,7 @@
   source_version_number: '4.2'
   start_time: '2000-03-16 12:00:00'
   time_range: 2000-03-16 12:00:00-2023-09-16 00:00:00
+  tracking_id: hdl:21.14102/26e2dae5-a900-4829-ae57-1a944073b7e4
   units: W m-2
   variable_id: rlus
   variant_label: RSS
@@ -523,6 +545,7 @@
   source_version_number: '4.2'
   start_time: '2000-03-16 12:00:00'
   time_range: 2000-03-16 12:00:00-2023-09-16 00:00:00
+  tracking_id: hdl:21.14102/656d1de1-89fa-4374-8c10-5e6aee5b895d
   units: W m-2
   variable_id: rsds
   variant_label: RSS
@@ -546,6 +569,7 @@
   source_version_number: '4.2'
   start_time: '2000-03-16 12:00:00'
   time_range: 2000-03-16 12:00:00-2023-09-16 00:00:00
+  tracking_id: hdl:21.14102/37e86cc1-87f2-43a4-a9fe-5d67bc413c63
   units: W m-2
   variable_id: rsus
   variant_label: RSS
@@ -569,6 +593,7 @@
   source_version_number: N/A
   start_time: '1871-01-16 12:00:00'
   time_range: 1871-01-16 12:00:00-2012-12-16 12:00:00
+  tracking_id: hdl:21.14102/41dd28eb-e9de-489b-a1ad-024e2fc88542
   units: Pa
   variable_id: psl
   variant_label: PCMDI
@@ -592,6 +617,7 @@
   source_version_number: N/A
   start_time: '1871-01-16 12:00:00'
   time_range: 1871-01-16 12:00:00-2012-12-16 12:00:00
+  tracking_id: hdl:21.14102/32e5ff07-ef29-4645-bd17-93779b05af37
   units: K
   variable_id: ts
   variant_label: PCMDI
@@ -615,6 +641,7 @@
   source_version_number: V1902
   start_time: '1979-01-16 12:00:00'
   time_range: 1979-01-16 12:00:00-2019-01-16 12:00:00
+  tracking_id: hdl:21.14102/1f1ea181-757c-4e08-9fdf-a534afd34374
   units: kg m-2 s-1
   variable_id: pr
   variant_label: PCMDI
@@ -638,6 +665,7 @@
   source_version_number: '2.3'
   start_time: '1979-01-16 12:00:00'
   time_range: 1979-01-16 12:00:00-2019-07-16 12:00:00
+  tracking_id: hdl:21.14102/28f3a96e-26c5-49aa-a860-65bdccf1f9d9
   units: kg m-2 s-1
   variable_id: pr
   variant_label: PCMDI
@@ -662,6 +690,7 @@
   source_version_number: '2023'
   start_time: '2015-01-15 00:00:00'
   time_range: 2015-01-15 00:00:00-2015-12-15 00:00:00
+  tracking_id: hdl:21.14102/2bb72329-50d2-4126-99c7-ffd6131e7f9e
   units: micromoles_per_kilogram
   variable_id: no3
   variant_label: REF
@@ -686,6 +715,7 @@
   source_version_number: '2023'
   start_time: '2015-01-15 00:00:00'
   time_range: 2015-01-15 00:00:00-2015-12-15 00:00:00
+  tracking_id: hdl:21.14102/abae1542-c729-4cfa-87a0-fac1de9fea1c
   units: micromoles_per_kilogram
   variable_id: o2
   variant_label: REF
@@ -710,6 +740,7 @@
   source_version_number: '2023'
   start_time: '2015-01-15 00:00:00'
   time_range: 2015-01-15 00:00:00-2015-12-15 00:00:00
+  tracking_id: hdl:21.14102/5529e76b-b1b7-4aa6-bfce-62d47902667a
   units: micromoles_per_kilogram
   variable_id: po4
   variant_label: REF
@@ -734,6 +765,7 @@
   source_version_number: '2023'
   start_time: '2015-01-15 00:00:00'
   time_range: 2015-01-15 00:00:00-2015-12-15 00:00:00
+  tracking_id: hdl:21.14102/6a045c5f-74a5-4f2f-92b1-365a24226215
   units: '1'
   variable_id: so
   variant_label: REF
@@ -757,6 +789,7 @@
   source_version_number: '2023'
   start_time: '2015-01-15 00:00:00'
   time_range: 2015-01-15 00:00:00-2015-12-15 00:00:00
+  tracking_id: hdl:21.14102/c4a79d31-eff2-4148-9af2-1592a2196f4c
   units: degC
   variable_id: thetao
   variant_label: REF
@@ -780,6 +813,7 @@
   source_version_number: '2023.1'
   start_time: '2004-04-15 00:00:00'
   time_range: 2004-04-15 00:00:00-2023-02-15 00:00:00
+  tracking_id: hdl:21.14102/3c9ca4cd-8da6-4014-882a-fa1f0a6489f5
   units: Sv
   variable_id: msftmz
   variant_label: REF
@@ -803,6 +837,7 @@
   source_version_number: '1'
   start_time: '1850-07-02 12:00:00'
   time_range: 1850-07-02 12:00:00-2010-07-02 12:00:00
+  tracking_id: hdl:21.14102/1fdc0f2c-afe4-4fd0-a193-6f6f26eadc70
   units: Pg yr-1
   variable_id: fgco2
   variant_label: REF
@@ -826,6 +861,7 @@
   source_version_number: '1'
   start_time: '1850-07-02 12:00:00'
   time_range: 1850-07-02 12:00:00-2010-07-02 12:00:00
+  tracking_id: hdl:21.14102/1fdc0f2c-afe4-4fd0-a193-6f6f26eadc70
   units: Pg yr-1
   variable_id: nbp
   variant_label: REF

@@ -26,6 +26,10 @@ This is slow for large archives on parallel file systems.
 Set `cmip6_parser = "drs"` in `ref.toml` to read metadata from file paths and directory names instead.
 The remaining metadata (such as exact time ranges) is then extracted at solve time,
 only for datasets that match a diagnostic's data requirements.
+Each file's `tracking_id`, which provenance uses to identify input files by their handle,
+is read by the parsers that open files: CMIP6 `complete` (or at solve time for `drs`), CMIP7 and obs4MIPs.
+Files ingested before it was read have none; ingest them again without `--skip-existing`
+(and with the `complete` parser for CMIP6) to fill it in.
 See [Using the DRS parser](../getting-started/03-ingest.md#using-the-drs-parser-for-large-collections).
 
 ## Ingesting Datasets

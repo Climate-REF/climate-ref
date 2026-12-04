@@ -32,6 +32,7 @@
   sub_experiment_id: none
   table_id: Amon
   time_units: days since 0101-01-01
+  tracking_id: hdl:21.14100/a0a30848-5810-467b-822a-1a11fa994e15
   units: K
   variable_id: tas
   variant_label: r1i1p1f1
@@ -71,6 +72,7 @@
   sub_experiment_id: none
   table_id: fx
   time_units: null
+  tracking_id: hdl:21.14100/457a4bb0-8861-445f-955d-e66ec38985b1
   units: m2
   variable_id: areacella
   variant_label: r1i1p1f1
@@ -110,6 +112,7 @@
   sub_experiment_id: none
   table_id: Amon
   time_units: days since 1850-01-01
+  tracking_id: hdl:21.14100/04d2e5e4-e36d-4d02-b131-b493cf935552
   units: kg m-2 s-1
   variable_id: fco2antt
   variant_label: r1i1p1f1
@@ -149,6 +152,7 @@
   sub_experiment_id: none
   table_id: Amon
   time_units: days since 1850-01-01
+  tracking_id: hdl:21.14100/e9c7480b-aeba-4341-b9b8-4617bf7bfc35
   units: kg m-2 s-1
   variable_id: fco2antt
   variant_label: r1i1p1f1
@@ -188,6 +192,7 @@
   sub_experiment_id: none
   table_id: Amon
   time_units: days since 1850-01-01
+  tracking_id: hdl:21.14100/a101a31d-9596-4e1b-8e1b-9e72a140878e
   units: kg m-2 s-1
   variable_id: fco2antt
   variant_label: r1i1p1f1
@@ -227,6 +232,7 @@
   sub_experiment_id: none
   table_id: Amon
   time_units: days since 1850-01-01
+  tracking_id: hdl:21.14100/832aac4d-dc99-40f6-98b2-51164517c801
   units: kg m-2 s-1
   variable_id: fco2antt
   variant_label: r1i1p1f1
@@ -265,6 +271,7 @@
   sub_experiment_id: none
   table_id: Amon
   time_units: days since 1850-01-01
+  tracking_id: hdl:21.14100/b151d7d5-67d5-44d9-a93a-d31804cc98c5
   units: K
   variable_id: tas
   variant_label: r1i1p1f1
@@ -303,6 +310,7 @@
   sub_experiment_id: none
   table_id: Amon
   time_units: days since 1850-01-01
+  tracking_id: hdl:21.14100/a90871bf-38ab-4321-be3a-83a0757002cc
   units: K
   variable_id: tas
   variant_label: r1i1p1f1
@@ -341,6 +349,7 @@
   sub_experiment_id: none
   table_id: Amon
   time_units: days since 1850-01-01
+  tracking_id: hdl:21.14100/a3132fed-eef0-41eb-83e6-177da484582e
   units: K
   variable_id: tas
   variant_label: r1i1p1f1
@@ -379,6 +388,7 @@
   sub_experiment_id: none
   table_id: Amon
   time_units: days since 1850-01-01
+  tracking_id: hdl:21.14100/676f6a58-fd39-4eb5-917b-52c7e21ce07e
   units: K
   variable_id: tas
   variant_label: r1i1p1f1
@@ -418,6 +428,7 @@
   sub_experiment_id: none
   table_id: Amon
   time_units: days since 1850-01-01
+  tracking_id: hdl:21.14100/872062df-acae-499b-aa0f-9eaca7681abc
   units: K
   variable_id: tas
   variant_label: r1i1p1f1
@@ -458,6 +469,7 @@
   sub_experiment_id: none
   table_id: Ofx
   time_units: null
+  tracking_id: hdl:21.14100/e62548a8-4b49-4de6-9375-02bc86ed5797
   units: m2
   variable_id: areacello
   variant_label: r1i1p1f1
@@ -498,6 +510,7 @@
   sub_experiment_id: none
   table_id: SImon
   time_units: days since 1850-01-01
+  tracking_id: hdl:21.14100/e30786bd-a632-4351-a485-339caeb03972
   units: '%'
   variable_id: siconc
   variant_label: r1i1p1f1
@@ -537,6 +550,7 @@
   sub_experiment_id: none
   table_id: fx
   time_units: null
+  tracking_id: hdl:21.14100/dd606980-b677-4d42-92fc-b7d0734af851
   units: m2
   variable_id: areacella
   variant_label: r1i1p1f1
@@ -576,6 +590,7 @@
   sub_experiment_id: none
   table_id: AERmon
   time_units: days since 1850-01-01
+  tracking_id: hdl:21.14100/fc0d2424-3c44-453d-b5c1-4eac4b934d98
   units: m
   variable_id: toz
   variant_label: r1i1p1f2
@@ -615,6 +630,7 @@
   sub_experiment_id: none
   table_id: Amon
   time_units: days since 1850-01-01
+  tracking_id: hdl:21.14100/ff2c56a1-e194-4f4f-b4b6-42f3f5d65d4e
   units: mol mol-1
   variable_id: o3
   variant_label: r1i1p1f2
@@ -653,6 +669,7 @@
   sub_experiment_id: none
   table_id: Amon
   time_units: days since 0101-01-01
+  tracking_id: hdl:21.14100/b3f4469e-2417-4123-bfb9-ef2cc8415cdd
   units: K
   variable_id: tas
   variant_label: r1i1p1f1
@@ -691,6 +708,7 @@
   sub_experiment_id: none
   table_id: fx
   time_units: null
+  tracking_id: hdl:21.14100/139e892f-44bb-4fdd-8cde-7e940c83791e
   units: m2
   variable_id: areacella
   variant_label: r1i1p1f1
@@ -729,6 +747,7 @@
   sub_experiment_id: none
   table_id: Amon
   time_units: days since 0101-01-01
+  tracking_id: hdl:21.14100/c739da2a-d563-4705-8d46-29fcb6c940ce
   units: W m-2
   variable_id: rlut
   variant_label: r1i1p1f1
@@ -767,6 +786,7 @@
   sub_experiment_id: none
   table_id: Amon
   time_units: days since 0101-01-01
+  tracking_id: hdl:21.14100/e512caac-a260-41b1-81dc-88cded287322
   units: W m-2
   variable_id: rsdt
   variant_label: r1i1p1f1
@@ -805,6 +825,7 @@
   sub_experiment_id: none
   table_id: Amon
   time_units: days since 0101-01-01
+  tracking_id: hdl:21.14100/37fd0718-5061-4676-b1aa-da7e013b9f86
   units: W m-2
   variable_id: rsut
   variant_label: r1i1p1f1
@@ -843,6 +864,7 @@
   sub_experiment_id: none
   table_id: Amon
   time_units: days since 0101-01-01
+  tracking_id: hdl:21.14100/da5998e2-7353-4602-943e-9e5625876fec
   units: K
   variable_id: tas
   variant_label: r1i1p1f1
@@ -881,6 +903,7 @@
   sub_experiment_id: none
   table_id: fx
   time_units: null
+  tracking_id: hdl:21.14100/7719c063-fb37-45de-adef-b96ae0626f22
   units: m2
   variable_id: areacella
   variant_label: r1i1p1f1
@@ -919,6 +942,7 @@
   sub_experiment_id: none
   table_id: Amon
   time_units: days since 1850-01-01
+  tracking_id: hdl:21.14100/2a85fe34-e61e-4d23-87d1-742aa8be6142
   units: '%'
   variable_id: hurs
   variant_label: r1i1p1f1
@@ -957,6 +981,7 @@
   sub_experiment_id: none
   table_id: Amon
   time_units: days since 1850-01-01
+  tracking_id: hdl:21.14100/3acd2b3a-e41b-4c1b-8b83-e9fc40e60d9d
   units: '1'
   variable_id: hus
   variant_label: r1i1p1f1
@@ -995,6 +1020,7 @@
   sub_experiment_id: none
   table_id: Amon
   time_units: days since 1850-01-01
+  tracking_id: hdl:21.14100/e1bc1d0d-54d8-4a7f-adae-d3f6324a2366
   units: kg m-2 s-1
   variable_id: pr
   variant_label: r1i1p1f1
@@ -1033,6 +1059,7 @@
   sub_experiment_id: none
   table_id: Amon
   time_units: days since 1850-01-01
+  tracking_id: hdl:21.14100/d0f948a8-3d38-4b57-9001-9e0cd1081cba
   units: Pa
   variable_id: psl
   variant_label: r1i1p1f1
@@ -1071,6 +1098,7 @@
   sub_experiment_id: none
   table_id: Amon
   time_units: days since 1850-01-01
+  tracking_id: hdl:21.14100/63549b68-d952-4e39-a7c1-3313269e93aa
   units: W m-2
   variable_id: rlut
   variant_label: r1i1p1f1
@@ -1109,6 +1137,7 @@
   sub_experiment_id: none
   table_id: Amon
   time_units: days since 1850-01-01
+  tracking_id: hdl:21.14100/ef79bd94-0d45-483b-8fea-d769e15b5922
   units: W m-2
   variable_id: rlutcs
   variant_label: r1i1p1f1
@@ -1147,6 +1176,7 @@
   sub_experiment_id: none
   table_id: Amon
   time_units: days since 1850-01-01
+  tracking_id: hdl:21.14100/09deaf5e-87ef-4a52-9aea-b948c014404a
   units: W m-2
   variable_id: rsdt
   variant_label: r1i1p1f1
@@ -1185,6 +1215,7 @@
   sub_experiment_id: none
   table_id: Amon
   time_units: days since 1850-01-01
+  tracking_id: hdl:21.14100/def487a6-592d-4143-930d-1805db1bda0e
   units: W m-2
   variable_id: rsut
   variant_label: r1i1p1f1
@@ -1223,6 +1254,7 @@
   sub_experiment_id: none
   table_id: Amon
   time_units: days since 1850-01-01
+  tracking_id: hdl:21.14100/1036c69c-3a58-4665-8f96-817d730cd138
   units: W m-2
   variable_id: rsutcs
   variant_label: r1i1p1f1
@@ -1261,6 +1293,7 @@
   sub_experiment_id: none
   table_id: Amon
   time_units: days since 1850-01-01
+  tracking_id: hdl:21.14100/d2debfa6-c0e2-4339-bac8-08d97867ae3a
   units: K
   variable_id: tas
   variant_label: r1i1p1f1
@@ -1299,6 +1332,7 @@
   sub_experiment_id: none
   table_id: Amon
   time_units: days since 1850-01-01
+  tracking_id: hdl:21.14100/49cd3d81-3ba4-4565-a3fe-f0dd1af93231
   units: K
   variable_id: tasmax
   variant_label: r1i1p1f1
@@ -1337,6 +1371,7 @@
   sub_experiment_id: none
   table_id: Amon
   time_units: days since 1850-01-01
+  tracking_id: hdl:21.14100/87b25ea0-7fec-462f-8612-b25599906e91
   units: Pa
   variable_id: tauu
   variant_label: r1i1p1f1
@@ -1375,6 +1410,7 @@
   sub_experiment_id: none
   table_id: Amon
   time_units: days since 1850-01-01
+  tracking_id: hdl:21.14100/0b38948e-85f7-4726-8f0b-291088a1cbef
   units: K
   variable_id: ts
   variant_label: r1i1p1f1
@@ -1413,6 +1449,7 @@
   sub_experiment_id: none
   table_id: Amon
   time_units: days since 1850-01-01
+  tracking_id: hdl:21.14100/b4354f60-cd6e-4d1e-9700-90001a182d7d
   units: m s-1
   variable_id: ua
   variant_label: r1i1p1f1
@@ -1451,6 +1488,7 @@
   sub_experiment_id: none
   table_id: Emon
   time_units: days since 1850-01-01
+  tracking_id: hdl:21.14100/a16549d0-86fa-4e72-991f-f67b302ecb9f
   units: kg m-2
   variable_id: cSoil
   variant_label: r1i1p1f1
@@ -1489,6 +1527,7 @@
   sub_experiment_id: none
   table_id: Emon
   time_units: days since 1850-01-01
+  tracking_id: hdl:21.14100/c12b42a0-32f2-48ec-8376-a49df38f6300
   units: '%'
   variable_id: vegFrac
   variant_label: r1i1p1f1
@@ -1527,6 +1566,7 @@
   sub_experiment_id: none
   table_id: Lmon
   time_units: days since 1850-01-01
+  tracking_id: hdl:21.14100/91588af3-960f-49bd-8232-0e17bfa8796f
   units: kg m-2
   variable_id: cVeg
   variant_label: r1i1p1f1
@@ -1566,6 +1606,7 @@
   sub_experiment_id: none
   table_id: Lmon
   time_units: days since 1850-01-01
+  tracking_id: hdl:21.14100/4a1ca726-8294-483b-b22d-f36a2281aa92
   units: kg m-2 s-1
   variable_id: gpp
   variant_label: r1i1p1f1
@@ -1604,6 +1645,7 @@
   sub_experiment_id: none
   table_id: Lmon
   time_units: days since 1850-01-01
+  tracking_id: hdl:21.14100/40a6d704-9199-4d78-9d81-d574ac21868a
   units: '1'
   variable_id: lai
   variant_label: r1i1p1f1
@@ -1642,6 +1684,7 @@
   sub_experiment_id: none
   table_id: Lmon
   time_units: days since 1850-01-01
+  tracking_id: hdl:21.14100/647ad362-090d-483b-8020-e0e18245d74f
   units: kg m-2 s-1
   variable_id: mrro
   variant_label: r1i1p1f1
@@ -1680,6 +1723,7 @@
   sub_experiment_id: none
   table_id: Lmon
   time_units: days since 1850-01-01
+  tracking_id: hdl:21.14100/817b3b1d-909a-4dda-adcf-3cd7c410f3ca
   units: kg m-2
   variable_id: mrsos
   variant_label: r1i1p1f1
@@ -1719,6 +1763,7 @@
   sub_experiment_id: none
   table_id: Lmon
   time_units: days since 1850-01-01
+  tracking_id: hdl:21.14100/00d960dd-2ea4-4db3-be34-167363cb4d53
   units: kg m-2 s-1
   variable_id: nbp
   variant_label: r1i1p1f1
@@ -1757,6 +1802,7 @@
   sub_experiment_id: none
   table_id: Lmon
   time_units: days since 1850-01-01
+  tracking_id: hdl:21.14100/f180b88a-43c0-412c-9a56-c742459e9efe
   units: '%'
   variable_id: treeFrac
   variant_label: r1i1p1f1
@@ -1795,6 +1841,7 @@
   sub_experiment_id: none
   table_id: Ofx
   time_units: null
+  tracking_id: hdl:21.14100/fd041f03-fb0f-4c94-9e15-21733dceac88
   units: m2
   variable_id: areacello
   variant_label: r1i1p1f1
@@ -1833,6 +1880,7 @@
   sub_experiment_id: none
   table_id: Ofx
   time_units: null
+  tracking_id: hdl:21.14100/934b7f7e-0b34-4d75-a678-200bbb37fc75
   units: '%'
   variable_id: sftof
   variant_label: r1i1p1f1
@@ -1871,6 +1919,7 @@
   sub_experiment_id: none
   table_id: Ofx
   time_units: null
+  tracking_id: hdl:21.14100/9400b4a1-f66c-423c-86b6-b9297ae5a085
   units: m3
   variable_id: volcello
   variant_label: r1i1p1f1
@@ -1909,6 +1958,7 @@
   sub_experiment_id: none
   table_id: Omon
   time_units: days since 1850-01-01
+  tracking_id: hdl:21.14100/fbe95df5-74aa-45dc-aeff-0a0feb5dcaf5
   units: kg s-1
   variable_id: msftmz
   variant_label: r1i1p1f1
@@ -1947,6 +1997,7 @@
   sub_experiment_id: none
   table_id: Omon
   time_units: days since 1850-01-01
+  tracking_id: hdl:21.14100/5152d6ba-c128-474c-8bd5-6e569f59195f
   units: kg s-1
   variable_id: msftmz
   variant_label: r1i1p1f1
@@ -1985,6 +2036,7 @@
   sub_experiment_id: none
   table_id: Omon
   time_units: days since 1850-01-01
+  tracking_id: hdl:21.14100/542070ff-7c0d-4a33-afce-5d35b4583974
   units: '0.001'
   variable_id: sos
   variant_label: r1i1p1f1
@@ -2023,6 +2075,7 @@
   sub_experiment_id: none
   table_id: Omon
   time_units: days since 1850-01-01
+  tracking_id: hdl:21.14100/5533bdc5-d82b-48ec-acd2-d4f07903f67c
   units: degC
   variable_id: thetao
   variant_label: r1i1p1f1
@@ -2061,6 +2114,7 @@
   sub_experiment_id: none
   table_id: Omon
   time_units: days since 1850-01-01
+  tracking_id: hdl:21.14100/c26507e7-0f70-402c-9f87-741919c26350
   units: degC
   variable_id: thetao
   variant_label: r1i1p1f1
@@ -2099,6 +2153,7 @@
   sub_experiment_id: none
   table_id: Omon
   time_units: days since 1850-01-01
+  tracking_id: hdl:21.14100/02850fcc-be64-40de-b7ca-9b8aa6e688a0
   units: degC
   variable_id: tos
   variant_label: r1i1p1f1
@@ -2137,6 +2192,7 @@
   sub_experiment_id: none
   table_id: SImon
   time_units: days since 1850-01-01
+  tracking_id: hdl:21.14100/931b0664-d90c-46d5-b9fb-f7f17b8cefd5
   units: '%'
   variable_id: siconc
   variant_label: r1i1p1f1
@@ -2175,6 +2231,7 @@
   sub_experiment_id: none
   table_id: fx
   time_units: null
+  tracking_id: hdl:21.14100/f0abeaa6-9383-4702-88d5-2631baac4f4d
   units: m2
   variable_id: areacella
   variant_label: r1i1p1f1
@@ -2213,6 +2270,7 @@
   sub_experiment_id: none
   table_id: fx
   time_units: null
+  tracking_id: hdl:21.14100/df560bac-0f00-461e-8e3c-640b17bfacfc
   units: '%'
   variable_id: sftlf
   variant_label: r1i1p1f1
@@ -2251,6 +2309,7 @@
   sub_experiment_id: none
   table_id: Amon
   time_units: days since 1850-01-01
+  tracking_id: hdl:21.14100/9e180854-8a26-496d-b914-9b9c3369c33f
   units: Pa
   variable_id: psl
   variant_label: r2i1p1f1
@@ -2289,6 +2348,7 @@
   sub_experiment_id: none
   table_id: Amon
   time_units: days since 1850-01-01
+  tracking_id: hdl:21.14100/820c463f-0ffb-443c-b360-9bce75e00fe9
   units: K
   variable_id: ts
   variant_label: r2i1p1f1
@@ -2327,6 +2387,7 @@
   sub_experiment_id: none
   table_id: fx
   time_units: null
+  tracking_id: hdl:21.14100/42ce15fa-adcd-4a24-af60-5faf7debb0e0
   units: m2
   variable_id: areacella
   variant_label: r2i1p1f1
@@ -2365,6 +2426,7 @@
   sub_experiment_id: none
   table_id: Amon
   time_units: days since 0101-01-01
+  tracking_id: hdl:21.14100/251bba02-7f44-4b8f-b434-404c2accbe1c
   units: W m-2
   variable_id: rlut
   variant_label: r1i1p1f1
@@ -2403,6 +2465,7 @@
   sub_experiment_id: none
   table_id: Amon
   time_units: days since 0101-01-01
+  tracking_id: hdl:21.14100/31787423-eb4a-4a93-96dd-8ebc6a411ecd
   units: W m-2
   variable_id: rsdt
   variant_label: r1i1p1f1
@@ -2441,6 +2504,7 @@
   sub_experiment_id: none
   table_id: Amon
   time_units: days since 0101-01-01
+  tracking_id: hdl:21.14100/f71bad3b-a476-43cd-b7c3-9e966ec817f8
   units: W m-2
   variable_id: rsut
   variant_label: r1i1p1f1
@@ -2479,6 +2543,7 @@
   sub_experiment_id: none
   table_id: Amon
   time_units: days since 0101-01-01
+  tracking_id: hdl:21.14100/6e9eac06-87dd-40b0-8ceb-c95a76538698
   units: K
   variable_id: tas
   variant_label: r1i1p1f1
@@ -2517,6 +2582,7 @@
   sub_experiment_id: none
   table_id: fx
   time_units: null
+  tracking_id: hdl:21.14100/b0ba4fae-8a84-49a3-b244-458e12935afd
   units: m2
   variable_id: areacella
   variant_label: r1i1p1f1
@@ -2555,6 +2621,7 @@
   sub_experiment_id: none
   table_id: Amon
   time_units: days since 1850-01-01
+  tracking_id: hdl:21.14100/bc7c9a22-a05f-4154-9781-2b2cd934748e
   units: K
   variable_id: tas
   variant_label: r1i1p1f3
@@ -2594,6 +2661,7 @@
   sub_experiment_id: none
   table_id: SImon
   time_units: days since 1850-01-01
+  tracking_id: hdl:21.14100/c9522497-eaec-4515-bc72-029a39cdaa7b
   units: '%'
   variable_id: siconc
   variant_label: r1i1p1f3
@@ -2633,6 +2701,7 @@
   sub_experiment_id: none
   table_id: Ofx
   time_units: null
+  tracking_id: hdl:21.14100/8fe14488-5391-4968-bc14-94b92e4f9f59
   units: m2
   variable_id: areacello
   variant_label: r1i1p1f1
@@ -2671,6 +2740,7 @@
   sub_experiment_id: none
   table_id: fx
   time_units: null
+  tracking_id: hdl:21.14100/281b65dd-1173-4951-bd8e-3bcbdd356aad
   units: m2
   variable_id: areacella
   variant_label: r1i1p1f1
@@ -2709,6 +2779,7 @@
   sub_experiment_id: none
   table_id: Amon
   time_units: days since 1850-01-01
+  tracking_id: hdl:21.14100/ac61423e-de61-419f-9e95-6b5325cc1d2c
   units: K
   variable_id: tas
   variant_label: r1i1p1f1
@@ -2747,6 +2818,7 @@
   sub_experiment_id: none
   table_id: Amon
   time_units: days since 1850-01-01
+  tracking_id: hdl:21.14100/0f2265b4-0ff5-4cb8-97e3-23a4745e0889
   units: K
   variable_id: tas
   variant_label: r1i1p1f1
@@ -2785,6 +2857,7 @@
   sub_experiment_id: none
   table_id: Amon
   time_units: days since 1850-01-01
+  tracking_id: hdl:21.14100/4b31321d-35a9-48c9-b79a-78ba9045f873
   units: K
   variable_id: tas
   variant_label: r1i1p1f1
@@ -2823,6 +2896,7 @@
   sub_experiment_id: none
   table_id: Amon
   time_units: days since 1850-01-01
+  tracking_id: hdl:21.14100/b0e67a4d-64b3-482c-a164-ee72f8e53a82
   units: K
   variable_id: tas
   variant_label: r1i1p1f1
@@ -2861,6 +2935,7 @@
   sub_experiment_id: none
   table_id: fx
   time_units: null
+  tracking_id: hdl:21.14100/23dc5d84-fefa-49e7-96c5-7e5c8cbed56d
   units: m2
   variable_id: areacella
   variant_label: r1i1p1f1
@@ -2899,6 +2974,7 @@
   sub_experiment_id: none
   table_id: Amon
   time_units: days since 0001-01-01
+  tracking_id: hdl:21.14100/35830ec9-4e7b-4cf0-8fb2-ecc83badfabc
   units: kg kg-1
   variable_id: cli
   variant_label: r1i1p1f1
@@ -2937,6 +3013,7 @@
   sub_experiment_id: none
   table_id: Amon
   time_units: days since 0001-01-01
+  tracking_id: hdl:21.14100/7b18ff68-e24d-4dd1-884e-5f58936aa14a
   units: kg m-2
   variable_id: clivi
   variant_label: r1i1p1f1
@@ -2975,6 +3052,7 @@
   sub_experiment_id: none
   table_id: Amon
   time_units: days since 0001-01-01
+  tracking_id: hdl:21.14100/fa0539f6-10d2-467a-b2e4-a42593debb23
   units: '%'
   variable_id: clt
   variant_label: r1i1p1f1
@@ -3013,6 +3091,7 @@
   sub_experiment_id: none
   table_id: Amon
   time_units: days since 0001-01-01
+  tracking_id: hdl:21.14100/d71226cc-4b59-4cf3-af72-e470c782b40c
   units: kg m-2
   variable_id: clwvi
   variant_label: r1i1p1f1
@@ -3051,6 +3130,7 @@
   sub_experiment_id: none
   table_id: Amon
   time_units: days since 0001-01-01
+  tracking_id: hdl:21.14100/a2c2f719-6790-484b-9f66-392e62cd0eb8
   units: kg m-2 s-1
   variable_id: pr
   variant_label: r1i1p1f1
@@ -3089,6 +3169,7 @@
   sub_experiment_id: none
   table_id: Amon
   time_units: days since 0001-01-01
+  tracking_id: hdl:21.14100/e456063b-370c-40cc-ace7-134704b61257
   units: W m-2
   variable_id: rlut
   variant_label: r1i1p1f1
@@ -3127,6 +3208,7 @@
   sub_experiment_id: none
   table_id: Amon
   time_units: days since 0001-01-01
+  tracking_id: hdl:21.14100/7cb32dd7-adbd-4960-acfb-487d1eeffe5f
   units: W m-2
   variable_id: rlutcs
   variant_label: r1i1p1f1
@@ -3165,6 +3247,7 @@
   sub_experiment_id: none
   table_id: Amon
   time_units: days since 0001-01-01
+  tracking_id: hdl:21.14100/99590c9a-d5fd-472c-9259-2d40db074baf
   units: W m-2
   variable_id: rsut
   variant_label: r1i1p1f1
@@ -3203,6 +3286,7 @@
   sub_experiment_id: none
   table_id: Amon
   time_units: days since 0001-01-01
+  tracking_id: hdl:21.14100/55e6c962-347a-4bf2-8a4d-5b6663f2f964
   units: W m-2
   variable_id: rsutcs
   variant_label: r1i1p1f1
@@ -3241,6 +3325,7 @@
   sub_experiment_id: none
   table_id: Amon
   time_units: days since 0001-01-01
+  tracking_id: hdl:21.14100/36678161-6e16-4be5-b5bc-eb332358973f
   units: K
   variable_id: ta
   variant_label: r1i1p1f1
@@ -3279,6 +3364,7 @@
   sub_experiment_id: none
   table_id: ImonAnt
   time_units: days since 0001-01-01
+  tracking_id: hdl:21.14100/b13f2618-984b-4546-aee5-e715ee27f3ca
   units: '%'
   variable_id: snc
   variant_label: r1i1p1f1
@@ -3317,6 +3403,7 @@
   sub_experiment_id: none
   table_id: ImonGre
   time_units: days since 0001-01-01
+  tracking_id: hdl:21.14100/4b15f4da-fdfa-4675-8e5f-a5b8b28c99ea
   units: '%'
   variable_id: snc
   variant_label: r1i1p1f1
@@ -3355,6 +3442,7 @@
   sub_experiment_id: none
   table_id: LImon
   time_units: days since 0001-01-01
+  tracking_id: hdl:21.14100/c791a946-f59c-4cf0-b1fc-610e9a8dd26f
   units: '%'
   variable_id: snc
   variant_label: r1i1p1f1
@@ -3394,6 +3482,7 @@
   sub_experiment_id: none
   table_id: Lmon
   time_units: days since 0001-01-01
+  tracking_id: hdl:21.14100/467f608c-dbf9-4a72-8029-7e522a6860ce
   units: '%'
   variable_id: burntFractionAll
   variant_label: r1i1p1f1
@@ -3432,6 +3521,7 @@
   sub_experiment_id: none
   table_id: fx
   time_units: null
+  tracking_id: hdl:21.14100/75033260-7bd2-46b9-9d98-3456f176d588
   units: m2
   variable_id: areacella
   variant_label: r1i1p1f1
@@ -3470,6 +3560,7 @@
   sub_experiment_id: none
   table_id: Amon
   time_units: days since 1850-01-01
+  tracking_id: hdl:21.14100/b2bf987e-27e1-442e-8c7a-e082b42b8a91
   units: Pa
   variable_id: psl
   variant_label: r1i1p1f1
@@ -3508,6 +3599,7 @@
   sub_experiment_id: none
   table_id: Amon
   time_units: days since 1850-01-01
+  tracking_id: hdl:21.14100/7bcef8a9-7bc6-4c72-9036-0018c1997159
   units: K
   variable_id: ts
   variant_label: r1i1p1f1
@@ -3546,6 +3638,7 @@
   sub_experiment_id: none
   table_id: fx
   time_units: null
+  tracking_id: hdl:21.14100/367e2094-242d-401e-8a88-e5add0f43637
   units: m2
   variable_id: areacella
   variant_label: r1i1p1f1
@@ -3584,6 +3677,7 @@
   sub_experiment_id: none
   table_id: Amon
   time_units: days since 1850-01-01
+  tracking_id: hdl:21.14100/98aeb126-9f88-480e-8b63-5b1dbcc1f3b9
   units: Pa
   variable_id: psl
   variant_label: r2i1p1f1
@@ -3622,6 +3716,7 @@
   sub_experiment_id: none
   table_id: Amon
   time_units: days since 1850-01-01
+  tracking_id: hdl:21.14100/d9c241fa-7427-47d0-8bc8-4f838cf5e8bf
   units: K
   variable_id: ts
   variant_label: r2i1p1f1
@@ -3660,6 +3755,7 @@
   sub_experiment_id: none
   table_id: fx
   time_units: null
+  tracking_id: hdl:21.14100/232d6bea-40bd-4600-85d9-cb2152a6858a
   units: m2
   variable_id: areacella
   variant_label: r2i1p1f1
@@ -3698,6 +3794,7 @@
   sub_experiment_id: none
   table_id: Amon
   time_units: days since 1850-01-01
+  tracking_id: hdl:21.14100/18a4d17b-39ab-4b7a-b071-df0bc3a6ecda
   units: kg m-2 s-1
   variable_id: pr
   variant_label: r1i1p1f1
@@ -3736,6 +3833,7 @@
   sub_experiment_id: none
   table_id: Amon
   time_units: days since 1850-01-01
+  tracking_id: hdl:21.14100/532e1494-ec5a-4f85-8374-6ee89a7b5b37
   units: W m-2
   variable_id: rsdt
   variant_label: r1i1p1f1
@@ -3774,6 +3872,7 @@
   sub_experiment_id: none
   table_id: Amon
   time_units: days since 1850-01-01
+  tracking_id: hdl:21.14100/ebdc45dd-819f-4171-b25f-0ee66edaf903
   units: W m-2
   variable_id: rsut
   variant_label: r1i1p1f1
@@ -3812,6 +3911,7 @@
   sub_experiment_id: none
   table_id: Amon
   time_units: days since 1850-01-01
+  tracking_id: hdl:21.14100/db9ad393-222e-4462-831c-dcfb48059ad9
   units: K
   variable_id: tas
   variant_label: r1i1p1f1
@@ -3850,6 +3950,7 @@
   sub_experiment_id: none
   table_id: Omon
   time_units: days since 1850-01-01
+  tracking_id: hdl:21.14100/b2b1fd90-3b5e-4e39-8622-ca49cce52038
   units: degC
   variable_id: tos
   variant_label: r1i1p1f1
@@ -3888,6 +3989,7 @@
   sub_experiment_id: none
   table_id: fx
   time_units: null
+  tracking_id: hdl:21.14100/c8db1954-bd6a-46ac-a0c6-3dbfbfd4eb57
   units: m2
   variable_id: areacella
   variant_label: r1i1p1f1

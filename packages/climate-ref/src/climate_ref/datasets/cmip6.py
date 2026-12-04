@@ -86,6 +86,7 @@ class CMIP6DatasetAdapter(FinaliseableDatasetAdapterMixin, DatasetAdapter):
             "sub_experiment_id",
             "time_units",
             "calendar",
+            "tracking_id",
             "units",
             "vertical_levels",
         }
@@ -131,7 +132,13 @@ class CMIP6DatasetAdapter(FinaliseableDatasetAdapterMixin, DatasetAdapter):
         slug_column,
     )
 
-    file_specific_metadata = ("start_time", "end_time", "path")
+    file_specific_metadata = ("start_time", "end_time", "path", "tracking_id")
+    """
+    Columns stored per file.
+
+    ``tracking_id`` is read only by the complete parser, which opens the file;
+    the DRS parser leaves it empty until finalisation reads it.
+    """
 
     version_metadata = "version"
     # See https://wcrp-cmip.github.io/WGCM_Infrastructure_Panel/Papers/CMIP6_global_attributes_filenames_CVs_v6.2.7.pdf

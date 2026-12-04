@@ -14,6 +14,7 @@ from climate_ref.datasets.catalog_builder import build_catalog, iter_built_catal
 from climate_ref.datasets.netcdf_utils import (
     read_global_attrs,
     read_time_bounds,
+    read_tracking_id,
     read_variable_attrs,
     read_vertical_levels,
 )
@@ -101,6 +102,7 @@ def parse_obs4mips(file: str, **kwargs: Any) -> dict[str, Any]:
             info["vertical_levels"] = vertical_levels
             info["start_time"] = start_time
             info["end_time"] = end_time
+            info["tracking_id"] = read_tracking_id(ds)
             if not (start_time and end_time):
                 info["time_range"] = None
             else:
@@ -163,7 +165,7 @@ class Obs4MIPsDatasetAdapter(DatasetAdapter):
         slug_column,
     )
 
-    file_specific_metadata = ("start_time", "end_time", "path")
+    file_specific_metadata = ("start_time", "end_time", "path", "tracking_id")
     version_metadata = "version"
     # The facets ESGF publishes obs4MIPs datasets under, so that a dataset's ``instance_id``
     # is the same one the ESGF index knows it by and can be searched for directly.

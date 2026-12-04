@@ -51,6 +51,7 @@ def test_empty_dir():
                 "source_version_number": "1-1",
                 "start_time": "1870-01-16 11:59:59.464417",
                 "time_range": "1870-01-16 11:59:59.464417-2019-07-16 12:00:00",
+                "tracking_id": "hdl:21.14102/f46211a4-b27a-46e7-82e0-c75132ffa3cf",
                 "units": "K",
                 "variable_id": "ts",
                 "variant_label": "PCMDI",

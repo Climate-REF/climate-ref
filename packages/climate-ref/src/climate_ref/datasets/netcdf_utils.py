@@ -63,6 +63,30 @@ def read_mandatory_attr(ds: netCDF4.Dataset, key: str) -> Any:
     return getattr(ds, key)
 
 
+def read_tracking_id(ds: netCDF4.Dataset) -> str | None:
+    """
+    Read a file's ``tracking_id`` global attribute, if it has one.
+
+    CMIP6 and obs4MIPs require the attribute, but files prepared outside the ESGF publication
+    workflow can lack it, so it is optional here.
+    The value is stored as written, usually ``hdl:<prefix>/<uuid>``.
+
+    Parameters
+    ----------
+    ds
+        Open netCDF4 Dataset
+
+    Returns
+    -------
+    :
+        The tracking id without surrounding whitespace, or None if it is missing, empty or not text
+    """
+    value = getattr(ds, "tracking_id", None)
+    if not isinstance(value, str) or not value.strip():
+        return None
+    return value.strip()
+
+
 def read_variable_attrs(
     ds: netCDF4.Dataset,
     variable_id: str,

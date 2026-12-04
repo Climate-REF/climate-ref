@@ -38,6 +38,10 @@ The primary module providers interact with.
 - Wrap the steps of `execute()` in `provenance_step`, and pass `provenance=` to
   `ExecutionResult.build_from_output_bundle` to add records of your own (see `climate_ref_core.provenance`)
 - Set `CommandLineDiagnostic.provenance_tracks_outputs = False` for tools that describe their outputs themselves
+- Set `CommandLineDiagnostic.tool_packages` and override `tool_activity_name(definition, cmd)`
+  to record a command's run as a tool activity of its `run-provider` step
+- Override `CommandLineDiagnostic.describe_run(definition, step)` to add the tools a command ran,
+  with their versions and git commits, to its tool activity (or its `run-provider` step)
 - Set `Diagnostic.references` to the DOIs of the papers behind a diagnostic's method,
   and pass `citations=` to `ExecutionResult.build_from_output_bundle` to add references a tool reports itself
   (see `climate_ref_core.citations`)
@@ -61,6 +65,7 @@ The primary module providers interact with.
 - Call `provider.register(diagnostic)` to add diagnostics
 - Set `DiagnosticProvider.references` to the DOIs of the papers that describe the provider's tool
 - Override `DiagnosticProvider.provenance_roots()` to map more software or data directories to portable references
+- Override `DiagnosticProvider.software_environment(tools)` to describe the environment a provider's tools run in
 
 ---
 
@@ -110,14 +115,21 @@ The primary module providers interact with.
 | Symbol                            | Kind            | Description                                              |
 | --------------------------------- | --------------- | -------------------------------------------------------- |
 | `provenance_step`                 | Context manager | Log a step of an execution to its step log               |
-| `ProvenanceStep`                  | Class (attrs)   | One logged step: what it used, generated and ran         |
-| `current_step`                    | ContextVar      | The running step, for code called inside it              |
+| `tool_activity`                   | Context manager | Log a call into a tool as an activity of a step          |
+| `ProvenanceStep`, `ToolActivity`  | Class (attrs)   | One logged step or tool call: what it used and generated |
+| `current_step`                    | ContextVar      | The running step or tool call, for code called inside it |
 | `provider_agent`                  | Function        | A provider's wrapper package as `name==version`          |
+| `clear_step_log`                  | Function        | Remove a step log so a new run starts with an empty one  |
+| `start_run`, `read_run_uuid`      | Functions       | Start a step log with a new run UUID, and read it back   |
+| `execution_namespaces`            | Function        | The `ref-execution`, `-activity`, `-entity` namespaces   |
 | `ExecutionProvenance`             | Class           | Builds an execution's PROV document                      |
 | `lineage`                         | Function        | The part of a document that explains one entity          |
 | `encode_local_name`               | Function        | Percent-encode a local name for an identifier            |
 | `portable_identifier`             | Function        | Identifier of a portable reference such as `registry:`   |
 | `STEP_LOG`, `PROVENANCE_DOCUMENT` | Constants       | File names of the step log and the PROV document         |
+
+`climate_ref_core.software_environment` (`SoftwareEnvironment`, `conda_environment`, `python_environment`,
+`distribution_commit`, `ENVIRONMENT_FILE`) describes the environments tools run in and the commits of installed software.
 
 Provisional because the `ref:` vocabulary of the documents may still grow.
 See [Provenance and citations internals](development/provenance-and-citations.md).

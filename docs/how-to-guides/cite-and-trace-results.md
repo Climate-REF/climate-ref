@@ -130,25 +130,32 @@ if execution is not None:
 ```
 
 - `for_execution` gives the whole document, also on disk as the execution's `provenance.json`:
-  its input datasets and files, and each step with the software that ran it and what it used and generated.
-- `for_output` keeps only what explains one output: the inputs it was derived from and the steps that made it.
+  its input datasets and files, each step the REF took (`ref/<step>`) and each call it made into a tool
+  (such as `ilamb3/run_single_block` or `pmp/mean_climate_driver`),
+  with the software that ran it, the environment it ran in, and what it used and generated.
+  The software records its git commit when it was installed from git.
+  Every activity follows the diagnostic, `ref-diagnostic:<provider>/<diagnostic>@<version>`,
+  a plan that every execution of that diagnostic version shares;
+  the REF's steps record the run (`ref:run`), output fragment, execution group, selectors and dataset hash.
+- `for_output` keeps only what explains one output: the inputs it was derived from, the activities that made it,
+  their software and environments.
   `datasets_of_output` lists the input datasets in it.
   An empty tuple means the document does not link the output to particular datasets.
-- `for_values` describes how a chart's values were read: one `query-values` activity that used the
+- `for_values` describes how a chart's values were read: one `ref/query-values` activity that used the
   bundles of every execution behind them, with the filter and the time of the read as attributes.
   Merge in the executions' own documents with `ProvDocument.update` if needed.
 
+The documents are returned with a `dcterms:identifier` of `https://doi.org/<doi>` on each input dataset
+and software agent whose citation `ref citations resolve` found a DOI; `provenance.json` on disk is not changed.
+
 `to_prov_xml` writes PROV-XML instead, and needs lxml (`pip install "prov[xml]"`).
 
-## Set the deployment's identifiers
+## Identifiers
 
-Identifiers in the documents are scoped to the deployment by
-[`REF_PROVENANCE_BASE_URI`](../configuration.md#ref_provenance_base_uri).
-Set it to an address unique to the deployment, the same everywhere results are built or read:
-
-```bash
-export REF_PROVENANCE_BASE_URI=https://ref.example.org/
-```
+Each run of an execution gets a UUID when it starts, and its activities and files are named below it,
+such as `https://climate-ref.org/execution/<run uuid>/entity/plot.png`,
+so documents from different executions and deployments can be combined without clashes.
+These are identifiers, not addresses to fetch, and there is nothing to configure.
 
 ## Backfill an existing deployment
 

@@ -8,6 +8,7 @@ for recording them in a provider see
 | Where                                       | What                                                               |
 | ------------------------------------------- | ------------------------------------------------------------------ |
 | `climate_ref_core.provenance`               | Step log, `ExecutionProvenance`, namespaces, `lineage`             |
+| `climate_ref_core.software_environment`     | Environment snapshots (`ref_environment.json`), git commits        |
 | `climate_ref_core.citations`                | `citations.bib`: `CitationEntry`, parsing, merging, writing        |
 | `climate_ref_core.diagnostics`              | `build_from_output_bundle` writes both files                       |
 | `climate_ref_esmvaltool.provenance`, `climate_ref_pmp.pmp_driver`, `climate_ref_ilamb.provenance` | Provider-specific records |
@@ -30,7 +31,8 @@ flowchart LR
 
 | File                         | Written                          | Holds                                          |
 | ---------------------------- | -------------------------------- | ---------------------------------------------- |
-| `ref_provenance_steps.jsonl` | During the run, one line per step | The step log (`STEP_LOG`)                     |
+| `ref_provenance_steps.jsonl` | During the run, one line per step | The step log (`STEP_LOG`), after the run record |
+| `ref_environment.json`       | During the run, per tool activity | Snapshots of the environments tools ran in (`ENVIRONMENT_FILE`) |
 | `provenance.json`            | When the result is built         | The PROV-JSON document (`PROVENANCE_DOCUMENT`) |
 | `citations.bib`              | When the result is built         | Software, method and tool-reported entries (`CITATIONS_FILE`) |
 
@@ -45,91 +47,282 @@ so the step log stores paths below the output directory relative to it.
 ## Step log and PROV document
 
 `provenance_step(definition, name, agent=...)` yields a `ProvenanceStep` for the block to fill
-(`used`, `generated`, `derivations`, `tools`, `parameters`, `produces_data`)
+(`used`, `generated`, `derivations`, `parameters`, `settings`, `produces_data`)
 and appends it to the step log when the block ends. Nothing is logged if the block raises.
-With `track_outputs=True`, every file the block creates or changes counts as generated.
-While the block runs, library code can reach the step as `current_step`.
+Inside it, `tool_activity(definition, step, name, tools=..., environment=...)` logs one call into a tool
+as a `ToolActivity` nested in the step (`activities`), with its own `used`, `generated`, `derivations`,
+`parameters`, `tools`, `commits`, `environment` and `callbacks`.
+With `track_outputs=True`, every file a block creates or changes counts as generated,
+except the step log and `ref_environment.json`.
+While a block runs, library code can reach the step or tool activity as `current_step`.
+A step records the git commits of its wrapper and of climate-ref (`commits`, see below);
+steps no longer carry a `uuid`, and an older log's `uuid` is ignored.
+Because steps are appended, `Diagnostic.run` removes an existing step log (`clear_step_log()`) before `execute`,
+so a rerun into an existing output directory (a test case run without `--clean`, a retry into the same folder)
+does not carry the earlier run's steps into its document.
+It then writes the run record (`start_run()`, a first line `{"run": "<uuid4>", "output_fragment": "<fragment>"}`),
+which `read_run_record()`/`read_run_uuid()` read and `read_step_log()` skips; logs without one stay readable.
+Every executor and the test-case runner go through `run`; code that calls `execute` directly should clear the log first.
+Reingest and regression replay only call `build_execution_result` and keep the log, since the document is built from it.
+
+`CommandLineDiagnostic.execute` logs `run-provider` with the command.
+When `tool_activity_name(definition, cmd)` names one, the command's run is a tool activity of that step that
+used every input file and the environment (`provider.software_environment(tool_packages)`),
+with the versions and commits of `tool_packages` read from it; otherwise the step itself used the inputs.
+`describe_run(definition, activity)` is then called for what only the finished command tells;
+a failure there is logged.
 
 `ExecutionProvenance(definition)` builds the document:
 
-- The execution definition is `ref-execution:definition`, a `prov:Plan`,
-  with each input dataset (`ref-dataset:<slug>`) as a member and each file as a member of its dataset.
-- `add_step()` adds activity `ref-execution:ref/<name>` with times and `ref:<parameter>` attributes,
-  associated with the wrapper (following the plan), `climate-ref==<version>` and each tool.
-  A generated file derives from its `derivations`, or from everything the step used.
-- `add_logged_steps()` reads the step log; `import_native()` copies another document's records
-  through a rename function.
-- `build_from_output_bundle` adds `build-result` (used every output in the bundle, generated the bundles,
-  `produces_data=False`) unless the caller already did.
+- The plan is the diagnostic version, `ref-diagnostic:<provider>/<diagnostic>@<version>` (`diagnostic_identifier()`),
+  a `prov:Plan` with `ref:provider`, `ref:diagnostic`, `ref:diagnostic_version` and `ref:diagnostic_name`.
+  Every execution of that version names the same plan, so documents merge on it.
+  A dataset is a `ref:Dataset` and a `prov:Collection` with `ref:slug` and `ref:source_type`, holding its files;
+  `input_datasets()` names datasets and files (see below), also for code outside the document such as ILAMB's cache.
+- The run UUID (`run_uuid`) is the logged one, or for logs without one (older runs, logs redacted for
+  regression baselines) `derived_run_uuid()`: `uuid5(NAMESPACE_URL, "https://climate-ref.org/execution/<fragment>")`.
+  Output fragments are unique only per deployment, so a derived UUID is too.
+- `add_step()` adds `ref-activity:ref/<name>` labelled `ref/<name>`
+  (the step log and `provenance.steps` keep the bare name), with times, `ref:<parameter>` attributes and the
+  `execution_attributes`, associated with the wrapper (following the plan), `climate-ref==<version>` and any
+  `tools` the step ran itself, each with its commit. Each of its `settings` is a `ref:Settings` entity
+  `ref-execution:<name>` it generated. Its tool activities follow (`add_tool_activity()`).
+- `add_tool_activity()` adds `ref-activity:<name>` labelled `<name>`, associated with each tool following the plan,
+  credited, and with each of its `callbacks` (REF wrappers whose code the tool ran) in the role `ref:Callback`.
+  It used its environment (`environment()`) and was informed by the step that made the call.
+  It carries no `execution_attributes`; those are on the REF's steps.
+- A second activity with a name already used gets `-2`, `-3`, ... in log order, so rebuilding gives the same ids.
+- A generated file derives from its `derivations`, or from every file the activity used (not `execution:` settings).
+- The execution's facts are on every REF step, rather than on one main step:
+  `ref:run`, `ref:output_fragment`, `ref:execution_group` (the group key), `ref:selectors` (JSON) and `ref:dataset_hash`.
+- `add_logged_steps()` reads the step log (`read_step_log()`); `import_native()` copies another document's records
+  through a rename function, declaring only the namespaces the renamed records still use.
+- `add_types(path, *types)` adds types, such as roles, to a file.
+- `build_from_output_bundle` adds the build step (used every output in the bundle, generated the bundles,
+  `produces_data=False`) unless the caller already did, and types the outputs by role.
 - `relative()` replaces the output directory, the input dataset directories and the provider's
   `provenance_roots()` in every path and parameter, longest first, so no worker path leaks.
 - `write()` merges, deduplicates and sorts records, so the same steps give the same file.
 
-`credited` is the software of steps with `produces_data` set; `ran` is every software agent.
+`credited` is the software of steps with `produces_data` set and of every tool activity; `ran` is every software agent.
 `cited` is `credited`, or `ran` when nothing produced data (a diagnostic that logs no steps),
 and is what `citations.bib` lists as software, so citations and provenance agree.
 
 `lineage(document, target)` cuts what explains one entity: ancestors through derivation, generation,
-attribution, specialisation, association, start, communication and membership.
-Usage is not followed, so later steps and unrelated inputs drop out.
+attribution, specialisation, association, start, communication and membership,
+plus the usage of context: `ref:SoftwareEnvironment` and `ref:Settings` entities.
+Other usage is not followed, so later steps and unrelated inputs drop out.
+Membership is followed from a file to its dataset, so a figure's lineage reaches its datasets
+(`datasets_of_output` finds them this way), and association reaches the plan.
+
+### Reingest
+
+Reingest copies the scratch directory, step log included, into a new output fragment and builds the result there.
+The document keeps the run UUID, so the run's activities and files keep their identifiers.
+The build is not the original one, though: the run record names the fragment the run wrote to,
+and when it differs from the fragment being built (`ExecutionProvenance.build_step`),
+the build step is `rebuild-result` (`ref-activity:ref/rebuild-result`) and no `ref/build-result` is added,
+so merging the original and the rebuilt document shows both builds rather than one with two sets of times.
+The REF steps' `ref:output_fragment` is the fragment being built.
+A redacted fragment (`<OUTPUT_FRAGMENT>`, regression baselines) or none (older logs) builds `build-result`.
+
+### Git commits
+
+`distribution_commit()` reads, in order: PEP 610 `direct_url.json` `vcs_info.commit_id` (a VCS install),
+a `+g<hash>` local version (setuptools-scm, hatch-vcs; abbreviated),
+or for an editable install from a local directory that directory's `git rev-parse HEAD`,
+with `-dirty` when `git status --porcelain --untracked-files=no` lists changes.
+It is read on the worker when a step starts and cached for the process: a REF step records its wrapper and
+`climate-ref` (or climate-ref-core where climate-ref is not installed); a tool activity records its tools'
+commits from the environment's snapshot. The document has `ref:git_commit`, and `ref:git_dirty true` for `-dirty`.
+Build steps, made at build time, record none.
+A wheel from an index (ilamb3) or a conda build (`pcmdi_metrics`, whose `direct_url.json` names its feedstock
+directory) records no commit. ESMValTool and ESMValCore keep the wrapper's pinned commits (`describe_run`).
+
+### Software environments
+
+A tool activity's `environment` is a portable reference: `software:conda/<environment directory>` for conda
+providers, whose directory name holds a hash of the lock file, or `software:python/<16 hex digits>` for the REF's
+Python environment (in-process ilamb3), a hash of its `name==version` list.
+`tool_activity` writes a snapshot of it to `ref_environment.json`, keyed by reference, so a build elsewhere can
+describe it: platform (conda subdir or `sysconfig.get_platform()`), Python version, every package
+(`conda-meta/*.json` plus the `site-packages` dist-info conda does not know; `importlib.metadata` for the REF),
+their SHA-256, the selected packages and the tools' commits.
+The document's `ref:SoftwareEnvironment` entity has `ref:platform`, `ref:python_version`, `ref:package_count`,
+`ref:packages_sha256` and `ref:package/<name>` for the selected packages only:
+the tools, their direct dependencies (conda `depends`, `Requires-Dist` without extras) and a core stack
+(Python, numpy, scipy, pandas, xarray, dask, netCDF and HDF5, cftime, matplotlib).
+Listing every package would add 290-490 attributes per environment (ESMValTool 489, PMP 392, the REF 290),
+12-20 kB of PROV-JSON on documents of 110-140 kB; the selection keeps 78, 32 and 22 (1.4-3.7 kB),
+the hash still tells environments apart, and the full list stays in `ref_environment.json` (9-15 kB).
 
 ## Namespaces and portable references
 
-| Prefix           | URI                                  | Identifies                                       |
-| ---------------- | ------------------------------------ | ------------------------------------------------ |
-| `ref:`           | `https://climate-ref.org/ns/`        | Attributes and types; `registry/…` and `cache/…` files |
-| `ref-software:`  | `https://climate-ref.org/software/`  | `<name>==<version>`; `package/…` and `software/…` files |
-| `ref-dataset:`   | `https://climate-ref.org/datasets/`  | Datasets by slug, files as `<slug>/<filename>`   |
-| `ref-execution:` | `<base>executions/<output fragment>/` | Everything belonging to one execution           |
-| `ref-query:`     | `<base>queries/`                     | Chart reads, `query-values/<digest>`             |
+| Prefix            | URI                                                      | Identifies                                       |
+| ----------------- | -------------------------------------------------------- | ------------------------------------------------ |
+| `ref-activity:`   | `https://climate-ref.org/execution/<run uuid>/activity/` | The run's activities: `ref/write-recipe`, `esmvaltool/run`, `esmvaltool/task/<task>`, `pmp/<driver>`, `ilamb3/run_single_block` |
+| `ref-entity:`     | `https://climate-ref.org/execution/<run uuid>/entity/`   | The run's files by path: `recipe.yml`, `executions/recipe/plots/x.png` |
+| `ref-execution:`  | `https://climate-ref.org/execution/<run uuid>/`          | Other things of the run: `ilamb/setup`, `esmvaltool/preprocessor/<name>` |
+| `ref:`            | `https://climate-ref.org/ns/`                            | Vocabulary (types, attributes); `cache/…` and `package/…` files; `cache/<cache>/<file>/activity` |
+| `software:`       | `https://climate-ref.org/software/`                      | Agents `<name>==<version>`; environments `conda/<env>`, `python/<hash>`; installed files `conda/<env>/…` |
+| `esgf:`           | `https://climate-ref.org/id/esgf/`                       | ESGF datasets (CMIP6, CMIP7, obs4MIPs) by `instance_id`; their files without a handle as `<instance_id>/<file>` |
+| `registry:`       | `https://climate-ref.org/id/registry/`                   | Other datasets as `<source type>/<slug>`, their files as `…/<file>`; registry files as `<registry>/<key>` |
+| `hdl:`            | `https://hdl.handle.net/`                                | Input files with a `tracking_id` handle, without `hdl:` |
+| `ref-diagnostic:` | `https://climate-ref.org/diagnostics/`                   | Plans: diagnostic versions as `<provider>/<diagnostic>@<version>` |
+| `ref-query:`      | `https://climate-ref.org/query/<digest>/`                | A chart read: `activity/query-values`           |
 
-`<base>` is `REF_PROVENANCE_BASE_URI` (`base_uri()`).
-The first three are shared by every deployment; readers take an execution's namespace from its document
-(`execution_namespace()`), never from the current setting.
+`execution_namespaces(run)` gives the three run namespaces; nothing depends on the deployment.
+All URIs are identifiers, not resolvers: they are not meant to be fetched.
+A chart read (`reader.provenance.for_values`) is `ref-query:activity/query-values`, labelled `ref/query-values`,
+whose digest covers the executions and the query; it uses each execution's files in that run's `ref-entity`
+namespace, so the prefixes of all but the first run are numbered (`ref-entity_1`, ...).
+Readers take the run from the declared `ref-execution` namespace (`execution_namespace()`, `execution_run()`);
+documents in the format before run namespaces are treated as not recorded.
 
-Steps name files outside the output directory by portable references,
-which `portable_identifier()` maps into the shared namespaces:
-`registry:<registry>/<file>`, `cache:<cache>/<file>`, `package:<name>==<version>/<file>` and `software:<root>/<file>`.
+An input file is `hdl:<handle>` when its dataset is on ESGF and its `tracking_id` (from the dataset's
+`tracking_id` column, or else from the tool's records, see ESMValTool) is a `hdl:` handle;
+otherwise it is its dataset's identifier followed by `/<file name>`.
+The column is `DatasetFile.tracking_id`, a `file_specific_metadata` column of the CMIP6, CMIP7 and obs4MIPs
+(and so obs4REF and PMP climatology) adapters, read by the parsers that open files (`read_tracking_id()`).
+The CMIP6 DRS parser leaves it empty until finalisation; rows ingested before are filled by
+`ref datasets ingest` without `--skip-existing`, since `register_dataset` updates changed file metadata.
+Test-case catalogs (`catalog.yaml`) carry the column once `ref test-cases fetch` rewrites them.
+obs4REF datasets are `registry:obs4ref/<slug>` even under the obs4MIPs source type.
+
+Steps name files outside the output directory by portable references, which `portable_identifier()` maps:
+`registry:`, `esgf:`, `hdl:` and `software:` references are the qualified names as written,
+`cache:<cache>/<file>` and `package:<name>==<version>/<file>` become `ref:cache/…` and `ref:package/…`,
+and `execution:<name>` is `ref-execution:<name>`.
+`relative()` turns input dataset directories into their dataset's reference, such as `esgf:<instance_id>/`.
 `DiagnosticProvider.provenance_roots()` maps the provider's package directory to `package:`;
 `CondaDiagnosticProvider` adds `software:conda/`, and providers add their registries and caches.
 Local names are percent-encoded (`encode_local_name`), since CMIP activity ids and ESMValTool author names contain spaces.
 
+### Roles of files
+
+| Type                   | Given to                                                                  |
+| ---------------------- | ------------------------------------------------------------------------- |
+| `ref:InputData`        | Files of the input datasets                                               |
+| `ref:IntermediateData` | ESMValTool preprocessed files, PMP's climatology, ILAMB's coarsened cache files |
+| `ref:ResultData`       | Outputs in the bundle's `data`, `html` and `plots`, and `output.json`, `diagnostic.json`, `series.json` |
+| `ref:Figure`           | Outputs in the bundle's `plots`                                           |
+
+A file can have more than one, such as PMP's climatology when the bundle also registers it.
+
 ## ESMValTool
 
 `ESMValToolDiagnostic` logs `write-recipe` (used `registry:esmvaltool-recipes-v<version>/<recipe>`)
-and `stage-inputs` (one derivation per symlinked input).
-Its `run-provider` step does not track outputs (`provenance_tracks_outputs = False`).
+and `run-provider` with the `esmvaltool/run` tool activity (`tool_activity_name`), which used the inputs and the
+conda environment and tracks no outputs (`provenance_tracks_outputs = False`); ESMValTool's records describe them.
+This already fits the REF-step-plus-tool-activity pattern: the import renames ESMValTool's run to the same
+`ref-activity:esmvaltool/run`, so the two merge.
+Its `describe_run` records the pinned commits of ESMValTool and ESMValCore (`_ESMVALTOOL_COMMIT`,
+`_ESMVALCORE_COMMIT` in `recipe.py`) as the activity's `commits`, and as `tools` each with the version that the
+session's `run/main_log.txt` (or `main_log_debug.txt`) states in ESMValCore's "Package versions" block
+(`read_esmvaltool_versions`), else the environment's; a tool with neither keeps only its commit.
+Staging the inputs only symlinks them into `climate_data/` and `reference_data/`, so it is not a step.
 
-`_build_provenance` adds the logged steps, a reconstructed `stage-inputs` (no times, `reconstructed=true`)
-when the log has none, and ESMValTool's `*_provenance.xml` files (`read_esmvaltool_provenance`),
-whose local names are percent-encoded before parsing.
-`rename_esmvaltool_identifiers` then maps:
+`_build_provenance` first reads ESMValTool's `*_provenance.xml` files (`read_esmvaltool_provenance`),
+whose local names are percent-encoded before parsing, and builds the table of staged files
+(`staged_file_table`): links read from the staged directories (`read_staged_links`),
+since staging paths change with the code; links recomputed from the definition (`staged_input_links()`)
+for a directory that is gone, as in a regression replay; and, for a staged file in ESMValTool's records
+that matches neither, the input file of the same name if that name is unique.
+Only links to input files are kept. ESMValTool's `attribute:tracking_id` of those files
+(`native_tracking_ids`) is passed to `ExecutionProvenance` for rows without one, before any identifier is made.
+It then adds the logged steps (skipping the `stage-inputs` step older logs hold) and imports ESMValTool's records.
+`native_parts` finds their parts by record type and relations, not by identifier patterns:
+the run is an activity in ESMValTool's `software` namespace or one that started another (`wasStartedBy`),
+every other activity is a task, and a task whose outputs all carry `preprocessor:` settings is preprocessing;
+software agents are agents typed `prov:SoftwareAgent` or in the `software` namespace;
+`author` agents (or agents typed `prov:Person`) are authors and `project` agents projects.
+ESMValTool's namespaces are matched by `esmvaltool_kind()` (`http` or `https`, with or without `www`).
+`rename_esmvaltool_identifiers` maps:
 
-- `file:` and `recipe:` identifiers to `ExecutionProvenance.reference()`, so staged links, outputs and `recipe.yml`
-  get the same identifiers as the REF's own steps;
-- `task:` and `preprocessor:` to `ref-execution:esmvaltool/<kind>/<name>`;
-- the run (`software:esmvaltool==<version>`) to `ref-execution:esmvaltool/run`,
-  associated with credited `esmvaltool==<version>` and informed by `run-provider`;
-- everything else keeps ESMValTool's namespace. Strings pass through `relative()`.
+- the run, found as above whatever its identifier, to `ref-activity:esmvaltool/run`;
+- handles (`https://hdl.handle.net/`, a `file:hdl:…`) to `hdl:`, kept as they are;
+- a staged `file:` to the input file's identifier, so ESMValTool's netCDF attributes merge onto it;
+- other `file:` and `recipe:` identifiers to `ExecutionProvenance.reference()`, so outputs and `recipe.yml`
+  get the same identifiers as the REF's own steps
+  (a relative `file:` path is first resolved against the session, the output and the staged directories);
+- tasks `task:<name>` to `ref-activity:esmvaltool/task/<name>` (a task in another ESMValTool namespace to
+  `esmvaltool/<kind>/<name>`; one with an identifier of its own, such as `urn:uuid:`, keeps it),
+  and `preprocessor:<name>` to `ref-execution:esmvaltool/preprocessor/<name>`;
+- software agents `name==version` to `software:name==version`, so they merge with the REF's;
+- everything else keeps its namespace. Strings pass through `relative()`.
+
+ESMValTool names its run after `esmvalcore.__version__`, so that version is ESMValCore's.
+`esmvaltool_software` takes the versions from the logged `esmvaltool/run` activity (or, in older logs,
+the `run-provider` step's tools), else the session's log,
+else ESMValTool's records (ESMValCore's from the run, ESMValTool's only from an agent that names it);
+commits only from the step log, so an older run claims none.
+The document then has `software:esmvaltool==<v>` and `software:esmvalcore==<v>`, both credited,
+each with `ref:git_commit` when known; an unknown version gives the bare name (`software:esmvaltool`).
+The run, labelled `esmvaltool/run` (ESMValTool's own label is kept besides), is associated with both and the plan,
+and informed by `run-provider` when logged.
+Tasks, labelled with ESMValTool's name (`tcre/calculate`) unless labelled, are associated without a plan
+with ESMValCore, which runs every task, and with ESMValTool only if they run a diagnostic script
+from it: a preprocessing task runs only ESMValCore's code, so crediting ESMValTool for it would overstate.
+Authors get `prov:type prov:Person` and projects `prov:Organization` (the `projects` of `config-references.yml`
+are funding projects, programmes and agencies, collective agents as schema.org's `Project`, an `Organization`),
+unless already typed.
+ESMValTool's `file`, `recipe`, `task` and `software` namespaces are not declared, so no prefix such as
+`software_1` appears; `preprocessor` stays declared, as ESMValTool names preprocessor settings in it.
+Files in the session's `preproc/` are `ref:IntermediateData`.
 
 `*_citation.bibtex` entries are added as method citations, without ESGF data (`without_esgf_data`).
 If any of this fails, `None` is passed and the default document is written.
 
+### If ESMValTool improves its format
+
+Tests feed synthetic records of each change through the import (`test_future_formats_are_recognised`,
+`test_provenance_document_from_a_future_esmvaltool`). What changes for us:
+
+| ESMValTool change | Effect on the import |
+| ----------------- | -------------------- |
+| Software as a `prov:SoftwareAgent`, versions of ESMValTool and ESMValCore each recorded | Agents merge into `software:`; the version quirk and reading the main log become unnecessary; the run is found by `wasStartedBy` |
+| Run and tasks with UUIDs and labels | The run is still `ref-activity:esmvaltool/run`; tasks keep their UUIDs; labels kept |
+| Authors typed `prov:Person`, projects `prov:Organization` | The typing becomes a no-op |
+| Files as `hdl:` handles | Kept as `hdl:`, merging with input files that have a `tracking_id`; staging links and `native_tracking_ids` become unnecessary for them, but a file whose row has no `tracking_id` no longer merges |
+| Files as relative paths | Resolved against the session first; absolute-path stripping becomes unnecessary for them |
+| New namespaces | Kept as declared; nothing to change |
+| Git commits recorded | Commits would come from the records too; the wrapper's pins stay a fallback |
+
 ## PMP and ILAMB
 
-Neither tool reports lineage, so there is one activity per command or library call,
-and every output derives from everything its step used.
+Neither tool reports lineage. Both follow one pattern: a REF step for what the REF prepares,
+and one tool activity, informed by it, for each call into the tool, associated with the tool and its environment.
 
-- PMP ENSO and modes of variability log `run-provider` through `CommandLineDiagnostic`.
-  The annual cycle logs `compute-climatology` and `compute-metrics`, using parameter files as
-  `package:climate-ref-pmp==<version>/params/<file>` and chaining through the climatology.
-  `build_pmp_provenance` credits `pcmdi_metrics==<version>` from PMP's own provenance block,
-  with the libraries it reports as `ref:dependency/<package>` attributes.
-- ILAMB logs `ilamb-analysis` with `tools=[ilamb3==<version>]`, the model and resolved reference files,
-  region masks, and ilamb3's options and configuration as JSON parameters.
-  The REF's transforms report into `current_step` (`note_transform`, `note_used`).
-  The coarsening transform writes `<file>.prov.json` next to each file in the `ilamb-coarsened` cache,
-  and `build_ilamb_provenance` imports it for every `cache:` file a step used.
+- **PMP.** Each command is a REF step (`ref/run-provider` for ENSO and modes of variability;
+  `ref/compute-climatology` and `ref/compute-metrics` for the annual cycle) that records the command,
+  with one `pmp/<driver>` tool activity (`pmp_activity_name`: the first `*.py` of the command, without suffix,
+  such as `pmp/mean_climate_driver` or `pmp/enso_driver`) that used the inputs, the parameter files
+  (`package:climate-ref-pmp==<version>/params/<file>`) and `software:conda/<pmp env>`, and generated what it wrote.
+  `compute-metrics` generated `obs_dict.json`, which the REF writes for the driver;
+  `pmp/mean_climate_driver` used the climatology `pmp/pcmdi_compute_climatologies` generated, which is
+  intermediate data. `build_pmp_provenance` associates each driver run with `pcmdi_metrics==<version>`:
+  the logged version, or PMP's own provenance block when none was logged or it was redacted,
+  with the libraries PMP reports as `ref:dependency/<package>` attributes.
+- **ILAMB.** `ref/prepare-inputs` resolves the sources and reference files, builds the data frames, options and
+  region masks, and writes nothing to disk, so it generated `ref-execution:ilamb/setup` (`ref:Settings`,
+  with `ref:options`, `ref:configuration` and unresolved `ref:source.<variable>`).
+  Each `run.run_single_block` call (one per execution) is `ref-activity:ilamb3/run_single_block`,
+  associated with `ilamb3==<version>`, that used the setup, the model and reference files, the region masks and
+  `software:python/<hash>`, and generated every file in the output directory.
+  ilamb3's file names give the derivations (`output_derivations`): `Reference*` from the reference side
+  (reference files, cached files, masks), `<source_id>*` from that source's model files and the reference side,
+  and the rest (Taylor diagrams, `index.html`, logs) from every file.
+- **REF transforms inside ilamb3** (`_CoarsenSpatial`, `_RelationshipTimeTransform`, `_MsftmzToRapid`) run during the
+  ilamb3 call, on data ilamb3 loaded, so they report into the tool activity (`current_step`), not into the
+  preparation, which ran before any data was read: each is a `ref:transform.<name>` attribute of the activity
+  (`note_transform`), and the activity is associated with `climate-ref-ilamb==<version>` in the role
+  `ref:Callback`, which shows that ilamb3 ran REF code.
+  The coarsening also caches its result for other executions, so it keeps its own activity:
+  it writes `<file>.prov.json` next to each file in the `ilamb-coarsened` cache with the activity
+  `ref:cache/ilamb-coarsened/<file>/activity` labelled `ref/<transform>` and sources named as in the execution
+  (`source_identifier`); the ilamb3 activity used `cache:ilamb-coarsened/<file>` (`note_used`), and
+  `build_ilamb_provenance` imports the record (older records, labelled with the bare transform or with a uuid
+  activity, are imported as they are, with the label prefixed).
   Each reference file's `references` attribute becomes `ref:references`, cited as reference data.
 
 ## Citation keys, resolvers and tables
@@ -152,6 +345,12 @@ Execution entries come from `citations.bib` (`ingest_execution_citations`), stor
 | `dataset_citation`   | Dataset to citation, from the dataset's metadata                         |
 | `execution_citation` | Execution to citation, from `citations.bib`                              |
 
+`ProvenanceReader` serves documents (`for_execution`, `for_output`, `for_values`) with `dcterms:identifier`
+added in memory (`_with_identifiers()`), never written back: a `ref:Dataset` gets `https://doi.org/<doi>`
+for each citation with a DOI linked to the dataset of its `ref:slug`, and a `software:<name>==<version>` agent
+the DOI of citation `software:<name>==<version>` (an alias row once resolved).
+The URL form fills a template's `dcterms:identifier='var:doi'` with a resolvable value.
+
 `select_citations()` unions an execution's dataset citations (through `execution_datasets`) with its own;
 `reader.citations.for_output` narrows the datasets to those in the output's lineage, unless that is empty.
 
@@ -166,8 +365,12 @@ and stays as an alias (`canonical_citation()`).
 
 - `provenance.json` and `citations.bib` are `DERIVED_OUTPUT_FILES`, left out of the native set and rebuilt on replay.
 - `strip_provenance_artefact_keys()` drops `prov_document` and `citations` from committed and regenerated `output.json`.
-- `redact_step_log()` writes `<TIME>` over step times and `<VERSION>` over the versions of climate-ref,
-  the wrapper and tools, so native digests are stable. Paths in `*.jsonl` are sanitised like other text outputs.
+- `redact_step_log()` writes `<TIME>` over times, `<UUID>` over the run UUID, `<OUTPUT_FRAGMENT>` over the run's
+  fragment, `<VERSION>` over the versions of climate-ref, the wrapper, tools and callbacks, `<COMMIT>` over commits
+  and `<ENVIRONMENT>` over environments, in steps and their tool activities, so native digests are stable;
+  a replay derives the run UUID, builds `build-result`, and records no commit or environment.
+- `ref_environment.json` is a `MACHINE_SPECIFIC_FILES` entry, left out of the native set even if a glob matches it.
+  Paths in `*.jsonl` are sanitised like other text outputs.
 - Files the document is built from belong in `reconstruction_inputs`, as ESMValTool lists `STEP_LOG`, PROV-XML and BibTeX.
 
 ## Extending

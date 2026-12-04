@@ -306,6 +306,8 @@ ref providers setup --validate-only
 writes every execution's provenance document, `provenance.json`, and its citations, `citations.bib`.
 A [CommandLineDiagnostic][climate_ref_core.diagnostics.CommandLineDiagnostic] records its command
 as a `run-provider` step that used every input file.
+Set `tool_packages` and override `tool_activity_name()` to record the tool's run as an activity of its own,
+associated with the tool and the conda environment it ran in, as PMP does with `pmp/<driver>`.
 A diagnostic that records no steps cites its wrapper package and climate-ref as software,
 and its figures cite all of the execution's data.
 Recording never uses the network and never fails the execution.
@@ -321,21 +323,30 @@ class GlobalMeanTimeseries(Diagnostic):
     references = ("10.1029/2018MS001354",)  # papers about this diagnostic only
 ```
 
-Wrap each step of `execute()` in [provenance_step][climate_ref_core.provenance.provenance_step]
-and fill in what it used, generated and ran.
-Software in `tools` is credited in the citations:
+Wrap each step of `execute()` in [provenance_step][climate_ref_core.provenance.provenance_step],
+and each call into a tool inside it in [tool_activity][climate_ref_core.provenance.tool_activity],
+and fill in what they used and generated.
+Software in a tool activity's `tools` is credited in the citations:
 
 ```python
-from climate_ref_core.provenance import provenance_step, provider_agent
+from climate_ref_core.provenance import provenance_step, provider_agent, tool_activity
 
-with provenance_step(definition, "compute-timeseries", agent=provider_agent(self.provider)) as step:
-    step.used = input_files
-    step.tools = [f"mytool=={mytool.__version__}"]
-    compute(input_files, output_file)
-    step.generated.append(str(output_file))
+with provenance_step(definition, "prepare-inputs", agent=provider_agent(self.provider)) as step:
+    step.settings["mytool/setup"] = {"options": json.dumps(options)}  # nothing on disk to point at
+    with tool_activity(
+        definition,
+        step,
+        "mytool/compute",
+        tools=[f"mytool=={mytool.__version__}"],
+        environment=self.provider.software_environment(("mytool",)),
+    ) as call:
+        call.used = [*input_files, "execution:mytool/setup"]
+        compute(input_files, output_file, **options)
+        call.generated.append(str(output_file))
 ```
 
 With `track_outputs=True`, every file the block creates or changes is recorded as generated.
+Outputs derive from every file the activity used, unless you name the inputs of each in `derivations`.
 A `CommandLineDiagnostic` does this; set `provenance_tracks_outputs = False` if your tool describes its outputs itself.
 
 If your tool reads files outside the output directory, such as a data registry, override
@@ -352,6 +363,9 @@ def provenance_roots(self) -> dict[str, str]:
 To add your tool's own records or references, build an
 [ExecutionProvenance][climate_ref_core.provenance.ExecutionProvenance] in `build_execution_result()`
 and pass it with `provenance=`, and pass extra BibTeX entries with `citations=`.
+If your tool reads input files through links and its own records name the links,
+rename each link to the input file's identifier (`provenance.input_files[path]`) when importing them,
+rather than recording linking as a step, since linking makes no new data.
 If building fails, log the error and pass `provenance=None`.
 Add `STEP_LOG` and any files the document is built from to `reconstruction_inputs`,
 so a regression replay rebuilds the same document.

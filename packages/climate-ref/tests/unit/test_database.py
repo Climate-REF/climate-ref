@@ -142,7 +142,19 @@ def test_optimize_gathers_sqlite_statistics(db):
     assert "provider" in tables
 
 
-@pytest.mark.parametrize("version", [(3, 46, 0), (3, 45, 0)])
+@pytest.mark.parametrize(
+    "version",
+    [
+        # Patching the version only picks the branch; the linked SQLite must understand the 0x10000 flag.
+        pytest.param(
+            (3, 46, 0),
+            marks=pytest.mark.skipif(
+                sqlite3.sqlite_version_info < (3, 46), reason="PRAGMA optimize=0x10002 needs SQLite 3.46"
+            ),
+        ),
+        (3, 45, 0),
+    ],
+)
 def test_optimize_refreshes_stale_statistics(tmp_path, config, mocker, version):
     # Each CLI command opens a fresh connection, so a grown table must be re-analysed without query history.
     mocker.patch("climate_ref.database.sqlite3.sqlite_version_info", version)
@@ -162,7 +174,9 @@ def test_optimize_refreshes_stale_statistics(tmp_path, config, mocker, version):
     with sqlite3.connect(path) as con:
         (stat,) = con.execute("SELECT stat FROM sqlite_stat1 WHERE idx = 'ix_t_a'").fetchone()
     con.close()
-    assert int(stat.split()[0]) == 100_100
+    # SQLite before 3.46 estimates the row count under analysis_limit (54627 on 3.45.1),
+    # so only require that the stale count of 100 was replaced.
+    assert int(stat.split()[0]) > 10_000
 
 
 def test_optimize_skips_other_backends(db, mocker):

@@ -4,12 +4,13 @@ import json
 import shutil
 from pathlib import Path
 
+import attrs
 import pytest
 from climate_ref_pmp import __version__
 from climate_ref_pmp import provider as pmp_provider
 from climate_ref_pmp.diagnostics import ENSO, AnnualCycle, ExtratropicalModesOfVariability
 from climate_ref_pmp.diagnostics import annual_cycle as annual_cycle_module
-from climate_ref_pmp.pmp_driver import pmp_versions
+from climate_ref_pmp.pmp_driver import build_pmp_provenance, pmp_activity_name, pmp_versions
 
 from climate_ref.solver import solve_executions
 from climate_ref_core.citations import CITATIONS_FILE, METHOD, read_citations
@@ -17,16 +18,27 @@ from climate_ref_core.citations import SOFTWARE as SOFTWARE_KIND
 from climate_ref_core.dataset_registry import dataset_registry_manager
 from climate_ref_core.datasets import SourceDatasetType
 from climate_ref_core.provenance import (
-    DATASET,
     PROVENANCE_DOCUMENT,
     REF,
+    REGISTRY,
     SOFTWARE,
     STEP_LOG,
     ExecutionProvenance,
     ProvenanceStep,
+    ToolActivity,
 )
+from climate_ref_core.pycmec.output import CMECOutput
+from climate_ref_core.software_environment import SoftwareEnvironment
 
 AGENT = f"climate-ref-pmp=={__version__}"
+
+ENVIRONMENT = SoftwareEnvironment(
+    reference="software:conda/pmp-0123abcd",
+    platform="linux-64",
+    python="3.10.10",
+    packages={"pcmdi_metrics": "4.2.1", "numpy": "2.5.3", "python": "3.10.10"},
+    selected=("numpy", "pcmdi_metrics", "python"),
+)
 
 PMP_PROVENANCE = {
     "commandLine": "/home/secret-user/conda/bin/mean_climate_driver.py -p params.py",
@@ -68,7 +80,25 @@ def _assert_portable(document, *roots):
 
 def _logged_steps(definition):
     lines = definition.to_output_path(STEP_LOG).read_text(encoding="utf-8").splitlines()
-    return {step.name: step for step in (ProvenanceStep.from_record(json.loads(line)) for line in lines)}
+    records = [json.loads(line) for line in lines]
+    return {
+        step.name: step
+        for step in (ProvenanceStep.from_record(record) for record in records if "name" in record)
+    }
+
+
+def _types(document, identifier):
+    types = document["entity"][identifier].get("prov:type", [])
+    return {value["$"] for value in (types if isinstance(types, list) else [types])}
+
+
+def _activity(document, label):
+    """The identifier of the activity with a label, which is the label in the run's activities."""
+    (identifier,) = [
+        name for name, activity in document["activity"].items() if activity["prov:label"] == label
+    ]
+    assert identifier == f"ref-activity:{label}"
+    return identifier
 
 
 def _associated(document, activity):
@@ -129,6 +159,7 @@ def annual_cycle_run(mocker, solved_definition_factory):
             )
 
     mocker.patch.object(pmp_provider, "run", side_effect=fake_run)
+    mocker.patch.object(pmp_provider, "software_environment", return_value=ENVIRONMENT)
     mocker.patch.object(annual_cycle_module, "transform_results_files", return_value=([cmec_file], []))
     build_provenance = mocker.spy(annual_cycle_module, "build_pmp_provenance")
 
@@ -154,18 +185,29 @@ def test_annual_cycle_steps(annual_cycle_run):
     reference_files = [
         str(path) for path in definition.datasets[SourceDatasetType.PMPClimatology].datasets["path"]
     ]
-    assert steps["compute-climatology"].generated == [climatology]
-    assert steps["compute-climatology"].used == [
+    # Each REF step records its command and made one call into a PMP driver
+    assert steps["compute-climatology"].parameters["command"].startswith("pcmdi_compute_climatologies.py ")
+    assert (steps["compute-climatology"].used, steps["compute-climatology"].generated) == ([], [])
+    (climatology_run,) = steps["compute-climatology"].activities
+    assert climatology_run.name == "pmp/pcmdi_compute_climatologies"
+    assert climatology_run.tools == ["pcmdi_metrics==4.2.1"]
+    assert climatology_run.environment == "software:conda/pmp-0123abcd"
+    assert climatology_run.generated == [climatology]
+    assert climatology_run.used == [
         *(str(path) for path in datasets["path"]),
         f"package:{AGENT}/params/pmp_param_annualcycle_1-clims.py",
     ]
-    assert steps["compute-metrics"].used == [
+    # The REF writes obs_dict.json for the metrics driver
+    assert steps["compute-metrics"].generated == ["obs_dict.json"]
+    (metrics_run,) = steps["compute-metrics"].activities
+    assert metrics_run.name == "pmp/mean_climate_driver"
+    assert metrics_run.used == [
         climatology,
         *reference_files,
         "obs_dict.json",
         f"package:{AGENT}/params/pmp_param_annualcycle_2-metrics.py",
     ]
-    assert sorted(steps["compute-metrics"].generated) == sorted(
+    assert sorted(metrics_run.generated) == sorted(
         [annual_cycle_run["cmec_file"].name, annual_cycle_run["plot"]]
     )
 
@@ -180,39 +222,72 @@ def test_annual_cycle_document(annual_cycle_run, tmp_path):
     provenance = annual_cycle_run["provenance"]
     assert isinstance(provenance, ExecutionProvenance)
     climatology_id = str(provenance.id(climatology))
-    climatology_step = str(provenance.id("ref/compute-climatology"))
-    metrics_step = str(provenance.id("ref/compute-metrics"))
+    climatology_step = _activity(document, "ref/compute-climatology")
+    metrics_step = _activity(document, "ref/compute-metrics")
+    climatology_run = _activity(document, "pmp/pcmdi_compute_climatologies")
+    metrics_run = _activity(document, "pmp/mean_climate_driver")
+    # Each driver run was informed by the REF step that ran its command
+    assert {(c["prov:informed"], c["prov:informant"]) for c in document["wasInformedBy"].values()} == {
+        (climatology_run, climatology_step),
+        (metrics_run, metrics_step),
+    }
 
-    generations = document["wasGeneratedBy"].values()
-    assert {"prov:entity": climatology_id, "prov:activity": climatology_step} in [
+    generations = [
         {key: value for key, value in generation.items() if key in ("prov:entity", "prov:activity")}
-        for generation in generations
+        for generation in document["wasGeneratedBy"].values()
     ]
+    assert {"prov:entity": climatology_id, "prov:activity": climatology_run} in generations
+    assert {"prov:entity": str(provenance.id("obs_dict.json")), "prov:activity": metrics_step} in generations
     used_by_metrics = {
-        usage["prov:entity"] for usage in document["used"].values() if usage["prov:activity"] == metrics_step
+        usage["prov:entity"] for usage in document["used"].values() if usage["prov:activity"] == metrics_run
     }
     assert climatology_id in used_by_metrics
     assert str(provenance.id("obs_dict.json")) in used_by_metrics
-    assert str(SOFTWARE[f"package/{AGENT}/params/pmp_param_annualcycle_2-metrics.py"]) in used_by_metrics
+    # Both drivers ran in the conda environment
+    environment = str(SOFTWARE["conda/pmp-0123abcd"])
+    assert environment in used_by_metrics
+    assert document["entity"][environment]["ref:package/pcmdi_metrics"] == "4.2.1"
+    assert str(REF[f"package/{AGENT}/params/pmp_param_annualcycle_2-metrics.py"]) in used_by_metrics
     for path in reference_files:
         assert str(provenance.reference(path)) in used_by_metrics
-        assert provenance.reference(path).namespace == DATASET
+        # The climatology of the reference is a dataset of the REF's registry, not ESGF
+        assert provenance.reference(path).namespace == REGISTRY
+        assert _types(document, str(provenance.reference(path))) == {"ref:InputData"}
+    # The climatology PMP computed on the way to the metrics is intermediate data
+    assert "ref:IntermediateData" in _types(document, climatology_id)
 
-    # PMP is credited on the metrics step, with the versions of its libraries
+    # PMP is credited on its driver runs, with the versions of its libraries, and the REF on its steps
     pmp = str(SOFTWARE["pcmdi_metrics==4.2.1"])
-    assert pmp in _associated(document, metrics_step)
-    assert pmp not in _associated(document, climatology_step)
+    assert _associated(document, metrics_run) == _associated(document, climatology_run) == {pmp}
+    assert pmp not in _associated(document, climatology_step) | _associated(document, metrics_step)
     assert "pcmdi_metrics==4.2.1" in provenance.credited
     agent = document["agent"][pmp]
     assert agent[str(REF["dependency/numpy"])] == "2.5.3"
     assert agent[str(REF["dependency/xarray"])] == "2026.7.0"
+
+    # Every REF step follows the diagnostic's plan and records the run
+    plan = f"ref-diagnostic:pmp/{definition.diagnostic.slug}@{definition.diagnostic.version}"
+    assert document["entity"][plan]["ref:diagnostic"] == definition.diagnostic.slug
+    for step in (climatology_step, metrics_step, _activity(document, "ref/build-result")):
+        assert document["activity"][step]["ref:run"] == str(provenance.run_uuid)
+        assert document["activity"][step]["ref:output_fragment"] == definition.output_fragment().as_posix()
+        assert {
+            association.get("prov:plan")
+            for association in document["wasAssociatedWith"].values()
+            if association["prov:activity"] == step
+        } == {plan, None}
+    assert climatology_id == f"ref-entity:{climatology}"
+    assert provenance.id(climatology).uri.startswith(
+        f"https://climate-ref.org/execution/{provenance.run_uuid}/"
+    )
 
     # Nothing about the user, the host or the graphics is copied
     text = json.dumps(document)
     for secret in ("secret-user", "secret-host", "secret-os", "secret-gl-vendor", "secret-conda-platform"):
         assert secret not in text
     for key in ("userId", "platform", "openGL", "conda", "PMPObs", "cdat_info"):
-        assert key not in text
+        # As a key of its own: the environment's platform is ``ref:platform``
+        assert f'"{key}"' not in text
     _assert_portable(document, tmp_path, Path.home(), definition.output_directory)
 
 
@@ -257,7 +332,7 @@ def test_annual_cycle_provenance_failure_falls_back(mocker, solved_definition_fa
     # The default document, without PMP's version
     document = json.loads(definition.to_output_path(PROVENANCE_DOCUMENT).read_text(encoding="utf-8"))
     assert "pcmdi_metrics" not in json.dumps(document)
-    assert any(name.endswith("ref/build-result") for name in document["activity"])
+    _activity(document, "ref/build-result")
 
 
 def test_variability_modes_command_is_portable(
@@ -269,23 +344,21 @@ def test_variability_modes_command_is_portable(
     definition = execution.build_execution_definition(output_root=config.paths.scratch)
 
     def mock_run_fn(cmd, *args, **kwargs):
-        shutil.copytree(pdo_example_dir, definition.output_directory)
+        shutil.copytree(pdo_example_dir, definition.output_directory, dirs_exist_ok=True)
 
     mocker.patch.object(provider, "run", autospec=True, spec_set=True, side_effect=mock_run_fn)
     result = diagnostic.run(definition)
     assert result.successful
 
     document = json.loads(definition.to_output_path(PROVENANCE_DOCUMENT).read_text(encoding="utf-8"))
-    (run,) = [
-        activity
-        for identifier, activity in document["activity"].items()
-        if identifier.endswith("ref/run-provider")
-    ]
+    run = document["activity"][_activity(document, "ref/run-provider")]
+    _activity(document, "pmp/variability_modes_driver")
     command = run[str(REF["command"])]
     assert f"-p package:{AGENT}/params/pmp_param_MoV-ts.py" in command
     assert "--results_dir . " in command
-    assert "--modpath ref-dataset:" in command
-    assert "--reference_data_path ref-dataset:" in command
+    assert "--modpath esgf:CMIP6." in command
+    # obs4REF data stands in for obs4MIPs, but is served from the REF's registry rather than ESGF
+    assert "--reference_data_path registry:obs4ref/obs4REF." in command
     _assert_portable(document, tmp_path, Path.home(), definition.output_directory)
 
 
@@ -302,8 +375,9 @@ def test_enso_command_is_portable(mocker, solved_definition_factory, tmp_path):
     provenance.add_logged_steps()
     provenance.write()
     document = json.loads(definition.to_output_path(PROVENANCE_DOCUMENT).read_text(encoding="utf-8"))
-    command = document["activity"][str(provenance.id("ref/run-provider"))][str(REF["command"])]
+    command = document["activity"][str(provenance.steps["run-provider"])][str(REF["command"])]
     assert command.startswith(f"python package:{AGENT}/drivers/enso_driver.py ")
+    assert "pmp/enso_driver" in provenance.tool_activities
     assert command.endswith("--output_directory .")
     _assert_portable(document, tmp_path, Path.home(), definition.output_directory)
 
@@ -313,3 +387,34 @@ def test_provenance_roots_name_the_climatology_registry():
     data_root = dataset_registry_manager["pmp-climatology"].abspath
     assert roots[f"{data_root}/"] == "registry:pmp-climatology/"
     assert roots[f"{Path(annual_cycle_module.__file__).parents[1]}/"] == f"package:{AGENT}/"
+
+
+def test_pmp_activity_name():
+    assert pmp_activity_name(["mean_climate_driver.py", "-p", "x.py"]) == "pmp/mean_climate_driver"
+    assert pmp_activity_name(["python", "/pkg/drivers/enso_driver.py", "-p"]) == "pmp/enso_driver"
+    assert pmp_activity_name(["run"]) == "pmp/run"
+
+
+@pytest.mark.parametrize("logged", [[], ["pcmdi_metrics==<VERSION>"], ["pcmdi_metrics==3.9.2"]])
+def test_pmp_version_falls_back_to_its_own_record(solved_definition_factory, logged):
+    """A driver run whose version was not logged, or was redacted, gets the version PMP reports."""
+    diagnostic = AnnualCycle()
+    diagnostic.provider = pmp_provider
+    definition = solved_definition_factory(diagnostic)
+    step = ProvenanceStep(
+        name="compute-metrics",
+        agent=AGENT,
+        activities=[ToolActivity(name="pmp/mean_climate_driver", tools=logged)],
+    )
+    definition.output_directory.mkdir(parents=True, exist_ok=True)
+    definition.to_output_path(STEP_LOG).write_text(json.dumps(attrs.asdict(step)) + "\n")
+    cmec_output = CMECOutput.create_template()
+    cmec_output["provenance"] = {**cmec_output["provenance"], **PMP_PROVENANCE}
+
+    provenance = build_pmp_provenance(definition, CMECOutput(**cmec_output), "compute-metrics")
+
+    assert provenance is not None
+    version = "3.9.2" if logged == ["pcmdi_metrics==3.9.2"] else "4.2.1"
+    assert provenance.credited >= {f"pcmdi_metrics=={version}"}
+    (agent,) = provenance.document.unified().get_record(SOFTWARE[f"pcmdi_metrics=={version}"])
+    assert agent.get_attribute(REF["dependency/numpy"]) == {"2.5.3"}

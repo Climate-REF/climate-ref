@@ -14,16 +14,18 @@ from climate_ref_core.diagnostics import (
 )
 from climate_ref_core.esgf import CMIP6Request, CMIP7Request, RegistryRequest
 from climate_ref_core.metric_values import SeriesMetricValue
-from climate_ref_core.provenance import provenance_step, provider_agent
+from climate_ref_core.provenance import provenance_step, provider_agent, tool_activity
 from climate_ref_core.pycmec.metric import remove_dimensions
 from climate_ref_core.pycmec.output import CMECOutput, OutputCV
 from climate_ref_core.testing import TestCase, TestDataSpecification
 from climate_ref_pmp.pmp_driver import (
     PMP_RECONSTRUCTION_INPUTS,
+    PMP_TOOL_PACKAGES,
     build_glob_pattern,
     build_pmp_command,
     build_pmp_provenance,
     get_model_source_type,
+    pmp_activity_name,
     process_json_result,
 )
 
@@ -808,11 +810,15 @@ class AnnualCycle(CommandLineDiagnostic):
         """
         Run the diagnostic on the given configuration.
 
-        The two PMP commands are logged as provenance steps (see [climate_ref_core.provenance]).
-        ``compute-climatology`` used the model files and the first parameter file,
-        and ``compute-metrics`` used the climatology the first step generated,
+        Each PMP command is logged as a REF step (see [climate_ref_core.provenance]),
+        with its run of the PMP driver as a ``pmp/<driver>`` tool activity
+        (see [pmp_activity_name][climate_ref_pmp.pmp_driver.pmp_activity_name])
+        that used the conda environment.
+        ``pmp/pcmdi_compute_climatologies`` used the model files and the first parameter file,
+        and ``pmp/mean_climate_driver`` used the climatology the first generated,
         the reference climatology, ``obs_dict.json`` and the second parameter file.
-        Each step generated every file its command wrote to the output directory.
+        ``compute-metrics`` generated ``obs_dict.json``, which the REF writes for PMP.
+        Each tool activity generated every file its command wrote to the output directory.
 
         Parameters
         ----------
@@ -822,20 +828,38 @@ class AnnualCycle(CommandLineDiagnostic):
         climatology_cmd, metrics_cmd = self.build_cmds(definition)
         agent = provider_agent(self.provider)
         parameters = f"package:{agent}/params"
+        environment = self.provider.software_environment(PMP_TOOL_PACKAGES)
 
-        with provenance_step(definition, CLIMATOLOGY_STEP, agent=agent, track_outputs=True) as climatology:
-            climatology.used = [*_input_paths(definition), f"{parameters}/{self.parameter_file_1}"]
-            climatology.parameters["command"] = shlex.join(climatology_cmd)
-            runs = [self.provider.run(climatology_cmd)]
+        with provenance_step(definition, CLIMATOLOGY_STEP, agent=agent) as step:
+            step.parameters["command"] = shlex.join(climatology_cmd)
+            with tool_activity(
+                definition,
+                step,
+                pmp_activity_name(climatology_cmd),
+                tools=PMP_TOOL_PACKAGES,
+                environment=environment,
+                track_outputs=True,
+            ) as climatology:
+                climatology.used = [*_input_paths(definition), f"{parameters}/{self.parameter_file_1}"]
+                runs = [self.provider.run(climatology_cmd)]
 
-        with provenance_step(definition, METRICS_STEP, agent=agent, track_outputs=True) as metrics:
-            metrics.used = [
-                # Relative to the output directory once the first step's block has ended
-                *climatology.generated,
-                *_input_paths(definition, SourceDatasetType.PMPClimatology),
-                OBS_DICT_FILENAME,
-                f"{parameters}/{self.parameter_file_2}",
-            ]
-            metrics.parameters["command"] = shlex.join(metrics_cmd)
-            runs.append(self.provider.run(metrics_cmd))
+        with provenance_step(definition, METRICS_STEP, agent=agent) as step:
+            step.parameters["command"] = shlex.join(metrics_cmd)
+            step.generated = [OBS_DICT_FILENAME]
+            with tool_activity(
+                definition,
+                step,
+                pmp_activity_name(metrics_cmd),
+                tools=PMP_TOOL_PACKAGES,
+                environment=environment,
+                track_outputs=True,
+            ) as metrics:
+                metrics.used = [
+                    # Relative to the output directory once the first activity's block has ended
+                    *climatology.generated,
+                    *_input_paths(definition, SourceDatasetType.PMPClimatology),
+                    OBS_DICT_FILENAME,
+                    f"{parameters}/{self.parameter_file_2}",
+                ]
+                runs.append(self.provider.run(metrics_cmd))
         logger.debug(f"runs: {runs}")

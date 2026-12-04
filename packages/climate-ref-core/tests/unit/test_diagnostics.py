@@ -1,5 +1,6 @@
 import json
 import re
+import uuid
 from pathlib import Path
 
 import pandas as pd
@@ -21,10 +22,11 @@ from climate_ref_core.diagnostics import (
     ExecutionResult,
     ensure_relative_path,
 )
-from climate_ref_core.provenance import STEP_LOG, ProvenanceStep
+from climate_ref_core.provenance import STEP_LOG, ProvenanceStep, read_run_uuid, read_step_log
 from climate_ref_core.providers import CommandLineDiagnosticProvider, DiagnosticProvider
 from climate_ref_core.pycmec.metric import CMECMetric
 from climate_ref_core.pycmec.output import CMECOutput, OutputCV
+from climate_ref_core.software_environment import SoftwareEnvironment
 
 
 @pytest.fixture
@@ -218,13 +220,110 @@ class TestCommandLineDiagnostic:
         provider.run.assert_called_with(cmd)
         assert result == diagnostic_result
 
-        # The command is logged as a provenance step that used every input file
-        (line,) = (tmp_path / "out" / STEP_LOG).read_text().splitlines()
+        # The log starts with the run's UUID, and the command is logged as a step that used every input file
+        run, line = (tmp_path / "out" / STEP_LOG).read_text().splitlines()
+        assert uuid.UUID(json.loads(run)["run"]).version == 4
+        assert json.loads(run)["output_fragment"] == "out"
+        assert read_run_uuid(tmp_path / "out") == uuid.UUID(json.loads(run)["run"])
         step = ProvenanceStep.from_record(json.loads(line))
         assert step.name == "run-provider"
         assert step.agent == "climate-ref-provider_name==v0.23"
         assert step.used == [str(tmp_path / "in" / "tas.nc")]
         assert step.parameters == {"command": "run-diagnostic --input 'a file.nc'"}
+
+    def test_describe_run(self, mocker, tmp_path):
+        """A diagnostic adds to the run-provider step after the command, and its failure fails nothing."""
+        provider = CommandLineDiagnosticProvider("provider_name", "v0.23")
+        provider.run = mocker.Mock()
+        datasets = ExecutionDatasetCollection({})
+
+        class Described(CommandLineDiagnostic):
+            name = "Described"
+            slug = "described"
+            data_requirements = mocker.Mock()
+
+            def describe_run(self, definition, step):
+                step.tools.append("tool==1.0")
+                step.commits["tool"] = "abc123"
+
+        class Broken(Described):
+            slug = "broken"
+
+            def describe_run(self, definition, step):
+                raise RuntimeError("no log")
+
+        for diagnostic, tools in ((Described(), ["tool==1.0"]), (Broken(), [])):
+            provider.register(diagnostic)
+            definition = ExecutionDefinition(
+                diagnostic=diagnostic,
+                key="key",
+                datasets=datasets,
+                root_directory=tmp_path,
+                output_directory=tmp_path / diagnostic.slug,
+            )
+
+            diagnostic.execute(definition)
+
+            (step,) = read_step_log(definition.output_directory)
+            assert step.tools == tools
+            assert step.commits.get("tool") == ("abc123" if tools else None)
+
+    def test_tool_activity(self, mocker, tmp_path):
+        """A diagnostic that names its tool's run logs it as a tool activity of the run-provider step."""
+        provider = CommandLineDiagnosticProvider("provider_name", "v0.23")
+        provider.run = mocker.Mock(side_effect=lambda cmd: (tmp_path / "out" / "plot.png").write_text("plot"))
+        environment = SoftwareEnvironment(
+            reference="software:conda/tool-abc", platform="linux-64", python="3.12", packages={"tool": "2.0"}
+        )
+        provider.software_environment = mocker.Mock(return_value=environment)
+        datasets = ExecutionDatasetCollection(
+            {
+                SourceDatasetType.CMIP6: DatasetCollection(
+                    pd.DataFrame({"instance_id": ["dataset"], "path": [str(tmp_path / "in" / "tas.nc")]}),
+                    "instance_id",
+                )
+            }
+        )
+
+        class WithTool(CommandLineDiagnostic):
+            name = "With tool"
+            slug = "with-tool"
+            data_requirements = mocker.Mock()
+            tool_packages = ("tool",)
+
+            def build_cmd(self, definition):
+                (tmp_path / "out").mkdir(parents=True, exist_ok=True)
+                return ["tool", "--run"]
+
+            def tool_activity_name(self, definition, cmd):
+                return f"tool/{cmd[1].strip('-')}"
+
+            def describe_run(self, definition, step):
+                step.parameters["described"] = "yes"
+
+        diagnostic = WithTool()
+        provider.register(diagnostic)
+        definition = ExecutionDefinition(
+            diagnostic=diagnostic,
+            key="key",
+            datasets=datasets,
+            root_directory=tmp_path,
+            output_directory=tmp_path / "out",
+        )
+
+        diagnostic.execute(definition)
+
+        provider.software_environment.assert_called_once_with(("tool",))
+        (step,) = read_step_log(definition.output_directory)
+        assert step.parameters == {"command": "tool --run"}
+        assert (step.used, step.generated, step.tools) == ([], [], [])
+        (activity,) = step.activities
+        assert activity.name == "tool/run"
+        assert activity.tools == ["tool==2.0"]
+        assert activity.environment == "software:conda/tool-abc"
+        assert activity.used == [str(tmp_path / "in" / "tas.nc")]
+        assert activity.generated == ["plot.png"]
+        assert activity.parameters == {"described": "yes"}
 
 
 class TestDiagnosticRun:
@@ -246,13 +345,13 @@ class TestDiagnosticRun:
 
         return RunDiagnostic()
 
-    def test_run_default_skips_regression_hook(self, mocker):
+    def test_run_default_skips_regression_hook(self, mocker, tmp_path):
         """The default ``run`` executes then builds, without the regression hook."""
         diagnostic = self._make_diagnostic()
         execute = mocker.patch.object(diagnostic, "execute")
         prepare = mocker.patch.object(diagnostic, "prepare_regression_output")
         build = mocker.patch.object(diagnostic, "build_execution_result", return_value=mocker.sentinel.result)
-        definition = mocker.sentinel.definition
+        definition = mocker.Mock(output_directory=tmp_path)
 
         result = diagnostic.run(definition)
 
@@ -261,7 +360,7 @@ class TestDiagnosticRun:
         build.assert_called_once_with(definition)
         assert result is mocker.sentinel.result
 
-    def test_run_capture_regression_calls_hook_between_execute_and_build(self, mocker):
+    def test_run_capture_regression_calls_hook_between_execute_and_build(self, mocker, tmp_path):
         """With ``capture_regression=True`` the hook runs after execute and before build."""
         diagnostic = self._make_diagnostic()
         manager = mocker.Mock()
@@ -271,7 +370,7 @@ class TestDiagnosticRun:
             mocker.patch.object(diagnostic, "build_execution_result", return_value=mocker.sentinel.result),
             "build",
         )
-        definition = mocker.sentinel.definition
+        definition = mocker.Mock(output_directory=tmp_path)
 
         result = diagnostic.run(definition, capture_regression=True)
 

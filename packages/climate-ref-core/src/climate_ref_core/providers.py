@@ -41,6 +41,7 @@ from climate_ref_core.exceptions import (
 )
 from climate_ref_core.logging import execution_log_only
 from climate_ref_core.provenance import provider_agent
+from climate_ref_core.software_environment import SoftwareEnvironment, conda_environment, python_environment
 
 
 def _slugify(value: str) -> str:
@@ -427,6 +428,30 @@ class DiagnosticProvider:
             return {}
         return {f"{directory}/": f"package:{provider_agent(self)}/"}
 
+    def software_environment(self, tools: Sequence[str] = ()) -> SoftwareEnvironment | None:
+        """
+        Return a snapshot of the environment this provider's tools run in, for provenance.
+
+        The default is the REF's own Python environment, where in-process tools such as ilamb3 run
+        (see [python_environment][climate_ref_core.software_environment.python_environment]).
+        A failure is logged and gives None, so that provenance never fails an execution.
+
+        Parameters
+        ----------
+        tools
+            Distributions of the tools, whose versions, commits and dependencies are recorded
+
+        Returns
+        -------
+        :
+            The snapshot, or None if it is unknown
+        """
+        try:
+            return python_environment(tools)
+        except Exception:
+            logger.opt(exception=True).warning("Could not describe the Python environment for provenance")
+            return None
+
 
 def import_provider(fqn: str) -> DiagnosticProvider:
     """
@@ -560,6 +585,22 @@ class CommandLineDiagnosticProvider(DiagnosticProvider):
         """
         Return the arguments for the command to run.
         """
+
+    def software_environment(self, tools: Sequence[str] = ()) -> SoftwareEnvironment | None:
+        """
+        Return a snapshot of the environment the commands run in, which is unknown in general.
+
+        Parameters
+        ----------
+        tools
+            Distributions of the tools
+
+        Returns
+        -------
+        :
+            None
+        """
+        return None
 
 
 MICROMAMBA_EXE_URL = (
@@ -723,6 +764,31 @@ class CondaDiagnosticProvider(CommandLineDiagnosticProvider):
         if self._prefix is not None:
             roots[f"{self._prefix}/"] = "software:conda/"
         return roots
+
+    def software_environment(self, tools: Sequence[str] = ()) -> SoftwareEnvironment | None:
+        """
+        Return a snapshot of the conda environment the commands run in, ``software:conda/<environment>``.
+
+        See [conda_environment][climate_ref_core.software_environment.conda_environment].
+        A failure, such as an environment that is not installed, is logged and gives None.
+
+        Parameters
+        ----------
+        tools
+            Distributions of the tools, whose versions, commits and dependencies are recorded
+
+        Returns
+        -------
+        :
+            The snapshot, or None if it is unknown
+        """
+        try:
+            if self._prefix is None or not self.env_path.is_dir():
+                return None
+            return conda_environment(self.env_path, tools)
+        except Exception:
+            logger.opt(exception=True).warning("Could not describe the conda environment for provenance")
+            return None
 
     def _is_stale(self, path: Path) -> bool:
         """Check if a file is older than `MICROMAMBA_MAX_AGE`.

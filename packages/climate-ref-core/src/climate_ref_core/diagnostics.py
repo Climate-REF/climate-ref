@@ -18,11 +18,18 @@ from climate_ref_core.datasets import ExecutionDatasetCollection, FacetFilter, S
 from climate_ref_core.metric_values import SeriesMetricValue
 from climate_ref_core.metric_values.typing import FileDefinition, SeriesDefinition
 from climate_ref_core.provenance import (
+    FIGURE,
+    RESULT_DATA,
+    RUN_PROVIDER_STEP,
+    ActivityRecord,
     ExecutionProvenance,
     ProvenanceStep,
+    clear_step_log,
     provenance_step,
     provider_agent,
     ref_version,
+    start_run,
+    tool_activity,
 )
 from climate_ref_core.pycmec.metric import CMECMetric
 from climate_ref_core.pycmec.output import CMECOutput, OutputCV
@@ -33,10 +40,6 @@ if TYPE_CHECKING:
 
     from climate_ref_core.providers import CommandLineDiagnosticProvider, DiagnosticProvider
     from climate_ref_core.testing import TestDataSpecification
-
-
-BUILD_RESULT_STEP = "build-result"
-"""Name of the provenance step that builds an execution's bundles from its outputs."""
 
 
 def ensure_relative_path(path: pathlib.Path | str, root_directory: pathlib.Path) -> pathlib.Path:
@@ -325,7 +328,9 @@ class ExecutionResult:
 
             When None, the document holds the execution definition and the steps in the step log.
             Either way, a ``build-result`` step that used the outputs the bundle names
-            and generated the bundles is added, unless the caller already added one.
+            and generated the bundles is added, unless the caller already added one;
+            it is ``rebuild-result`` when the run wrote to another output fragment, as on reingest
+            (see [build_step][climate_ref_core.provenance.ExecutionProvenance.build_step]).
         citations
             Entries the provider adds to the execution's citations,
             such as the references a tool reports itself.
@@ -445,6 +450,25 @@ class ExecutionResult:
         return self.definition.as_relative_path(filename)
 
 
+def _add_output_roles(
+    provenance: ExecutionProvenance, cmec_output: CMECOutput, bundles: Sequence[str]
+) -> None:
+    """
+    Type the outputs by their role: the bundle's figures, its other outputs and the bundles themselves.
+
+    Figures (``plots``) are [FIGURE][climate_ref_core.provenance.FIGURE] and
+    [RESULT_DATA][climate_ref_core.provenance.RESULT_DATA],
+    and ``data``, ``html`` and the bundles are [RESULT_DATA][climate_ref_core.provenance.RESULT_DATA].
+    """
+    for info in (cmec_output.plots or {}).values():
+        provenance.add_types(info.filename, RESULT_DATA, FIGURE)
+    for attr in ("data", "html"):
+        for info in (getattr(cmec_output, attr) or {}).values():
+            provenance.add_types(info.filename, RESULT_DATA)
+    for bundle in bundles:
+        provenance.add_types(bundle, RESULT_DATA)
+
+
 def _write_provenance_artefacts(
     definition: ExecutionDefinition,
     cmec_output: CMECOutput,
@@ -483,14 +507,14 @@ def _write_provenance_artefacts(
         if provenance is None:
             provenance = ExecutionProvenance(definition)
             provenance.add_logged_steps()
-        if BUILD_RESULT_STEP not in provenance.steps:
+        if provenance.build_step not in provenance.steps:
             outputs = [
                 info.filename
                 for attr in ("plots", "data", "html")
                 for info in (getattr(cmec_output, attr) or {}).values()
             ]
             step = ProvenanceStep(
-                name=BUILD_RESULT_STEP,
+                name=provenance.build_step,
                 agent=provider_agent(definition.diagnostic.provider),
                 produces_data=False,
                 used=list(dict.fromkeys(outputs)),
@@ -498,6 +522,7 @@ def _write_provenance_artefacts(
             )
             step.ended = step.started
             provenance.add_step(step)
+        _add_output_roles(provenance, cmec_output, bundles)
         artefacts[OutputCV.PROV_DOCUMENT.value] = provenance.write()
     except Exception:
         # The message names the directory, since an incomplete definition may be the cause
@@ -828,6 +853,11 @@ class Diagnostic(AbstractDiagnostic):
         Run the diagnostic on the given configuration.
 
         This executes the diagnostic and builds the result from the output bundle.
+        The provenance step log of an earlier run into the same output directory is removed first,
+        so the result's provenance holds only this run's steps
+        (see [climate_ref_core.provenance.clear_step_log]),
+        and a new log is started with a new run UUID and the output fragment
+        (see [climate_ref_core.provenance.start_run]).
 
         Parameters
         ----------
@@ -839,6 +869,11 @@ class Diagnostic(AbstractDiagnostic):
 
             Used only by the test-case runner.
         """
+        # Start with an empty step log, so a rerun into an existing directory does not
+        # carry the earlier run's steps into this run's provenance
+        clear_step_log(definition.output_directory)
+        start_run(definition.output_directory, definition.output_fragment().as_posix())
+
         # Execute the diagnostic
         # This may be run in a separate process (or python environment)
         self.execute(definition)
@@ -884,6 +919,15 @@ class CommandLineDiagnostic(Diagnostic):
     Set this to False for tools that describe their outputs better in their own provenance records.
     """
 
+    tool_packages: ClassVar[tuple[str, ...]] = ()
+    """
+    Distributions of the tool the command runs, such as ``("pcmdi_metrics",)``.
+
+    Their versions and git commits are read from the environment the command runs in,
+    and the environment's snapshot lists their direct dependencies
+    (see [climate_ref_core.software_environment]).
+    """
+
     def build_cmd(self, definition: ExecutionDefinition) -> Iterable[str]:
         """
         Build the command to run the diagnostic on the given configuration.
@@ -900,12 +944,34 @@ class CommandLineDiagnostic(Diagnostic):
         """
         return []
 
+    def tool_activity_name(self, definition: ExecutionDefinition, cmd: Sequence[str]) -> str | None:
+        """
+        Return the name of the tool activity that runs the command, such as ``pmp/enso_driver``.
+
+        With a name, the ``run-provider`` step records the command,
+        and the tool's run is an activity of its own
+        (see [tool_activity][climate_ref_core.provenance.tool_activity]),
+        associated with the tool, that used the input files and the environment
+        and generated the outputs.
+        Without one, the default, the ``run-provider`` step itself used the inputs and generated the outputs.
+
+        Parameters
+        ----------
+        definition
+            The configuration the command runs on.
+        cmd
+            The command.
+        """
+        return None
+
     def execute(self, definition: ExecutionDefinition) -> None:
         """
         Run the diagnostic on the given configuration.
 
-        The command is logged as the ``run-provider`` provenance step,
-        which used every input file (see [climate_ref_core.provenance.provenance_step]).
+        The command is logged as the ``run-provider`` provenance step
+        (see [climate_ref_core.provenance.provenance_step]),
+        and its run as the tool activity :meth:`tool_activity_name` names, if any,
+        which used every input file and the environment the provider runs commands in.
 
         Parameters
         ----------
@@ -913,16 +979,59 @@ class CommandLineDiagnostic(Diagnostic):
             The configuration to run the diagnostic on.
         """
         cmd = list(self.build_cmd(definition))
+        inputs = [
+            str(path)
+            for collection in definition.datasets.values()
+            for path in collection.datasets.get("path", ())
+        ]
+        name = self.tool_activity_name(definition, cmd)
         with provenance_step(
             definition,
-            "run-provider",
+            RUN_PROVIDER_STEP,
             agent=provider_agent(self.provider),
-            track_outputs=self.provenance_tracks_outputs,
+            track_outputs=self.provenance_tracks_outputs and name is None,
         ) as step:
-            step.used = [
-                str(path)
-                for collection in definition.datasets.values()
-                for path in collection.datasets.get("path", ())
-            ]
             step.parameters["command"] = shlex.join(cmd)
-            self.provider.run(cmd)
+            if name is None:
+                step.used = inputs
+                self.provider.run(cmd)
+                self._describe_run(definition, step)
+                return
+            with tool_activity(
+                definition,
+                step,
+                name,
+                tools=self.tool_packages,
+                environment=self.provider.software_environment(self.tool_packages),
+                track_outputs=self.provenance_tracks_outputs,
+            ) as activity:
+                activity.used = inputs
+                self.provider.run(cmd)
+                self._describe_run(definition, activity)
+
+    def _describe_run(self, definition: ExecutionDefinition, activity: ActivityRecord) -> None:
+        try:
+            self.describe_run(definition, activity)
+        except Exception:
+            logger.exception(f"Could not describe the run of {definition.execution_slug()!r}")
+
+    def describe_run(self, definition: ExecutionDefinition, step: ActivityRecord) -> None:
+        """
+        Add what only the finished command tells to its provenance.
+
+        Called by :meth:`execute` after the command succeeded, while the activity is open,
+        with the tool activity, or with the ``run-provider`` step when there is none,
+        for example to record the tools the command ran
+        ([ActivityRecord.tools][climate_ref_core.provenance.ActivityRecord.tools])
+        and the commits they were installed from
+        ([ActivityRecord.commits][climate_ref_core.provenance.ActivityRecord.commits]).
+        A failure is logged and does not fail the execution.
+        The default implementation does nothing.
+
+        Parameters
+        ----------
+        definition
+            The configuration the command ran on.
+        step
+            The tool activity, or the ``run-provider`` step.
+        """

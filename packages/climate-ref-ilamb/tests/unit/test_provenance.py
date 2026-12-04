@@ -12,16 +12,20 @@ import pytest
 import xarray as xr
 from climate_ref_ilamb import provider, standard
 from climate_ref_ilamb.provenance import (
-    ANALYSIS_STEP,
+    ILAMB_ACTIVITY,
+    PREPARE_STEP,
+    SETUP,
     build_ilamb_provenance,
     cache_provenance_path,
     input_references,
     note_transform,
+    output_derivations,
     portable_reference,
     reference_citations,
     resolve_reference_files,
 )
 from climate_ref_ilamb.standard import ILAMBStandard, _CoarsenSpatial, _RelationshipTimeTransform
+from prov.model import ProvActivity
 
 from climate_ref_core.citations import CITATIONS_FILE, METHOD, REFERENCE_DATA, read_citations
 from climate_ref_core.citations import SOFTWARE as SOFTWARE_KIND
@@ -29,14 +33,19 @@ from climate_ref_core.dataset_registry import dataset_registry_manager
 from climate_ref_core.datasets import DatasetCollection, ExecutionDatasetCollection, SourceDatasetType
 from climate_ref_core.diagnostics import ExecutionDefinition
 from climate_ref_core.provenance import (
-    DATASET,
+    CALLBACK_ROLE,
     PROVENANCE_DOCUMENT,
     REF,
+    REGISTRY,
     SOFTWARE,
     STEP_LOG,
     ProvenanceStep,
+    ToolActivity,
     current_step,
     provenance_step,
+    read_run_uuid,
+    read_step_log,
+    tool_activity,
 )
 
 ILAMB3 = f"ilamb3=={importlib.metadata.version('ilamb3')}"
@@ -66,8 +75,14 @@ def _assert_portable(text: str, *roots):
 
 
 def _logged_steps(output_directory: Path) -> list[ProvenanceStep]:
-    lines = (output_directory / STEP_LOG).read_text(encoding="utf-8").splitlines()
-    return [ProvenanceStep.from_record(json.loads(line)) for line in lines]
+    return read_step_log(output_directory)
+
+
+def _logged_call(output_directory: Path) -> ToolActivity:
+    """The one call into ilamb3 that the one logged step made."""
+    (step,) = _logged_steps(output_directory)
+    (call,) = step.activities
+    return call
 
 
 @pytest.fixture
@@ -119,12 +134,13 @@ def _definition(tmp_path, name: str, reference: Path) -> ExecutionDefinition:
 
 
 def _run_coarsening(definition: ExecutionDefinition, reference: Path) -> xr.Dataset:
-    """Coarsen the reference inside an analysis step, as ilamb3 would."""
+    """Coarsen the reference inside a call into ilamb3, as ilamb3 would."""
     with (
-        provenance_step(definition, ANALYSIS_STEP, agent=WRAPPER) as step,
+        provenance_step(definition, PREPARE_STEP, agent=WRAPPER) as step,
         input_references(definition.datasets),
+        tool_activity(definition, step, ILAMB_ACTIVITY, tools=[ILAMB3]) as call,
     ):
-        step.used = [str(reference)]
+        call.used = [str(reference)]
         with xr.open_dataset(reference) as ds:
             return _CoarsenSpatial("lai", resolution=0.5)(ds)
 
@@ -137,12 +153,14 @@ class TestCoarsenSpatialProvenance:
             _run_coarsening(definition, fine_reference)
 
             (cache_file,) = cache_dir.glob("*.nc")
-            (step,) = _logged_steps(definition.output_directory)
+            call = _logged_call(definition.output_directory)
             reference = f"cache:ilamb-coarsened/{cache_file.name}"
-            assert reference in step.used
-            assert json.loads(step.parameters["transform.climate_ref_coarsen_spatial"]) == [
+            assert reference in call.used
+            assert json.loads(call.parameters["transform.climate_ref_coarsen_spatial"]) == [
                 {"resolution": 0.5, "variable_id": "lai"}
             ]
+            # ilamb3 ran the REF's transform
+            assert call.callbacks == [WRAPPER]
 
             provenance = build_ilamb_provenance(definition)
             assert provenance is not None
@@ -151,11 +169,23 @@ class TestCoarsenSpatialProvenance:
             _assert_portable(text, tmp_path, Path.home())
             documents[name] = (json.loads(text), provenance, reference)
 
+        coarsenings = set()
         for document, provenance, reference in documents.values():
             cached = str(provenance.reference(reference))
-            coarsen = f"{cached}/climate_ref_coarsen_spatial"
-            source = str(DATASET[f"{OBS_SLUG}/{fine_reference.name}"])
-            assert coarsen in document["activity"]
+            (coarsen,) = [
+                name
+                for name, activity in document["activity"].items()
+                if activity["prov:label"] == "ref/climate_ref_coarsen_spatial"
+            ]
+            # The cached file outlives the execution, so its activity is named after the file
+            (cache_file,) = cache_dir.glob("*.nc")
+            assert coarsen == str(REF[f"cache/ilamb-coarsened/{cache_file.name}/activity"])
+            assert document["activity"][coarsen][str(REF["transform"])] == "climate_ref_coarsen_spatial"
+            coarsenings.add(coarsen)
+            # obs4REF data is served from the REF's registry, not ESGF
+            source = str(REGISTRY[f"obs4ref/{OBS_SLUG}/{fine_reference.name}"])
+            types = {value["$"] for value in document["entity"][cached]["prov:type"]}
+            assert types == {"ref:CachedFile", "ref:IntermediateData"}
             assert float(document["entity"][cached][str(REF["resolution"])]["$"]) == 0.5
             assert (
                 int(document["entity"][cached][str(REF["cache_version"])]["$"])
@@ -170,10 +200,16 @@ class TestCoarsenSpatialProvenance:
                 (derivation["prov:generatedEntity"], derivation["prov:usedEntity"])
                 for derivation in document["wasDerivedFrom"].values()
             } >= {(cached, source)}
-            analysis = str(provenance.id(f"ref/{ANALYSIS_STEP}"))
+            analysis = str(provenance.tool_activities[ILAMB_ACTIVITY])
+            assert analysis == "ref-activity:ilamb3/run_single_block"
             assert {
                 (usage["prov:activity"], usage["prov:entity"]) for usage in document["used"].values()
             } >= {(analysis, cached)}
+            assert {
+                "prov:activity": analysis,
+                "prov:agent": str(SOFTWARE[WRAPPER]),
+                "prov:role": {"$": str(CALLBACK_ROLE), "type": "xsd:QName"},
+            } in list(document["wasAssociatedWith"].values())
             # The BibTeX of the reference file the analysis used is on its entity
             assert document["entity"][source][str(REF["references"])] == BIBTEX
             assert str(SOFTWARE[ILAMB3]) in {
@@ -181,6 +217,8 @@ class TestCoarsenSpatialProvenance:
                 for association in document["wasAssociatedWith"].values()
                 if association["prov:activity"] == coarsen
             }
+        # The warm run read the cached file, so it shows the coarsening that made it, with the same identifier
+        assert len(coarsenings) == 1
 
     def test_sidecar_is_portable(self, tmp_path, cache_dir, fine_reference):
         _run_coarsening(_definition(tmp_path, "cold", fine_reference), fine_reference)
@@ -189,6 +227,31 @@ class TestCoarsenSpatialProvenance:
         sidecar = cache_provenance_path(cache_file)
         assert sidecar.name == f"{cache_file.name}.prov.json"
         _assert_portable(sidecar.read_text(encoding="utf-8"), tmp_path, Path.home())
+        labels = [activity["prov:label"] for activity in json.loads(sidecar.read_text())["activity"].values()]
+        assert labels == ["ref/climate_ref_coarsen_spatial"]
+
+    def test_older_sidecar_is_labelled_on_import(self, tmp_path, cache_dir, fine_reference):
+        """A record written before the REF's labels were prefixed gets the prefix, and the file is kept."""
+        definition = _definition(tmp_path, "cold", fine_reference)
+        _run_coarsening(definition, fine_reference)
+        (cache_file,) = cache_dir.glob("*.nc")
+        sidecar = cache_provenance_path(cache_file)
+        older = sidecar.read_text().replace(
+            '"ref/climate_ref_coarsen_spatial"', '"climate_ref_coarsen_spatial"'
+        )
+        sidecar.write_text(older)
+
+        provenance = build_ilamb_provenance(definition)
+
+        assert provenance is not None
+        labels = {
+            str(label)
+            for record in provenance.document.get_records(ProvActivity)
+            for label in record.get_attribute("prov:label")
+        }
+        assert "ref/climate_ref_coarsen_spatial" in labels
+        assert "climate_ref_coarsen_spatial" not in labels
+        assert sidecar.read_text() == older
 
     def test_source_without_portable_reference_is_named_by_file(self, tmp_path, cache_dir, fine_reference):
         # Outside an execution the source is neither an input nor a registry file
@@ -210,8 +273,8 @@ class TestCoarsenSpatialProvenance:
 
         assert provenance is not None
         assert not any(
-            str(identifier).endswith("climate_ref_coarsen_spatial")
-            for identifier in provenance.document.get_records()
+            "ref/climate_ref_coarsen_spatial" in {str(label) for label in record.get_attribute("prov:label")}
+            for record in provenance.document.get_records(ProvActivity)
         )
 
     def test_disabled_cache_records_the_transform_only(self, tmp_path, monkeypatch, fine_reference):
@@ -221,9 +284,9 @@ class TestCoarsenSpatialProvenance:
 
         _run_coarsening(definition, fine_reference)
 
-        (step,) = _logged_steps(definition.output_directory)
-        assert step.used == [str(fine_reference)]
-        assert "transform.climate_ref_coarsen_spatial" in step.parameters
+        call = _logged_call(definition.output_directory)
+        assert call.used == [str(fine_reference)]
+        assert "transform.climate_ref_coarsen_spatial" in call.parameters
         assert not list((tmp_path / "cache").rglob("*.prov.json"))
 
 
@@ -237,25 +300,30 @@ class TestTransformsReport:
         ds = xr.Dataset(
             {"pr": ("time", [1.0, 2.0])}, coords={"time": pd.date_range("2000-01-01", periods=2, freq="MS")}
         )
-        with provenance_step(definition, ANALYSIS_STEP, agent=WRAPPER):
+        with (
+            provenance_step(definition, PREPARE_STEP, agent=WRAPPER) as step,
+            tool_activity(definition, step, ILAMB_ACTIVITY),
+        ):
             transform = _RelationshipTimeTransform("pr")
             transform(ds)
             transform(ds)
 
-        (step,) = _logged_steps(tmp_path)
-        assert json.loads(step.parameters["transform.climate_ref_relationship_time"]) == [
+        call = _logged_call(tmp_path)
+        assert json.loads(call.parameters["transform.climate_ref_relationship_time"]) == [
             {"variable_id": "pr"}
         ]
+        assert call.callbacks == [WRAPPER]
+        assert "transform.climate_ref_relationship_time" not in _logged_steps(tmp_path)[0].parameters
 
     def test_a_failure_does_not_fail_the_transform(self, tmp_path):
         definition = SimpleNamespace(output_directory=tmp_path)
-        with provenance_step(definition, ANALYSIS_STEP, agent=WRAPPER) as step:
+        with provenance_step(definition, PREPARE_STEP, agent=WRAPPER) as step:
             step.parameters["transform.climate_ref_relationship_time"] = "not json"
             note_transform("climate_ref_relationship_time", {"variable_id": "pr"})
         assert step.parameters["transform.climate_ref_relationship_time"] == "not json"
 
 
-class TestAnalysisStep:
+class TestPreparationAndCall:
     def _diagnostic(self) -> ILAMBStandard:
         return ILAMBStandard(
             realm="ocean",
@@ -309,21 +377,34 @@ class TestAnalysisStep:
 
         self._diagnostic().execute(self._definition(tmp_path))
 
+        # The REF's preparation wrote nothing, so it generated the settings of the call
         (step,) = _logged_steps(tmp_path)
-        assert step.name == ANALYSIS_STEP
+        assert step.name == PREPARE_STEP
         assert step.agent == WRAPPER
-        assert step.tools == [ILAMB3]
-        assert step.used == ["/data/model.nc", "/data/rapid_0.nc", "/data/rapid_1.nc"]
-        assert step.generated == ["CanESM5.csv"]
-        options = json.loads(step.parameters["options"])
+        assert (step.tools, step.used, step.generated) == ([], [], [])
+        setup = step.settings[SETUP]
+        options = json.loads(setup["options"])
         assert options["transforms"] == ["climate_ref_msftmz_to_rapid"]
         assert options["sources"] == {"amoc": r"^obs4REF\.rapid#\d+$"}
-        assert json.loads(step.parameters["configuration"]) == json.loads(
+        assert json.loads(setup["configuration"]) == json.loads(
             json.dumps(dict(ilamb3.conf), default=str, sort_keys=True)
         )
-        assert json.loads(step.parameters["transform.climate_ref_msftmz_to_rapid"]) == [
+        # The call into ilamb3 used the files, the settings and the environment, and ran the REF's transform
+        (call,) = step.activities
+        assert call.name == ILAMB_ACTIVITY
+        assert call.tools == [ILAMB3]
+        assert call.used == ["/data/model.nc", "/data/rapid_0.nc", "/data/rapid_1.nc", f"execution:{SETUP}"]
+        assert call.environment.startswith("software:python/")
+        assert call.generated == ["CanESM5.csv"]
+        assert call.derivations == [
+            ("CanESM5.csv", "/data/model.nc"),
+            ("CanESM5.csv", "/data/rapid_0.nc"),
+            ("CanESM5.csv", "/data/rapid_1.nc"),
+        ]
+        assert json.loads(call.parameters["transform.climate_ref_msftmz_to_rapid"]) == [
             {"added_basin_dimension": True, "renamed_msftm_to_msftmz": True}
         ]
+        assert call.callbacks == [WRAPPER]
 
     def test_failed_analysis_logs_nothing(self, tmp_path, monkeypatch):
         def run_single_block(*args, **kwargs):
@@ -450,9 +531,22 @@ def test_standard_site_document(cmip6_data_catalog, definition_factory, tmp_path
     text = definition.to_output_path(PROVENANCE_DOCUMENT).read_text(encoding="utf-8")
     _assert_portable(text, tmp_path, Path.home(), definition.output_directory)
     document = json.loads(text)
-    analysis = next(name for name in document["activity"] if name.endswith(f"ref/{ANALYSIS_STEP}"))
+    (analysis,) = [
+        name for name, activity in document["activity"].items() if activity["prov:label"] == ILAMB_ACTIVITY
+    ]
+    assert analysis == "ref-activity:ilamb3/run_single_block"
+    prepare = "ref-activity:ref/prepare-inputs"
+    assert document["activity"][prepare]["prov:label"] == "ref/prepare-inputs"
+    assert [(c["prov:informed"], c["prov:informant"]) for c in document["wasInformedBy"].values()] == [
+        (analysis, prepare)
+    ]
     used = {usage["prov:entity"] for usage in document["used"].values() if usage["prov:activity"] == analysis}
-    assert str(REF["registry/ilamb-test/ilamb/test/Site/tas.nc"]) in used
+    assert str(REGISTRY["ilamb-test/ilamb/test/Site/tas.nc"]) in used
+    # The settings the preparation generated, and the REF's environment, in which ilamb3 ran
+    assert "ref-execution:ilamb/setup" in used
+    assert document["entity"]["ref-execution:ilamb/setup"]["prov:type"]["$"] == "ref:Settings"
+    (environment,) = [entity for entity in used if entity.startswith("software:python/")]
+    assert document["entity"][environment]["ref:package/ilamb3"] == ILAMB3.partition("==")[2]
     assert str(SOFTWARE[ILAMB3]) in {
         association["prov:agent"]
         for association in document["wasAssociatedWith"].values()
@@ -464,6 +558,18 @@ def test_standard_site_document(cmip6_data_catalog, definition_factory, tmp_path
         if generation["prov:activity"] == analysis
     }
     assert any(entity.endswith("index.html") for entity in generated)
+    # The run's UUID scopes its files and is on every REF step; ilamb3 and the REF follow the plan
+    run = str(read_run_uuid(definition.output_directory))
+    assert all(entity.startswith("ref-entity:") for entity in generated)
+    assert document["prefix"]["ref-entity"] == f"https://climate-ref.org/execution/{run}/entity/"
+    plan = f"ref-diagnostic:ilamb/{diagnostic.slug}@{diagnostic.version}"
+    assert document["entity"][plan]["prov:type"]["$"] == "prov:Plan"
+    assert document["activity"][prepare]["ref:run"] == run
+    assert {
+        (association["prov:agent"], association.get("prov:plan"))
+        for association in document["wasAssociatedWith"].values()
+        if association["prov:activity"] == analysis and "prov:role" not in association
+    } == {(str(SOFTWARE[ILAMB3]), plan)}
 
     citations = {
         entry.index_key: entry.kind for entry in read_citations(definition.to_output_path(CITATIONS_FILE))
@@ -471,3 +577,45 @@ def test_standard_site_document(cmip6_data_catalog, definition_factory, tmp_path
     assert citations[f"software:{ILAMB3}"] == SOFTWARE_KIND
     assert citations[f"software:{WRAPPER}"] == SOFTWARE_KIND
     assert citations["doi:10.1029/2018ms001354"] == METHOD
+
+
+def test_output_derivations():
+    """ilamb3's file names tell which source an output shows, and so which inputs it comes from."""
+    call = ToolActivity(
+        name=ILAMB_ACTIVITY,
+        used=[
+            "/m/a.nc",
+            "/m/b.nc",
+            "/m/a2.nc",
+            "/r/ref.nc",
+            "cache:ilamb-coarsened/c.nc",
+            "execution:ilamb/setup",
+        ],
+        generated=[
+            "Reference.nc",
+            "Reference_global_mean.png",
+            "CanESM5.csv",
+            "CanESM5_global_bias.png",
+            "CanESM5-1.nc",
+            "None_global_taylor.png",
+            "index.html",
+        ],
+    )
+    models = {"CanESM5": ["/m/a.nc", "/m/b.nc"], "CanESM5-1": ["/m/a2.nc"]}
+
+    derivations = output_derivations(call, models)
+
+    sources: dict[str, list[str]] = {}
+    for generated, used in derivations:
+        sources.setdefault(generated, []).append(used)
+    reference = ["/r/ref.nc", "cache:ilamb-coarsened/c.nc"]
+    every_file = ["/m/a.nc", "/m/b.nc", "/m/a2.nc", *reference]
+    assert sources == {
+        "Reference.nc": reference,
+        "Reference_global_mean.png": reference,
+        "CanESM5.csv": ["/m/a.nc", "/m/b.nc", *reference],
+        "CanESM5_global_bias.png": ["/m/a.nc", "/m/b.nc", *reference],
+        "CanESM5-1.nc": ["/m/a2.nc", *reference],
+        "None_global_taylor.png": every_file,
+        "index.html": every_file,
+    }

@@ -25,7 +25,7 @@ def test_pdo_metric(data_catalog, config, mocker, pdo_example_dir, provider):
     def mock_run_fn(cmd, *args, **kwargs):
         # Copy the output from the test-data directory to the output directory
         output_path = definition.output_directory
-        shutil.copytree(pdo_example_dir, output_path)
+        shutil.copytree(pdo_example_dir, output_path, dirs_exist_ok=True)
 
     # Mock the subprocess.run call to avoid running PMP
     # Instead the mock_run_call function will be called
@@ -105,7 +105,7 @@ def test_pdo_bundle_carries_kind_and_reference_source_id(
     definition = execution.build_execution_definition(output_root=config.paths.scratch)
 
     def mock_run_fn(cmd, *args, **kwargs):
-        shutil.copytree(pdo_example_dir, definition.output_directory)
+        shutil.copytree(pdo_example_dir, definition.output_directory, dirs_exist_ok=True)
 
     mocker.patch.object(provider, "run", autospec=True, spec_set=True, side_effect=mock_run_fn)
     result = diagnostic.run(definition)

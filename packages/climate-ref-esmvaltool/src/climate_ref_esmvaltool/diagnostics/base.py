@@ -2,7 +2,7 @@ import copy
 import fnmatch
 import shutil
 from abc import abstractmethod
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from pathlib import Path
 from typing import Any, ClassVar
 
@@ -17,7 +17,6 @@ from climate_ref_core.citations import CitationEntry
 from climate_ref_core.dataset_registry import dataset_registry_manager
 from climate_ref_core.datasets import ExecutionDatasetCollection, SourceDatasetType
 from climate_ref_core.diagnostics import (
-    BUILD_RESULT_STEP,
     CommandLineDiagnostic,
     ExecutionDefinition,
     ExecutionResult,
@@ -25,6 +24,7 @@ from climate_ref_core.diagnostics import (
 from climate_ref_core.metric_values.typing import MetricValueKind, SeriesMetricValue
 from climate_ref_core.provenance import (
     STEP_LOG,
+    ActivityRecord,
     ExecutionProvenance,
     ProvenanceStep,
     provenance_step,
@@ -35,15 +35,21 @@ from climate_ref_core.pycmec.output import CMECOutput, OutputCV
 from climate_ref_esmvaltool.provenance import (
     CITATION_GLOBS,
     CLIMATE_DATA_DIR,
+    ESMVALCORE,
+    ESMVALTOOL,
+    ESMVALTOOL_RUN,
     PROVENANCE_GLOBS,
     REFERENCE_DATA_DIR,
-    STAGE_INPUTS_STEP,
     import_esmvaltool_provenance,
+    native_tracking_ids,
     read_esmvaltool_citations,
     read_esmvaltool_provenance,
-    reconstructed_stage_inputs,
+    read_esmvaltool_versions,
+    staged_file_table,
 )
 from climate_ref_esmvaltool.recipe import (
+    _ESMVALCORE_COMMIT,
+    _ESMVALTOOL_COMMIT,
     _RECIPES_REGISTRY_NAME,
     fix_annual_statistics_keep_year,
     load_recipe,
@@ -147,6 +153,9 @@ class ESMValToolDiagnostic(CommandLineDiagnostic):
 
     provenance_tracks_outputs = False
     """ESMValTool's own PROV documents describe its outputs better than a scan of the output directory."""
+
+    tool_packages = (ESMVALTOOL, ESMVALCORE)
+    """ESMValTool and ESMValCore, whose versions, commits and dependencies the snapshot records."""
 
     reconstruction_inputs = (
         f"executions/{_STABLE_SESSION_NAME}/{_PROVENANCE_GLOB}",
@@ -338,27 +347,60 @@ class ESMValToolDiagnostic(CommandLineDiagnostic):
             step.generated.append(str(recipe_path))
         return recipe_path
 
+    def tool_activity_name(self, definition: ExecutionDefinition, cmd: Sequence[str]) -> str | None:
+        """
+        Name ESMValTool's run of the recipe ``esmvaltool/run``.
+
+        ESMValTool's own records of the run are renamed to the same activity on import
+        (see [climate_ref_esmvaltool.provenance.ESMVALTOOL_RUN]).
+        """
+        return ESMVALTOOL_RUN
+
+    def describe_run(self, definition: ExecutionDefinition, step: ActivityRecord) -> None:
+        """
+        Record the ESMValTool and ESMValCore that the run used on its ``esmvaltool/run`` tool activity.
+
+        Both are installed from pinned git commits (see [climate_ref_esmvaltool.recipe]),
+        which are recorded as the activity's
+        [commits][climate_ref_core.provenance.ActivityRecord.commits].
+        Their versions are those the run's log states
+        ([read_esmvaltool_versions][climate_ref_esmvaltool.provenance.read_esmvaltool_versions]),
+        or else those installed in the environment;
+        a tool whose version neither states is left out of the activity's tools,
+        and its commit is still recorded.
+
+        Parameters
+        ----------
+        definition
+            A description of the information needed for this execution of the diagnostic
+        step
+            The ``esmvaltool/run`` tool activity
+        """
+        sessions = sorted(path for path in definition.to_output_path("executions").glob("*") if path.is_dir())
+        versions = read_esmvaltool_versions(sessions[-1]) if sessions else {}
+        step.commits = {**step.commits, ESMVALTOOL: _ESMVALTOOL_COMMIT, ESMVALCORE: _ESMVALCORE_COMMIT}
+        tools = {tool.partition("==")[0]: tool for tool in step.tools if "==" in tool}
+        tools.update(
+            {name: f"{name}=={versions[name]}" for name in (ESMVALTOOL, ESMVALCORE) if name in versions}
+        )
+        step.tools = list(tools.values())
+
     @staticmethod
-    def _reference_data_root(definition: ExecutionDefinition) -> tuple[Path, dict[Path, str]]:
+    def _reference_data_root(definition: ExecutionDefinition) -> Path:
         """Return the directory ESMValCore should read OBS/OBS6/native6/obs4MIPs data from.
 
         A diagnostic that requested reference data gets a tree holding just its selection.
         One that did not gets the whole downloaded registry.
-
-        Returns
-        -------
-        :
-            The directory, and the links created in it mapped to the files they point at.
         """
         if SourceDatasetType.ESMValToolReference in definition.datasets:
             reference_data = definition.to_output_path(REFERENCE_DATA_DIR)
-            links = prepare_reference_data(
+            prepare_reference_data(
                 definition.datasets[SourceDatasetType.ESMValToolReference].datasets,
                 reference_data_dir=reference_data,
             )
-            return reference_data, links
+            return reference_data
 
-        return registry_data_root(), {}
+        return registry_data_root()
 
     def build_cmd(self, definition: ExecutionDefinition) -> Iterable[str]:
         """
@@ -377,22 +419,19 @@ class ESMValToolDiagnostic(CommandLineDiagnostic):
         recipe_path = self.write_recipe(definition)
         climate_data = definition.to_output_path(CLIMATE_DATA_DIR)
 
-        with provenance_step(definition, STAGE_INPUTS_STEP, agent=provider_agent(self.provider)) as step:
-            step.parameters["method"] = "symlink"
-            # ESMValCore finds reference data from its own DRS templates,
-            # so it gets its own rootpaths rather than sharing the instance_id tree that model data uses.
-            data_dir, links = self._reference_data_root(definition)
+        # ESMValCore finds reference data from its own DRS templates,
+        # so it gets its own rootpaths rather than sharing the instance_id tree that model data uses.
+        # Staging only links the input files, so it is not a provenance step:
+        # the provenance names each link by the file it points at (see _build_provenance).
+        data_dir = self._reference_data_root(definition)
 
-            for source_type, metric_dataset in definition.datasets.items():
-                if source_type == SourceDatasetType.ESMValToolReference:
-                    continue
-                links.update(
-                    prepare_climate_data(
-                        metric_dataset.datasets,
-                        climate_data_dir=climate_data,
-                    )
-                )
-            step.derivations = [(str(link), source) for link, source in links.items()]
+        for source_type, metric_dataset in definition.datasets.items():
+            if source_type == SourceDatasetType.ESMValToolReference:
+                continue
+            prepare_climate_data(
+                metric_dataset.datasets,
+                climate_data_dir=climate_data,
+            )
 
         _local_source = "esmvalcore.io.local.LocalDataSource"
         config: dict[str, Any] = {
@@ -643,10 +682,13 @@ class ESMValToolDiagnostic(CommandLineDiagnostic):
         Build the execution's provenance, with ESMValTool's own records.
 
         The document holds the steps in the step log,
-        a reconstructed ``stage-inputs`` step for executions that did not log one,
         ESMValTool's PROV documents (see [climate_ref_esmvaltool.provenance]),
+        in which each staged input is renamed to the input file it links to
+        ([staged_file_table][climate_ref_esmvaltool.provenance.staged_file_table]),
         and a ``build-result`` step that used every output the bundle names
         and derives the series bundle from the files the series were extracted from.
+        Input files whose dataset row has no ``tracking_id`` take the one ESMValTool recorded
+        ([native_tracking_ids][climate_ref_esmvaltool.provenance.native_tracking_ids]).
 
         Parameters
         ----------
@@ -667,15 +709,17 @@ class ESMValToolDiagnostic(CommandLineDiagnostic):
         """
         try:
             agent = provider_agent(self.provider)
-            provenance = ExecutionProvenance(definition)
-            provenance.add_logged_steps()
-            if STAGE_INPUTS_STEP not in provenance.steps:
-                provenance.add_step(reconstructed_stage_inputs(provenance, agent))
+            # Read first, so that the input files' identifiers can use the tracking ids ESMValTool recorded
             native = read_esmvaltool_provenance(result_dir)
+            staged = staged_file_table(definition, native)
+            tracking_ids = native_tracking_ids(definition, native, staged) if native is not None else None
+            provenance = ExecutionProvenance(definition, tracking_ids=tracking_ids)
+            # Older step logs hold a "stage-inputs" step, whose derivations would say the links are new data
+            provenance.add_logged_steps(skip={"stage-inputs"})
             if native is None:
                 logger.info(f"No ESMValTool provenance documents found in {result_dir}")
             else:
-                import_esmvaltool_provenance(provenance, native)
+                import_esmvaltool_provenance(provenance, native, staged, session_dir=result_dir)
 
             outputs = [
                 info.filename
@@ -683,7 +727,7 @@ class ESMValToolDiagnostic(CommandLineDiagnostic):
                 for info in (getattr(output_bundle, attr) or {}).values()
             ]
             step = ProvenanceStep(
-                name=BUILD_RESULT_STEP,
+                name=provenance.build_step,
                 agent=agent,
                 produces_data=False,
                 used=list(dict.fromkeys(outputs)),

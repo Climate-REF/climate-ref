@@ -34,7 +34,18 @@ from climate_ref_core.output_files import (
     referenced_output_files,
 )
 from climate_ref_core.paths import safe_path
-from climate_ref_core.provenance import PROVENANCE_DOCUMENT, STEP_LOG, TIME_PLACEHOLDER
+from climate_ref_core.provenance import (
+    COMMIT_PLACEHOLDER,
+    ENVIRONMENT_PLACEHOLDER,
+    FRAGMENT_PLACEHOLDER,
+    PROVENANCE_DOCUMENT,
+    RUN_FRAGMENT,
+    RUN_RECORD,
+    STEP_LOG,
+    TIME_PLACEHOLDER,
+    UUID_PLACEHOLDER,
+)
+from climate_ref_core.software_environment import ENVIRONMENT_FILE
 
 from ._quantise import round_floats
 from .manifest import (
@@ -88,10 +99,21 @@ Files, relative to the output directory, that building the result derives from o
 The native set leaves them out, because a replay rebuilds them from the files it does hold.
 """
 
+MACHINE_SPECIFIC_FILES: frozenset[str] = frozenset({ENVIRONMENT_FILE})
+"""
+Files, relative to the output directory, that describe the machine an execution ran on.
+
+The snapshot of the software environments lists every installed package, which differs between machines,
+so the native set leaves it out, and a replay builds a document whose environments have no attributes.
+"""
+
 # Step-log fields that change on every run, redacted so that the native digests are deterministic.
 _REDACTED_STEP_LOG_FIELDS: dict[str, str] = {
     "started": TIME_PLACEHOLDER,
     "ended": TIME_PLACEHOLDER,
+    "environment": ENVIRONMENT_PLACEHOLDER,
+    RUN_RECORD: UUID_PLACEHOLDER,
+    RUN_FRAGMENT: FRAGMENT_PLACEHOLDER,
 }
 
 _VERSION_PLACEHOLDER = "<VERSION>"
@@ -197,6 +219,27 @@ def _redact_version(name_version: str) -> str:
     return f"{name}=={_VERSION_PLACEHOLDER}" if separator else name_version
 
 
+def _redact_step_record(record: dict[str, object]) -> None:
+    """Redact the run-specific fields of one step or tool activity of a step log, in place."""
+    _redact_fields(record, _REDACTED_STEP_LOG_FIELDS)
+    if "ref_version" in record:
+        record["ref_version"] = _VERSION_PLACEHOLDER
+    if isinstance(record.get("agent"), str):
+        record["agent"] = _redact_version(str(record["agent"]))
+    for key in ("tools", "callbacks"):
+        values = record.get(key)
+        if isinstance(values, list):
+            record[key] = [_redact_version(value) if isinstance(value, str) else value for value in values]
+    commits = record.get("commits")
+    if isinstance(commits, dict):
+        record["commits"] = dict.fromkeys(commits, COMMIT_PLACEHOLDER)
+    activities = record.get("activities")
+    if isinstance(activities, list):
+        for activity in activities:
+            if isinstance(activity, dict):
+                _redact_step_record(activity)
+
+
 def redact_step_log(path: Path) -> None:
     """
     Redact the run-specific fields of every step in a provenance step log, in place.
@@ -204,9 +247,18 @@ def redact_step_log(path: Path) -> None:
     The step times change on every run, so they are replaced with
     [TIME_PLACEHOLDER][climate_ref_core.provenance.TIME_PLACEHOLDER],
     as :func:`_redact_provenance_fields` does for the dates in CMEC provenance blocks.
-    The versions of climate-ref, the wrapper package (``agent``) and the tools change with every release,
-    so they are replaced with ``<VERSION>``.
-    A document built from the redacted log has steps without times or versions.
+    The run UUID is new on every run, so it is replaced with
+    [UUID_PLACEHOLDER][climate_ref_core.provenance.UUID_PLACEHOLDER],
+    and a document built from the redacted log derives it from the execution instead;
+    the run's output fragment is replaced with
+    [FRAGMENT_PLACEHOLDER][climate_ref_core.provenance.FRAGMENT_PLACEHOLDER].
+    The versions of climate-ref, the wrapper package (``agent``), the tools and the callbacks
+    change with every release, so they are replaced with ``<VERSION>``, the git commits with
+    [COMMIT_PLACEHOLDER][climate_ref_core.provenance.COMMIT_PLACEHOLDER],
+    and the environments of tool activities, whose names change with their lock files, with
+    [ENVIRONMENT_PLACEHOLDER][climate_ref_core.provenance.ENVIRONMENT_PLACEHOLDER].
+    Tool activities nested in a step are redacted the same way.
+    A document built from the redacted log has activities without times, versions, commits or environments.
 
     Parameters
     ----------
@@ -219,15 +271,7 @@ def redact_step_log(path: Path) -> None:
             continue
         record = json.loads(line)
         if isinstance(record, dict):
-            _redact_fields(record, _REDACTED_STEP_LOG_FIELDS)
-            if "ref_version" in record:
-                record["ref_version"] = _VERSION_PLACEHOLDER
-            if isinstance(record.get("agent"), str):
-                record["agent"] = _redact_version(record["agent"])
-            if isinstance(record.get("tools"), list):
-                record["tools"] = [
-                    _redact_version(tool) if isinstance(tool, str) else tool for tool in record["tools"]
-                ]
+            _redact_step_record(record)
         lines.append(json.dumps(record, sort_keys=True) + "\n")
     path.write_text("".join(lines), encoding="utf-8")
 
@@ -347,7 +391,8 @@ def native_output_files(
     :attr:`~climate_ref_core.diagnostics.Diagnostic.reconstruction_inputs`,
     which :meth:`~climate_ref_core.diagnostics.Diagnostic.build_execution_result` re-scans,
     so a replay can rebuild the bundle from the stored files alone.
-    Files the build derives from these (:data:`DERIVED_OUTPUT_FILES`) are left out.
+    Files the build derives from these (:data:`DERIVED_OUTPUT_FILES`)
+    and files that describe the machine (:data:`MACHINE_SPECIFIC_FILES`) are left out.
 
     Parameters
     ----------
@@ -371,7 +416,8 @@ def native_output_files(
             for match in sorted(output_directory.glob(glob))
             if match.is_file()
         )
-    return [file for file in dict.fromkeys(files) if file.as_posix() not in DERIVED_OUTPUT_FILES]
+    left_out = DERIVED_OUTPUT_FILES | MACHINE_SPECIFIC_FILES
+    return [file for file in dict.fromkeys(files) if file.as_posix() not in left_out]
 
 
 def copy_native_outputs(

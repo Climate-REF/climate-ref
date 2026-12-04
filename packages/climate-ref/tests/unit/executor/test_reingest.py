@@ -30,6 +30,13 @@ from climate_ref.provider_registry import ProviderRegistry, _register_provider
 from climate_ref_core.datasets import SourceDatasetType
 from climate_ref_core.diagnostics import ExecutionResult
 from climate_ref_core.metric_values import SeriesMetricValue as TSeries
+from climate_ref_core.provenance import (
+    REBUILD_RESULT_STEP,
+    ExecutionProvenance,
+    read_run_record,
+    read_run_uuid,
+    start_run,
+)
 from climate_ref_core.pycmec.controlled_vocabulary import CV
 from climate_ref_core.pycmec.metric import CMECMetric
 from climate_ref_core.pycmec.output import CMECOutput
@@ -599,6 +606,46 @@ class TestReingestExecution:
         assert str(original_scratch) not in content
         expected = new_scratch / "executions" / "recipe_20260617_122233" / "plots" / "jointplot.png"
         assert str(expected) in content
+
+    @pytest.mark.filterwarnings("ignore:Unknown dimension values.*:UserWarning")
+    def test_reingest_keeps_the_run_uuid(
+        self,
+        config,
+        reingest_db,
+        reingest_execution_obj,
+        mock_provider_registry,
+        scratch_dir_with_results,
+        mock_result_factory,
+        mocker,
+    ):
+        """
+        The copied step log keeps the run UUID, so the rebuilt document names the run's files as before.
+
+        The build in the new output fragment is a rebuild, a new activity of the run.
+        """
+        run = start_run(scratch_dir_with_results, reingest_execution_obj.output_fragment)
+        spy = mocker.patch.object(
+            mock_provider_registry.get_metric("mock_provider", "mock"),
+            "build_execution_result",
+            return_value=mock_result_factory(scratch_dir_with_results),
+        )
+
+        ok = reingest_execution(
+            config=config,
+            database=reingest_db,
+            execution=reingest_execution_obj,
+            provider_registry=mock_provider_registry,
+        )
+        reingest_db.session.commit()
+
+        assert ok is True
+        new_scratch = spy.call_args[0][0].output_directory
+        assert new_scratch != scratch_dir_with_results
+        assert read_run_uuid(new_scratch) == run
+        assert read_run_record(new_scratch)["output_fragment"] == reingest_execution_obj.output_fragment
+        provenance = ExecutionProvenance(spy.call_args[0][0])
+        assert provenance.fragment != reingest_execution_obj.output_fragment
+        assert provenance.build_step == REBUILD_RESULT_STEP
 
     @pytest.mark.filterwarnings("ignore:Unknown dimension values.*:UserWarning")
     def test_creates_new_execution(

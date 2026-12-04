@@ -1,6 +1,6 @@
 import json
 import os
-from collections.abc import Collection, Iterable
+from collections.abc import Collection, Iterable, Sequence
 from typing import Any
 
 import pandas as pd
@@ -15,13 +15,15 @@ from climate_ref_core.diagnostics import (
     ExecutionResult,
 )
 from climate_ref_core.esgf import CMIP6Request, CMIP7Request, RegistryRequest
+from climate_ref_core.provenance import RUN_PROVIDER_STEP
 from climate_ref_core.testing import TestCase, TestDataSpecification
 from climate_ref_pmp.pmp_driver import (
     PMP_RECONSTRUCTION_INPUTS,
-    RUN_PROVIDER_STEP,
+    PMP_TOOL_PACKAGES,
     _get_resource,
     build_pmp_provenance,
     get_model_source_type,
+    pmp_activity_name,
     process_json_result,
 )
 
@@ -263,6 +265,12 @@ class ENSO(CommandLineDiagnostic):
             (obs_requirement, cmip6_requirement),
             (obs_requirement, cmip7_requirement),
         )
+
+    tool_packages = PMP_TOOL_PACKAGES
+
+    def tool_activity_name(self, definition: ExecutionDefinition, cmd: Sequence[str]) -> str | None:
+        """Name the run of the PMP driver ``pmp/<driver>`` (see :func:`pmp_activity_name`)."""
+        return pmp_activity_name(cmd)
 
     def build_cmd(self, definition: ExecutionDefinition) -> Iterable[str]:
         """

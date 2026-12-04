@@ -4,7 +4,7 @@ import json
 
 import pandas as pd
 import pytest
-from prov.constants import PROV_ATTR_ENTITY
+from prov.constants import PROV_ATTR_ENTITY, PROV_LABEL, PROV_TYPE
 from prov.model import ProvActivity, ProvDocument, ProvEntity, ProvUsage
 from prov.serializers import Registry
 from sqlalchemy import insert
@@ -22,12 +22,34 @@ from climate_ref.models.dataset import CMIP6Dataset
 from climate_ref.models.diagnostic import Diagnostic
 from climate_ref.models.execution import ResultOutputType, execution_datasets
 from climate_ref.results import MetricValueFilter, OutlierPolicy, Reader
-from climate_ref.results.provenance import execution_namespace, to_prov_json, to_prov_xml
+from climate_ref.results.provenance import (
+    DCTERMS,
+    DCTERMS_IDENTIFIER,
+    QUERY_URI,
+    execution_file,
+    execution_namespace,
+    execution_run,
+    to_prov_json,
+    to_prov_xml,
+)
 from climate_ref_core.citations import MODEL_DATA, SOFTWARE
 from climate_ref_core.datasets import DatasetCollection, ExecutionDatasetCollection, SourceDatasetType
 from climate_ref_core.diagnostics import DataRequirement, ExecutionDefinition, ExecutionResult
 from climate_ref_core.diagnostics import Diagnostic as CoreDiagnostic
-from climate_ref_core.provenance import DATASET, REF, ExecutionProvenance, ProvenanceStep
+from climate_ref_core.provenance import (
+    ESGF,
+    FIGURE,
+    PROVENANCE_DOCUMENT,
+    REF,
+    RESULT_DATA,
+    ExecutionProvenance,
+    ProvenanceStep,
+    derived_run_uuid,
+    diagnostic_identifier,
+    ref_version,
+    software_identifier,
+    start_run,
+)
 from climate_ref_core.providers import DiagnosticProvider
 from climate_ref_core.pycmec.output import CMECOutput, OutputCV
 
@@ -75,6 +97,8 @@ def _write_result(results, fragment, diagnostic, input_dir, *, steps=True):
         output_directory=results / fragment,
     )
     tas, pr = (row["path"] for row in rows)
+    # A new run UUID, as Diagnostic.run starts, so identifiers cannot be rebuilt from the fragment
+    start_run(definition.output_directory)
     provenance = ExecutionProvenance(definition)
     if steps:
         provenance.add_step(
@@ -206,9 +230,25 @@ def chart(db_seeded, tmp_path, core_diagnostic):
         "second_outputs": second_outputs,
         "first_fragment": first_fragment,
         "core_diagnostic": core_diagnostic,
-        "namespace": provenance.namespace,
+        "namespace": provenance.namespaces.execution,
+        "entity_namespace": provenance.namespaces.entity,
+        "id": provenance.id,
+        "run": provenance.run_uuid,
         "slug": slug,
     }
+
+
+@pytest.fixture
+def older_format(chart):
+    """
+    The first execution's document in the format before the run's namespaces:
+    one ``ref-execution`` namespace below a deployment's base, which is no longer read.
+    """
+    path = chart["results"] / chart["first_fragment"] / PROVENANCE_DOCUMENT
+    document = json.loads(path.read_text())
+    document["prefix"]["ref-execution"] = "https://climate-ref.org/deployments/unnamed/executions/"
+    path.write_text(json.dumps(document))
+    return chart
 
 
 @pytest.fixture
@@ -244,8 +284,31 @@ class TestForExecution:
 
         assert isinstance(document, ProvDocument)
         assert execution_namespace(document).uri == chart["namespace"].uri
-        assert chart["namespace"]["tas.png"] in _entities(document)
-        assert DATASET[TAS] in _entities(document)
+        assert chart["id"]("tas.png") in _entities(document)
+        assert ESGF[TAS] in _entities(document)
+
+    def test_run_is_read_from_the_document(self, chart):
+        document = chart["reader"].provenance.for_execution(chart["first"])
+
+        assert execution_run(document) == str(chart["run"])
+        assert execution_namespace(document).uri == f"https://climate-ref.org/execution/{chart['run']}/"
+        # The run UUID was minted when the run started, not derived from the execution
+        assert chart["run"] != derived_run_uuid(chart["first_fragment"])
+        assert chart["id"]("tas.png").localpart == "tas.png"
+        assert execution_file(str(chart["run"]), "tas.png") == chart["id"]("tas.png")
+        assert execution_file(str(chart["run"]), "a b.png").uri.endswith("/entity/a%20b.png")
+
+    def test_document_in_an_older_format_is_not_read(self, older_format):
+        provenance = older_format["reader"].provenance
+        tas = older_format["first_outputs"]["tas.png"]
+
+        assert execution_run(provenance.for_execution(older_format["first"])) is None
+        assert provenance.for_output(tas) is None
+        assert provenance.datasets_of_output(tas) is None
+        document = provenance.for_values(MetricValueFilter(diagnostic_slug=older_format["slug"]))
+        assert _used(document) == set()
+        unrecorded = json.loads(_attribute(_query(document), "unrecorded_executions"))
+        assert unrecorded == [older_format["first"], older_format["second"]]
 
     def test_retracted_execution_is_read(self, chart):
         session = chart["db"].session
@@ -286,17 +349,21 @@ class TestForExecution:
 class TestForOutput:
     def test_lineage_keeps_only_its_own_inputs(self, chart):
         provenance = chart["reader"].provenance
-        namespace = chart["namespace"]
+        identifier = chart["id"]
 
         for name, own, other in (("tas.png", TAS, PR), ("pr.png", PR, TAS)):
             view = provenance.for_output(chart["first_outputs"][name])
 
             entities = _entities(view)
-            assert namespace[name] in entities
-            assert {DATASET[own], DATASET[f"{own}/file.nc"]} <= entities
-            assert DATASET[other] not in entities
-            assert DATASET[f"{other}/file.nc"] not in entities
-            assert namespace["output.json"] not in entities
+            assert identifier(name) in entities
+            (figure,) = view.get_record(identifier(name))
+            assert set(figure.get_attribute(PROV_TYPE)) == {RESULT_DATA, FIGURE}
+            assert {ESGF[own], ESGF[f"{own}/file.nc"]} <= entities
+            assert ESGF[other] not in entities
+            assert ESGF[f"{other}/file.nc"] not in entities
+            assert identifier("output.json") not in entities
+            # The steps that made it followed the diagnostic, the plan every execution of it shares
+            assert diagnostic_identifier("example", "provenance-reader-test", 1) in entities
 
     def test_datasets_of_output(self, chart):
         provenance = chart["reader"].provenance
@@ -310,7 +377,7 @@ class TestForOutput:
         output_id = without_steps["first_outputs"]["tas.png"]
 
         # The document names the figure, but nothing links it to a dataset
-        assert without_steps["namespace"]["tas.png"] in _entities(provenance.for_output(output_id))
+        assert without_steps["id"]("tas.png") in _entities(provenance.for_output(output_id))
         assert provenance.datasets_of_output(output_id) == ()
 
     def test_not_recorded(self, chart):
@@ -363,7 +430,7 @@ class TestCitationsForOutput:
         assert outputs["tas.png"].id == chart["first_outputs"]["tas.png"]
         tas = outputs["tas.png"].id
         assert reader.provenance.datasets_of_output(tas) == (TAS,)
-        assert chart["namespace"]["tas.png"] in _entities(reader.provenance.for_output(tas))
+        assert chart["id"]("tas.png") in _entities(reader.provenance.for_output(tas))
         assert {item.key for item in reader.citations.for_output(tas)} == {
             f"cmip6:{TAS}",
             "software:tool==2.0",
@@ -378,18 +445,20 @@ class TestForValues:
 
         activity = _query(document)
         assert activity.identifier.namespace.prefix == "ref-query"
-        assert activity.identifier.localpart.startswith("query-values/")
-        namespace = chart["namespace"]
-        assert {(qn.namespace.uri, qn.localpart) for qn in _used(document)} == {
-            (namespace.uri, "diagnostic.json"),
-            (namespace.uri, "series.json"),
-        }
+        assert activity.identifier.namespace.uri.startswith(QUERY_URI)
+        assert activity.identifier.localpart == "activity/query-values"
+        assert activity.get_attribute(PROV_LABEL) == {"ref/query-values"}
+        assert _used(document) == {chart["id"]("diagnostic.json"), chart["id"]("series.json")}
+        # The execution's files are in its run's namespace
+        assert [ns.prefix for ns in document.namespaces if ns.uri == chart["entity_namespace"].uri] == [
+            "ref-entity"
+        ]
         assert json.loads(_attribute(activity, "unrecorded_executions")) == [chart["second"]]
         assert json.loads(_attribute(activity, "filter")) == {"diagnostic_slug": [chart["slug"]]}
         assert json.loads(_attribute(activity, "diagnostic_versions")) == {f"example/{chart['slug']}": [1]}
         assert _attribute(activity, "retrieved_at").endswith("+00:00")
         # The executions' own documents are not copied in
-        assert DATASET[TAS] not in _entities(document)
+        assert ESGF[TAS] not in _entities(document)
 
     def test_same_chart_gets_the_same_identifier(self, chart):
         provenance = chart["reader"].provenance
@@ -413,16 +482,118 @@ class TestForValues:
 
         activity = _query(document)
         assert REF["unrecorded_executions"] not in dict(activity.attributes)
-        assert {qn.namespace.uri for qn in _used(document)} == {chart["namespace"].uri}
+        assert {qn.namespace.uri for qn in _used(document)} == {chart["entity_namespace"].uri}
         assert json.loads(_attribute(activity, "outliers"))["method"] == "iqr"
         unrecorded = _attribute(_query(with_unverified), "unrecorded_executions")
         assert json.loads(unrecorded) == [chart["second"]]
+
+    def test_each_execution_has_its_own_namespace(self, chart, tmp_path):
+        second = _write_result(
+            chart["results"],
+            "example/provenance-reader-test/second",
+            chart["core_diagnostic"],
+            tmp_path / "data",
+        )
+
+        document = chart["reader"].provenance.for_values(MetricValueFilter(diagnostic_slug=chart["slug"]))
+
+        assert _used(document) == {
+            chart["id"]("diagnostic.json"),
+            chart["id"]("series.json"),
+            second.id("diagnostic.json"),
+            second.id("series.json"),
+        }
+        # Every run declares the prefix, so all but the first are numbered
+        assert {ns.prefix: ns.uri for ns in document.namespaces if ns.prefix.startswith("ref-entity")} == {
+            "ref-entity": chart["entity_namespace"].uri,
+            "ref-entity_1": second.namespaces.entity.uri,
+        }
+        assert REF["unrecorded_executions"] not in dict(_query(document).attributes)
 
     def test_no_values(self, chart):
         document = chart["reader"].provenance.for_values(MetricValueFilter(diagnostic_slug="nothing"))
 
         assert _used(document) == set()
         assert json.loads(_attribute(_query(document), "diagnostic_versions")) == {}
+
+
+def _dois(document, identifier):
+    return {
+        str(value)
+        for record in document.get_record(identifier)
+        for value in record.get_attribute(DCTERMS_IDENTIFIER)
+    }
+
+
+@pytest.fixture
+def resolved(chart):
+    """The tas dataset has two citations with a DOI, the tool and climate-ref one each; pr has none."""
+    session = chart["db"].session
+    with session.begin():
+        session.query(Citation).filter_by(key=f"cmip6:{TAS}").one().doi = "10.22033/esgf/cmip6.tas"
+        session.query(Citation).filter_by(key="software:tool==2.0").one().doi = "10.5281/zenodo.2"
+        session.add(
+            Citation(key=f"software:climate-ref=={ref_version()}", kind=SOFTWARE, doi="10.5281/zenodo.3")
+        )
+        paper = Citation(key="doi:10.1000/tas-paper", kind=MODEL_DATA, doi="10.1000/tas-paper")
+        session.add(paper)
+        session.flush()
+        tas = session.query(CMIP6Dataset).filter_by(slug=TAS).one()
+        session.execute(insert(dataset_citation), [{"dataset_id": tas.id, "citation_id": paper.id}])
+    return chart
+
+
+TAS_DOIS = {"https://doi.org/10.22033/esgf/cmip6.tas", "https://doi.org/10.1000/tas-paper"}
+
+
+class TestDoiIdentifiers:
+    def test_unresolved_citations_add_nothing(self, chart):
+        document = chart["reader"].provenance.for_execution(chart["first"])
+
+        # Before reading attributes, which declares the namespace of their names
+        assert DCTERMS.uri not in {ns.uri for ns in document.namespaces}
+        assert _dois(document, ESGF[TAS]) == set()
+        assert _dois(document, software_identifier("tool==2.0")) == set()
+
+    def test_execution(self, resolved):
+        document = resolved["reader"].provenance.for_execution(resolved["first"])
+
+        assert _dois(document, ESGF[TAS]) == TAS_DOIS
+        assert _dois(document, ESGF[PR]) == set()
+        assert _dois(document, software_identifier("tool==2.0")) == {"https://doi.org/10.5281/zenodo.2"}
+        assert _dois(document, software_identifier(AGENT)) == set()
+        text = to_prov_json(document)
+        assert '"dcterms": "http://purl.org/dc/terms/"' in text
+        assert "dcterms:identifier" in text
+
+    def test_output(self, resolved):
+        document = resolved["reader"].provenance.for_output(resolved["first_outputs"]["tas.png"])
+
+        assert _dois(document, ESGF[TAS]) == TAS_DOIS
+        assert _dois(document, software_identifier("tool==2.0")) == {"https://doi.org/10.5281/zenodo.2"}
+        assert ESGF[PR] not in _entities(document)
+        assert resolved["reader"].provenance.datasets_of_output(resolved["first_outputs"]["tas.png"]) == (
+            TAS,
+        )
+
+    def test_values(self, resolved):
+        document = resolved["reader"].provenance.for_values(
+            MetricValueFilter(diagnostic_slug=resolved["slug"])
+        )
+
+        agent = software_identifier(f"climate-ref=={ref_version()}")
+        assert _dois(document, agent) == {"https://doi.org/10.5281/zenodo.3"}
+
+    def test_stored_document_is_unchanged(self, resolved):
+        resolved["reader"].provenance.for_execution(resolved["first"])
+
+        stored = resolved["results"] / resolved["first_fragment"] / "provenance.json"
+        assert "dcterms" not in stored.read_text()
+
+    def test_json_round_trips(self, resolved):
+        document = resolved["reader"].provenance.for_execution(resolved["first"])
+
+        assert ProvDocument.deserialize(content=to_prov_json(document), format="json") == document
 
 
 class TestSerialisation:
@@ -439,7 +610,7 @@ class TestSerialisation:
         text = to_prov_xml(document)
 
         assert text.lstrip().startswith("<?xml")
-        assert "query-values/" in text
+        assert "ref/query-values" in text
 
     def test_xml_without_lxml(self, chart, monkeypatch):
         document = chart["reader"].provenance.for_values()

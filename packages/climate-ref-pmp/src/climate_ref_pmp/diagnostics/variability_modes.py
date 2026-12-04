@@ -1,5 +1,5 @@
 import json
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from os.path import commonprefix
 from pathlib import Path
 from typing import Any, Union
@@ -15,13 +15,15 @@ from climate_ref_core.diagnostics import (
 )
 from climate_ref_core.esgf import CMIP6Request, CMIP7Request, RegistryRequest
 from climate_ref_core.esgf.obs4mips import Obs4MIPsRequest
+from climate_ref_core.provenance import RUN_PROVIDER_STEP
 from climate_ref_core.testing import TestCase, TestDataSpecification
 from climate_ref_pmp.pmp_driver import (
     PMP_RECONSTRUCTION_INPUTS,
-    RUN_PROVIDER_STEP,
+    PMP_TOOL_PACKAGES,
     build_pmp_command,
     build_pmp_provenance,
     get_model_source_type,
+    pmp_activity_name,
     process_json_result,
 )
 
@@ -227,6 +229,12 @@ class ExtratropicalModesOfVariability(CommandLineDiagnostic):
             raise ValueError(
                 f"Unknown mode_id '{self.mode_id}'. Must be one of {self.ts_modes + self.psl_modes}"
             )
+
+    tool_packages = PMP_TOOL_PACKAGES
+
+    def tool_activity_name(self, definition: ExecutionDefinition, cmd: Sequence[str]) -> str | None:
+        """Name the run of the PMP driver ``pmp/<driver>`` (see :func:`pmp_activity_name`)."""
+        return pmp_activity_name(cmd)
 
     def build_cmd(self, definition: ExecutionDefinition) -> Iterable[str]:
         """

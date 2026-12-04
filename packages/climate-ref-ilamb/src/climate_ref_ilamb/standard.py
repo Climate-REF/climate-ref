@@ -38,17 +38,22 @@ from climate_ref_core.diagnostics import (
 from climate_ref_core.esgf import CMIP6Request, CMIP7Request, RegistryRequest
 from climate_ref_core.esgf.obs4mips import Obs4MIPsRequest
 from climate_ref_core.metric_values.typing import MetricValueKind, SeriesMetricValue
-from climate_ref_core.provenance import provenance_step, provider_agent, utc_now
+from climate_ref_core.provenance import provenance_step, provider_agent, tool_activity, utc_now
 from climate_ref_core.pycmec.metric import CMECMetric
 from climate_ref_core.pycmec.output import CMECOutput, OutputCV
+from climate_ref_core.software_environment import SoftwareEnvironment, python_environment
 from climate_ref_core.testing import TestCase, TestDataSpecification
 from climate_ref_ilamb.datasets import (
     registry_to_collection,
 )
 from climate_ref_ilamb.provenance import (
-    ANALYSIS_STEP,
+    ILAMB_ACTIVITY,
+    PREPARE_STEP,
+    SETUP,
     build_ilamb_provenance,
-    describe_analysis,
+    derive_outputs,
+    describe_preparation,
+    ilamb3_version,
     input_references,
     note_transform,
     note_used,
@@ -1188,9 +1193,12 @@ class ILAMBStandard(Diagnostic):
         """
         Run the ILAMB standard analysis.
 
-        The analysis is logged as the ``ilamb-analysis`` provenance step
-        (see [climate_ref_ilamb.provenance.describe_analysis]),
-        which generated every file ilamb3 wrote to the output directory.
+        The REF's preparation is logged as the ``prepare-inputs`` provenance step
+        (see [climate_ref_ilamb.provenance.describe_preparation]),
+        and the call into ilamb3 as its ``ilamb3/run_single_block`` tool activity,
+        which used the input files and the REF's Python environment
+        and generated every file ilamb3 wrote to the output directory
+        (see [climate_ref_ilamb.provenance]).
         """
         _set_ilamb3_options(
             dataset_registry_manager[self.region_masks] if self.region_masks is not None else None
@@ -1257,14 +1265,14 @@ class ILAMBStandard(Diagnostic):
         run.set_model_colors(model_datasets)
 
         # Run ILAMB in a single-threaded mode to avoid issues with multithreading (#394).
-        # This also keeps the REF's transforms in the thread of the provenance step they report into.
+        # This also keeps the REF's transforms in the thread of the provenance activity they report into.
         with (
             dask.config.set(scheduler="synchronous"),
-            provenance_step(definition, ANALYSIS_STEP, agent=self._agent(), track_outputs=True) as step,
+            provenance_step(definition, PREPARE_STEP, agent=self._agent()) as prepare,
             input_references(definition.datasets),
         ):
-            describe_analysis(
-                step,
+            inputs = describe_preparation(
+                prepare,
                 model_data=model_datasets,
                 reference_data=ref_datasets,
                 options=ilamb_kwargs,
@@ -1273,13 +1281,32 @@ class ILAMBStandard(Diagnostic):
                 if self.region_masks is not None
                 else [],
             )
-            run.run_single_block(
-                self.slug,
-                ref_datasets,
-                model_datasets,
-                definition.output_directory,
-                **ilamb_kwargs,
-            )
+            with tool_activity(
+                definition,
+                prepare,
+                ILAMB_ACTIVITY,
+                tools=[ilamb3_version()],
+                environment=self._environment(),
+                track_outputs=True,
+            ) as call:
+                call.used = [*inputs, f"execution:{SETUP}"]
+                run.run_single_block(
+                    self.slug,
+                    ref_datasets,
+                    model_datasets,
+                    definition.output_directory,
+                    **ilamb_kwargs,
+                )
+            # The activity has its outputs once its block ended, and is logged with the step
+            derive_outputs(call, model_datasets)
+
+    def _environment(self) -> SoftwareEnvironment | None:
+        """Return the REF's Python environment, in which ilamb3 runs."""
+        try:
+            return self.provider.software_environment(("ilamb3",))
+        except (AttributeError, ValueError):
+            # Not registered with a provider, as in tests
+            return python_environment(("ilamb3",))
 
     def _agent(self) -> str:
         """Return the wrapper package that runs this diagnostic, as ``name==version``."""

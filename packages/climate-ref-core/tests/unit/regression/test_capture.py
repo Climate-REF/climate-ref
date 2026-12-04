@@ -13,7 +13,16 @@ from climate_ref_core.output_files import (
     PLACEHOLDER_TEST_DATA_DIR,
     PlaceholderMap,
 )
-from climate_ref_core.provenance import PROVENANCE_DOCUMENT, STEP_LOG, TIME_PLACEHOLDER
+from climate_ref_core.provenance import (
+    COMMIT_PLACEHOLDER,
+    ENVIRONMENT_PLACEHOLDER,
+    FRAGMENT_PLACEHOLDER,
+    PROVENANCE_DOCUMENT,
+    STEP_LOG,
+    TIME_PLACEHOLDER,
+    UUID_PLACEHOLDER,
+    read_run_uuid,
+)
 from climate_ref_core.pycmec.output import CMECOutput, OutputCV
 from climate_ref_core.regression.capture import (
     _redact_source_paths,
@@ -27,6 +36,7 @@ from climate_ref_core.regression.capture import (
 )
 from climate_ref_core.regression.manifest import COMMITTED_BUNDLE_FILES, NativeEntry, sha256_file
 from climate_ref_core.regression.store import NativeStore
+from climate_ref_core.software_environment import ENVIRONMENT_FILE
 
 
 def _seed_execution(scratch, fragment, *, output_dir, test_data_dir):
@@ -411,6 +421,52 @@ def test_redact_step_log(tmp_path):
     assert log.read_text().endswith("}\n")
 
 
+def test_redact_step_log_tool_activities(tmp_path):
+    # Tool activities nested in a step change from run to run like the step itself
+    log = tmp_path / STEP_LOG
+    activity = {
+        "name": "pmp/mean_climate_driver",
+        "started": "2026-11-30T10:00:00+00:00",
+        "ended": "2026-11-30T10:01:00+00:00",
+        "tools": ["pcmdi_metrics==3.9.2"],
+        "commits": {"pcmdi_metrics": "abc"},
+        "callbacks": ["climate-ref-ilamb==0.20.5"],
+        "environment": "software:conda/pmp-a0cd98ec",
+        "generated": ["out.nc"],
+    }
+    log.write_text(json.dumps(_step_record("", "") | {"activities": [activity]}) + "\n")
+
+    redact_step_log(log)
+
+    (redacted,) = [json.loads(line) for line in log.read_text().splitlines()]
+    assert redacted["activities"] == [
+        activity
+        | {
+            "started": TIME_PLACEHOLDER,
+            "ended": TIME_PLACEHOLDER,
+            "tools": ["pcmdi_metrics==<VERSION>"],
+            "commits": {"pcmdi_metrics": COMMIT_PLACEHOLDER},
+            "callbacks": ["climate-ref-ilamb==<VERSION>"],
+            "environment": ENVIRONMENT_PLACEHOLDER,
+        }
+    ]
+
+
+def test_redact_step_log_run_and_commits(tmp_path):
+    # Every run mints a new run UUID, and pinned commits change with the provider, like versions
+    log = tmp_path / STEP_LOG
+    step = _step_record("", "") | {"tools": ["esmvaltool==2.15.0"], "commits": {"esmvaltool": "edddf5f"}}
+    run_record = {"run": "0b0a3d4e-5f1f-4c3a-9d6e-2f6b1e8c7a90", "output_fragment": "pmp/x/abc"}
+    log.write_text(json.dumps(run_record) + "\n" + json.dumps(step) + "\n")
+
+    redact_step_log(log)
+
+    run, redacted = [json.loads(line) for line in log.read_text().splitlines()]
+    assert run == {"run": UUID_PLACEHOLDER, "output_fragment": FRAGMENT_PLACEHOLDER}
+    assert redacted["commits"] == {"esmvaltool": COMMIT_PLACEHOLDER}
+    assert read_run_uuid(tmp_path) is None
+
+
 def test_redact_step_log_versions(tmp_path):
     # A release bump changes these, which must not change the stored step log
     log = tmp_path / STEP_LOG
@@ -441,11 +497,18 @@ def test_copy_native_outputs_redacts_step_log(tmp_path):
             "ref_version": version,
         }
         (source / STEP_LOG).write_text(json.dumps(record) + "\n")
+        # The environment's snapshot differs between machines, so it is left out even when a glob matches it
+        (source / ENVIRONMENT_FILE).write_text(
+            json.dumps({"software:python/x": {"packages": {"a": version}}})
+        )
         destination = tmp_path / f"slot{run}"
 
-        copied = copy_native_outputs(source, destination, _FakeResult("bundle.json"), (STEP_LOG,))
+        copied = copy_native_outputs(
+            source, destination, _FakeResult("bundle.json"), (STEP_LOG, ENVIRONMENT_FILE)
+        )
 
         assert [p.as_posix() for p in copied] == ["bundle.json", STEP_LOG]
+        assert not (destination / ENVIRONMENT_FILE).exists()
         # The execution's own log keeps its times
         assert started in (source / STEP_LOG).read_text()
         digests.append(sha256_file(destination / STEP_LOG))

@@ -2,20 +2,32 @@
 W3C PROV documents that record how the outputs of an execution were made.
 
 Each execution writes one PROV-JSON document, :data:`PROVENANCE_DOCUMENT`, into its output directory.
-It holds the execution definition as the plan, the input datasets and files,
-one activity for each step the REF performed with the software that ran it,
-and what each step used and generated.
+It holds the diagnostic as the plan, the input datasets and files,
+one activity for each step the REF performed and for each call it made into a tool,
+with the software that ran them, and what each activity used and generated.
 
-Steps are logged while the execution runs (:func:`provenance_step`),
-because only the worker knows which software versions ran.
-The log, :data:`STEP_LOG`, is turned into the document when the result is built
+Steps are logged while the execution runs (:func:`provenance_step`, :func:`tool_activity`),
+because only the worker knows which software ran.
+The log, :data:`STEP_LOG`, starts with the UUID of the run (:func:`start_run`),
+and is turned into the document when the result is built
 (:class:`ExecutionProvenance`), which may happen later and in another directory,
 for example on reingest or a regression replay.
 
+Identifiers are qualified names in a few namespaces.
+Three are scoped by the run UUID and declared per document (:func:`execution_namespaces`):
+the execution's activities ``ref-activity:``, its files ``ref-entity:``,
+and anything else of the execution ``ref-execution:``.
+The others are shared by every execution:
+software agents and environments ``software:`` (:data:`SOFTWARE`),
+input datasets ``esgf:`` (:data:`ESGF`) or ``registry:`` (:data:`REGISTRY`),
+input files ``hdl:`` (:data:`HANDLE`) or their dataset's identifier followed by the file name,
+diagnostics ``ref-diagnostic:`` (:data:`DIAGNOSTIC`),
+and the REF's types and attributes ``ref:`` (:data:`REF`).
+
 [lineage][climate_ref_core.provenance.lineage] cuts the part of a document that explains one output.
 
-This module imports nothing else from climate-ref-core at runtime except [climate_ref_core.env],
-because [climate_ref_core.diagnostics] imports it.
+This module imports nothing else from climate-ref-core at runtime except
+[climate_ref_core.software_environment], because [climate_ref_core.diagnostics] imports it.
 """
 
 from __future__ import annotations
@@ -24,8 +36,9 @@ import datetime
 import importlib.metadata
 import json
 import re
+import uuid
 from collections import defaultdict
-from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
 from pathlib import Path
@@ -34,7 +47,7 @@ from urllib.parse import quote
 
 import attrs
 from loguru import logger
-from prov.constants import PROV, PROV_TYPE
+from prov.constants import PROV, PROV_LABEL, PROV_ROLE, PROV_TYPE
 from prov.identifier import Namespace, QualifiedName
 from prov.model import (
     ProvAssociation,
@@ -43,64 +56,216 @@ from prov.model import (
     ProvDerivation,
     ProvDocument,
     ProvElement,
+    ProvEntity,
     ProvGeneration,
     ProvMembership,
     ProvRecord,
     ProvRelation,
     ProvSpecialization,
     ProvStart,
+    ProvUsage,
 )
 
-from climate_ref_core.env import get_env
+from climate_ref_core.software_environment import (
+    DIRTY_SUFFIX,
+    ENVIRONMENT_FILE,
+    SoftwareEnvironment,
+    read_environments,
+    record_environment,
+    ref_commits,
+)
 
 if TYPE_CHECKING:
     from climate_ref_core.diagnostics import ExecutionDefinition
     from climate_ref_core.providers import DiagnosticProvider
 
 REF = Namespace("ref", "https://climate-ref.org/ns/")
-"""Vocabulary of the REF's own attributes and types, and data the REF manages outside executions."""
+"""
+Vocabulary of the REF's own types and attributes, such as ``ref:Dataset`` and ``ref:InputData``,
+and files the REF manages outside executions:
+``ref:cache/<cache>/<file>`` and ``ref:package/<package>/<file>``.
+The activity that made a cached file is ``ref:cache/<cache>/<file>/activity``.
+"""
 
-SOFTWARE = Namespace("ref-software", "https://climate-ref.org/software/")
-"""Software, identified as ``name==version``, and files that ship with it."""
+SOFTWARE = Namespace("software", "https://climate-ref.org/software/")
+"""
+Software agents, identified as ``name==version``,
+software environments, ``software:conda/<environment>`` and ``software:python/<hash>``
+(see [climate_ref_core.software_environment]),
+and files of installed software, such as ``software:conda/<environment>/bin/<file>``.
+"""
 
-DATASET = Namespace("ref-dataset", "https://climate-ref.org/datasets/")
-"""Input datasets, identified by their slug, and the files that belong to them."""
+ESGF = Namespace("esgf", "https://climate-ref.org/id/esgf/")
+"""
+Datasets published on ESGF (CMIP6, CMIP7, obs4MIPs), identified by their ``instance_id``.
+
+This is a namespace of identifiers, not a resolver: its URIs name datasets, but are not meant to be fetched.
+Files of these datasets without a handle are ``esgf:<instance_id>/<file name>``.
+"""
+
+REGISTRY = Namespace("registry", "https://climate-ref.org/id/registry/")
+"""
+Data the REF serves from its data registries rather than from ESGF.
+
+Datasets of other source types are ``registry:<source type>/<slug>`` and their files
+``registry:<source type>/<slug>/<file name>``, and files read from a registry directly
+are ``registry:<registry>/<key>``.
+Like :data:`ESGF`, this is a namespace of identifiers, not a resolver.
+"""
+
+HANDLE = Namespace("hdl", "https://hdl.handle.net/")
+"""Files with a ``tracking_id``, identified by its handle without the ``hdl:`` prefix."""
+
+DIAGNOSTIC = Namespace("ref-diagnostic", "https://climate-ref.org/diagnostics/")
+"""
+Diagnostics, the plans that executions follow, as ``<provider>/<diagnostic>@<version>``.
+
+The namespace does not depend on the execution,
+so the documents of every execution of a diagnostic version name the same plan.
+"""
+
+EXECUTION_URI = "https://climate-ref.org/execution/"
+"""
+Base of the namespaces of an execution, which continue with ``<run uuid>/``
+(see :func:`execution_namespaces`).
+
+These are identifiers, not addresses to fetch.
+"""
+
+EXECUTION_PREFIX = "ref-execution"
+"""Prefix of the namespace of what belongs to an execution and is neither an activity nor a file."""
+
+ACTIVITY_PREFIX = "ref-activity"
+"""Prefix of the namespace of an execution's activities."""
+
+ENTITY_PREFIX = "ref-entity"
+"""Prefix of the namespace of an execution's files."""
+
+EXECUTION_REFERENCE = "execution:"
+"""
+Prefix of a reference, in a step log, to something of the execution that is not a file,
+such as the settings a step prepared (:attr:`ProvenanceStep.settings`): ``execution:<name>`` is
+``ref-execution:<name>``.
+"""
+
+INPUT_DATA = REF["InputData"]
+"""Type of the files of an execution's input datasets."""
+
+INTERMEDIATE_DATA = REF["IntermediateData"]
+"""Type of the files an execution made on the way to its results, such as preprocessed or cached data."""
+
+RESULT_DATA = REF["ResultData"]
+"""Type of the files an execution's output bundle registers, and of the bundles themselves."""
+
+FIGURE = REF["Figure"]
+"""Type of the figures an execution's output bundle registers, which are also :data:`RESULT_DATA`."""
+
+DATASET_TYPE = REF["Dataset"]
+"""Type of an input dataset, which is also a ``prov:Collection`` of its files."""
+
+ESGF_SOURCE_TYPES = frozenset({"cmip6", "cmip7", "obs4mips"})
+"""Values of the source types whose datasets are published on ESGF, and so identified in :data:`ESGF`."""
 
 STEP_LOG = "ref_provenance_steps.jsonl"
-"""File in the output directory that logged steps are appended to, one JSON object per line."""
+"""
+File in the output directory that logged steps are appended to, one JSON object per line.
+
+The first line of a log written by :func:`start_run` is the run record,
+``{"run": "<run uuid>", "output_fragment": "<fragment>"}``,
+which :func:`read_run_record` reads and :func:`read_step_log` skips.
+"""
+
+RUN_RECORD = "run"
+"""Key of the line of the :data:`STEP_LOG` that holds the UUID of the run (see :func:`start_run`)."""
+
+RUN_FRAGMENT = "output_fragment"
+"""Key of the run record that holds the output fragment the run wrote to (see :func:`start_run`)."""
 
 PROVENANCE_DOCUMENT = "provenance.json"
 """File in the output directory that holds the execution's PROV-JSON document."""
 
-DEFAULT_BASE_URI = "https://climate-ref.org/deployments/unnamed/"
-"""Base of execution identifiers when ``REF_PROVENANCE_BASE_URI`` is not set."""
+RUN_PROVIDER_STEP = "run-provider"
+"""Name of the step that runs a provider's command, logged by command line diagnostics."""
 
-EXECUTION_PREFIX = "ref-execution"
-"""Prefix of the namespace of everything that belongs to one execution (see :class:`ExecutionProvenance`)."""
+BUILD_RESULT_STEP = "build-result"
+"""Name of the step that builds an execution's bundles from its outputs."""
 
-_PREFIXES: dict[str, Namespace] = {
-    "registry:": REF,
-    "cache:": REF,
-    "package:": SOFTWARE,
+REBUILD_RESULT_STEP = "rebuild-result"
+"""
+Name of the step that builds the bundles again from a run that wrote to another output fragment,
+as reingest does (see :attr:`ExecutionProvenance.build_step`).
+"""
+
+REF_LABEL_PREFIX = "ref/"
+"""Prefix of the labels and identifiers of the activities the REF performs, such as ``ref/run-provider``."""
+
+SOFTWARE_ENVIRONMENT = REF["SoftwareEnvironment"]
+"""Type of the software environment a tool activity ran in (see [climate_ref_core.software_environment])."""
+
+SETTINGS = REF["Settings"]
+"""Type of the settings a REF step prepared for the tools it calls (see :attr:`ProvenanceStep.settings`)."""
+
+CALLBACK_ROLE = REF["Callback"]
+"""
+Role of a REF wrapper whose code a tool ran, such as a transform ilamb3 calls
+(see :attr:`ToolActivity.callbacks`).
+"""
+
+_NAMESPACE_REFERENCES: dict[str, Namespace] = {
+    "registry:": REGISTRY,
+    "esgf:": ESGF,
+    "hdl:": HANDLE,
     "software:": SOFTWARE,
 }
 """
-Portable references to files outside the output directory, and the namespace each one belongs to.
+Portable references that are qualified names of these namespaces as they are written.
 
-``registry:<registry>/<file>`` is a file of a data registry,
-``cache:<cache>/<file>`` a file the REF derived and cached,
-``package:<name>==<version>/<file>`` a file that ships with a Python package,
+``registry:<registry>/<key>`` is a file of a data registry, ``esgf:<instance_id>/<file>`` and
+``registry:<source type>/<slug>/<file>`` a file of an input dataset's directory,
 and ``software:<root>/<file>`` a file of installed software such as a conda environment.
 """
 
-_DATASET_PREFIX = "ref-dataset:"
-"""Prefix that :meth:`ExecutionProvenance.relative` gives paths under an input dataset's directory."""
+_REF_REFERENCES = ("cache:", "package:")
+"""
+Portable references that are names in :data:`REF`.
+
+``cache:<cache>/<file>`` is a file the REF derived and cached,
+and ``package:<name>==<version>/<file>`` a file that ships with a Python package.
+"""
 
 TIME_PLACEHOLDER = "<TIME>"
 """
 Value that regression capture writes over the times in a step log, so that baselines are deterministic.
 
 Steps with this value get no times in the document.
+"""
+
+UUID_PLACEHOLDER = "<UUID>"
+"""
+Value that regression capture writes over the run UUID in a step log, so that baselines are deterministic.
+
+A run with this value has its UUID derived from the execution (see :func:`derived_run_uuid`).
+"""
+
+COMMIT_PLACEHOLDER = "<COMMIT>"
+"""
+Value that regression capture writes over the git commits in a step log.
+
+Software with this value gets no commit in the document.
+"""
+
+ENVIRONMENT_PLACEHOLDER = "<ENVIRONMENT>"
+"""
+Value that regression capture writes over the environment of a tool activity in a step log.
+
+An activity with this value used no environment in the document.
+"""
+
+FRAGMENT_PLACEHOLDER = "<OUTPUT_FRAGMENT>"
+"""
+Value that regression capture writes over the output fragment of the run record.
+
+A run with this value is built as if it wrote to the fragment it is built in.
 """
 
 
@@ -125,11 +290,6 @@ def _time(text: str) -> datetime.datetime | None:
         return datetime.datetime.fromisoformat(text)
     except ValueError:
         return None
-
-
-def base_uri() -> str:
-    """Return the base of this deployment's identifiers, ``REF_PROVENANCE_BASE_URI``, ending in ``/``."""
-    return get_env().str("REF_PROVENANCE_BASE_URI", DEFAULT_BASE_URI).rstrip("/") + "/"
 
 
 def ref_version() -> str:
@@ -157,6 +317,100 @@ def software_identifier(name_version: str) -> QualifiedName:
     return SOFTWARE[encode_local_name(name_version)]
 
 
+def diagnostic_identifier(provider: str, diagnostic: str, version: int | str) -> QualifiedName:
+    """
+    Return the identifier of a diagnostic version, the plan its executions follow.
+
+    Parameters
+    ----------
+    provider
+        Slug of the provider
+    diagnostic
+        Slug of the diagnostic
+    version
+        Version of the diagnostic
+
+    Returns
+    -------
+    :
+        ``ref-diagnostic:<provider>/<diagnostic>@<version>`` (see :data:`DIAGNOSTIC`)
+    """
+    return DIAGNOSTIC[f"{encode_local_name(provider)}/{encode_local_name(diagnostic)}@{version}"]
+
+
+def derived_run_uuid(output_fragment: str) -> uuid.UUID:
+    """
+    Return the UUID of a run that logged none, derived from its output fragment.
+
+    Runs logged before run UUIDs were, and step logs redacted for regression baselines,
+    get ``uuid5(NAMESPACE_URL, "https://climate-ref.org/execution/<output fragment>")``,
+    so that building the same execution again gives the same identifiers.
+    Output fragments are unique only within a deployment,
+    so two deployments may derive the same UUID for different executions.
+
+    Parameters
+    ----------
+    output_fragment
+        The execution's output fragment
+    """
+    return uuid.uuid5(uuid.NAMESPACE_URL, f"{EXECUTION_URI}{output_fragment}")
+
+
+@attrs.frozen
+class ExecutionNamespaces:
+    """The namespaces of one run of an execution (see :func:`execution_namespaces`)."""
+
+    execution: Namespace
+    """``ref-execution``: what belongs to the run and is neither an activity nor a file."""
+
+    activity: Namespace
+    """``ref-activity``: the run's activities."""
+
+    entity: Namespace
+    """``ref-entity``: the run's files, by their path in the output directory."""
+
+
+def execution_namespaces(run: uuid.UUID | str) -> ExecutionNamespaces:
+    """
+    Return the namespaces of a run, which its document declares.
+
+    | Prefix          | URI                                                     |
+    | --------------- | ------------------------------------------------------- |
+    | ``ref-execution`` | ``https://climate-ref.org/execution/<run uuid>/``          |
+    | ``ref-activity``  | ``https://climate-ref.org/execution/<run uuid>/activity/`` |
+    | ``ref-entity``    | ``https://climate-ref.org/execution/<run uuid>/entity/``   |
+
+    They depend on the run UUID alone, not on the deployment,
+    so documents of different executions and deployments can be combined.
+
+    Parameters
+    ----------
+    run
+        The run UUID
+    """
+    base = f"{EXECUTION_URI}{run}/"
+    return ExecutionNamespaces(
+        execution=Namespace(EXECUTION_PREFIX, base),
+        activity=Namespace(ACTIVITY_PREFIX, f"{base}activity/"),
+        entity=Namespace(ENTITY_PREFIX, f"{base}entity/"),
+    )
+
+
+def run_of_namespace(uri: str) -> str | None:
+    """
+    Return the run UUID of a ``ref-execution`` namespace URI, or None if it is not one.
+
+    Parameters
+    ----------
+    uri
+        A namespace URI, such as ``https://climate-ref.org/execution/<run uuid>/``
+    """
+    if not uri.startswith(EXECUTION_URI):
+        return None
+    local = uri.removeprefix(EXECUTION_URI).rstrip("/")
+    return str(_as_uuid(local)) if _as_uuid(local) is not None and "/" not in local else None
+
+
 def portable_identifier(reference: str) -> QualifiedName | None:
     """
     Return the identifier of a portable reference to a file outside the output directory.
@@ -168,21 +422,163 @@ def portable_identifier(reference: str) -> QualifiedName | None:
     Parameters
     ----------
     reference
-        A ``ref-dataset:<slug>/<file>``, ``registry:``, ``cache:``, ``package:`` or ``software:`` reference
+        A ``registry:``, ``esgf:``, ``hdl:`` or ``software:`` reference, which is the qualified name itself,
+        or a ``cache:`` or ``package:`` reference, which is ``ref:cache/...`` or ``ref:package/...``
 
     Returns
     -------
     :
         The identifier, or None if ``reference`` is not a portable reference
     """
-    if reference.startswith(_DATASET_PREFIX):
-        return DATASET[encode_local_name(reference.removeprefix(_DATASET_PREFIX))]
-    for prefix, namespace in _PREFIXES.items():
+    for prefix, namespace in _NAMESPACE_REFERENCES.items():
         if reference.startswith(prefix):
-            # registry:<name>/<file> becomes registry/<name>/<file> in the namespace
-            local = f"{prefix.removesuffix(':')}/{reference.removeprefix(prefix)}"
-            return namespace[encode_local_name(local)]
+            return namespace[encode_local_name(reference.removeprefix(prefix))]
+    for prefix in _REF_REFERENCES:
+        if reference.startswith(prefix):
+            # cache:<name>/<file> becomes ref:cache/<name>/<file>
+            return REF[encode_local_name(f"{prefix.removesuffix(':')}/{reference.removeprefix(prefix)}")]
     return None
+
+
+def dataset_reference(source_type: str, slug: str, instance_id: str | None = None) -> str:
+    """
+    Return the portable reference of an input dataset.
+
+    :func:`portable_identifier` turns it into the dataset's identifier.
+
+    Parameters
+    ----------
+    source_type
+        Value of the dataset's source type, such as ``cmip6``
+    slug
+        The dataset's slug
+    instance_id
+        The dataset's ESGF ``instance_id``, if it differs from the slug
+
+    Returns
+    -------
+    :
+        ``esgf:<instance_id>`` for a source type published on ESGF (:data:`ESGF_SOURCE_TYPES`),
+        otherwise ``registry:<source type>/<slug>``.
+        An obs4REF dataset, whose ``instance_id`` starts with ``obs4REF.``, is not on ESGF
+        even when it stands in for obs4MIPs data, so it is ``registry:obs4ref/<slug>``.
+    """
+    if (instance_id or slug).partition(".")[0] == "obs4REF":
+        source_type = "obs4ref"
+    if source_type in ESGF_SOURCE_TYPES:
+        return f"esgf:{instance_id or slug}"
+    return f"registry:{source_type}/{slug}"
+
+
+def file_handle(tracking_id: object) -> str | None:
+    """
+    Return the handle in a file's ``tracking_id``, without its ``hdl:`` prefix.
+
+    Parameters
+    ----------
+    tracking_id
+        The tracking id, which may be missing or not a handle
+
+    Returns
+    -------
+    :
+        The handle, or None if ``tracking_id`` is not a ``hdl:`` string
+    """
+    if not isinstance(tracking_id, str) or not tracking_id.strip().startswith("hdl:"):
+        return None
+    handle = tracking_id.strip().removeprefix("hdl:").strip()
+    return handle or None
+
+
+@attrs.frozen
+class InputDataset:
+    """An input dataset of an execution, with the identifiers of the dataset and its files."""
+
+    source_type: str
+    """Value of the dataset's source type."""
+
+    slug: str
+    """The dataset's slug."""
+
+    reference: str
+    """The dataset's portable reference (see :func:`dataset_reference`)."""
+
+    files: dict[str, QualifiedName]
+    """Paths of the dataset's files mapped to their identifiers."""
+
+    @property
+    def identifier(self) -> QualifiedName:
+        """Identifier of the dataset."""
+        identifier = portable_identifier(self.reference)
+        if identifier is None:  # pragma: no cover
+            raise ValueError(f"{self.reference!r} is not a portable reference")
+        return identifier
+
+
+def input_datasets(datasets: Any, tracking_ids: Mapping[str, str] | None = None) -> list[InputDataset]:
+    """
+    Identify the input datasets of an execution and their files.
+
+    A file of a dataset published on ESGF whose ``tracking_id`` is a handle is ``hdl:<handle>``.
+    The tracking id comes from the dataset's ``tracking_id`` column,
+    or else from ``tracking_ids``, such as those a provider read from the files.
+    Other files are the dataset's reference followed by ``/<file name>``.
+
+    Parameters
+    ----------
+    datasets
+        The execution's [ExecutionDatasetCollection][climate_ref_core.datasets.ExecutionDatasetCollection]
+    tracking_ids
+        Tracking ids of input files, by path, for files whose row has none
+
+    Returns
+    -------
+    :
+        The datasets
+    """
+    tracking_ids = tracking_ids or {}
+    found = []
+    for source_type, collection in datasets.items():
+        source = str(source_type.value)
+        frame = collection.datasets
+        for slug, rows in frame.groupby(collection.slug_column):
+            instance_ids = rows["instance_id"].dropna().tolist() if "instance_id" in rows else []
+            instance_id = str(instance_ids[0]) if instance_ids else None
+            reference = dataset_reference(source, str(slug), instance_id)
+            files: dict[str, QualifiedName] = {}
+            column = rows["tracking_id"] if "tracking_id" in rows else [None] * len(rows)
+            for path, tracking_id in zip(rows.get("path", ()), column):
+                handle = None
+                if reference.startswith("esgf:"):
+                    handle = file_handle(tracking_id) or file_handle(tracking_ids.get(str(path)))
+                identifier = (
+                    HANDLE[encode_local_name(handle)]
+                    if handle
+                    else portable_identifier(f"{reference}/{Path(path).name}")
+                )
+                if identifier is not None:  # pragma: no branch
+                    files[str(path)] = identifier
+            found.append(InputDataset(source, str(slug), reference, files))
+    return found
+
+
+def input_file_identifiers(datasets: Any) -> dict[str, QualifiedName]:
+    """
+    Return the identifiers of an execution's input files, as the execution's document names them.
+
+    Parameters
+    ----------
+    datasets
+        The execution's [ExecutionDatasetCollection][climate_ref_core.datasets.ExecutionDatasetCollection]
+
+    Returns
+    -------
+    :
+        Input file paths mapped to their identifiers (see :func:`input_datasets`)
+    """
+    return {
+        path: identifier for dataset in input_datasets(datasets) for path, identifier in dataset.files.items()
+    }
 
 
 def _without_directory(text: str, directory: Path) -> str:
@@ -197,32 +593,135 @@ def _without_directory(text: str, directory: Path) -> str:
     return re.sub(rf"{re.escape(str(directory))}(?![\w.-])", ".", text)
 
 
+def ref_label(name: str) -> str:
+    """
+    Return the label of an activity the REF performs, ``ref/<name>``.
+
+    The step log and :attr:`ExecutionProvenance.steps` keep the bare name;
+    the label and the activity's identifier, ``ref-activity:ref/<name>``, have the prefix.
+    A name that already has the prefix is returned as it is.
+
+    Parameters
+    ----------
+    name
+        Name of the activity, such as ``run-provider``
+    """
+    return name if name.startswith(REF_LABEL_PREFIX) else f"{REF_LABEL_PREFIX}{name}"
+
+
 def _pairs(values: Iterable[Sequence[str]]) -> list[tuple[str, str]]:
     """Convert ``(generated, used)`` pairs read from JSON, where they are lists, to tuples."""
     return [(generated, used) for generated, used in values]
 
 
 @attrs.define
-class ProvenanceStep:
-    """One thing the REF did during an execution."""
+class ActivityRecord:
+    """
+    What a logged activity did.
+
+    It is a step of the REF (:class:`ProvenanceStep`) or a call into a tool (:class:`ToolActivity`).
+    """
 
     name: str
-    """Name of the step, such as ``run-provider``, unique within an execution where possible."""
-
-    agent: str
-    """The wrapper package that did it, as ``name==version``."""
+    """Name of the activity, such as ``run-provider`` or ``ilamb3/run_single_block``."""
 
     started: str = attrs.field(factory=utc_now)
-    """When the step started, as an ISO 8601 time."""
+    """When the activity started, as an ISO 8601 time."""
 
     ended: str = ""
-    """When the step ended, as an ISO 8601 time, or empty while it runs."""
+    """When the activity ended, as an ISO 8601 time, or empty while it runs."""
+
+    tools: list[str] = attrs.field(factory=list)
+    """Tools the activity ran, as ``name==version``, e.g. ``ilamb3==2026.6.15``."""
+
+    commits: dict[str, str] = attrs.field(factory=dict)
+    """
+    Git commits of the software, by name (the part of ``name==version`` before ``==``).
+
+    Software of the activity with a commit gets it as ``ref:git_commit``,
+    and, when the commit ends in ``-dirty``, ``ref:git_dirty``.
+    A REF step records the commits of its wrapper and of climate-ref, when they are installed from git
+    (see [distribution_commit][climate_ref_core.software_environment.distribution_commit]).
+    The commit of a tool whose version is unknown can be recorded too, for the provider to use.
+    """
+
+    used: list[str] = attrs.field(factory=list)
+    """
+    Input file paths, paths relative to the output directory,
+    ``registry:``, ``package:``, ``software:`` and ``cache:`` references,
+    or ``execution:<name>`` for settings a step prepared (see :data:`EXECUTION_REFERENCE`).
+    """
+
+    generated: list[str] = attrs.field(factory=list)
+    """Paths of the files the activity wrote, relative to the output directory."""
+
+    derivations: list[tuple[str, str]] = attrs.field(factory=list, converter=_pairs)
+    """``(generated, used)`` pairs, for outputs that come from specific inputs."""
+
+    parameters: dict[str, str] = attrs.field(factory=dict)
+    """Settings of the activity, such as the command line it ran."""
+
+    @classmethod
+    def from_record(cls, record: Mapping[str, Any]) -> Any:
+        """
+        Read a logged record, ignoring fields a newer or older version may have written.
+
+        Parameters
+        ----------
+        record
+            One parsed line of the step log, or one activity of a step
+
+        Returns
+        -------
+        :
+            The record
+        """
+        known = {field.name for field in attrs.fields(cls)}
+        return cls(**{key: value for key, value in record.items() if key in known})
+
+
+@attrs.define
+class ToolActivity(ActivityRecord):
+    """
+    One call the REF made into a tool, such as a PMP driver or ilamb3's ``run_single_block``.
+
+    It is logged inside the REF step that made the call (:func:`tool_activity`),
+    and becomes the activity ``ref-activity:<name>``, labelled ``<name>``,
+    associated with its tools and informed by the step.
+    """
+
+    environment: str = ""
+    """
+    Reference of the software environment the tool ran in, such as ``software:conda/<environment>``,
+    or empty if it is unknown (see [climate_ref_core.software_environment]).
+    """
+
+    callbacks: list[str] = attrs.field(factory=list)
+    """
+    REF wrappers, as ``name==version``, whose code the tool ran, such as the transforms ilamb3 calls.
+
+    Each is associated with the activity in the role :data:`CALLBACK_ROLE`.
+    """
+
+
+def _tool_activities(values: Iterable[Any]) -> list[ToolActivity]:
+    """Convert the activities of a step, read from JSON as mappings, to :class:`ToolActivity`."""
+    return [
+        value if isinstance(value, ToolActivity) else ToolActivity.from_record(value)
+        for value in values
+        if isinstance(value, ToolActivity | Mapping)
+    ]
+
+
+@attrs.define
+class ProvenanceStep(ActivityRecord):
+    """One thing the REF did during an execution."""
+
+    agent: str = attrs.field(kw_only=True)
+    """The wrapper package that did it, as ``name==version``."""
 
     ref_version: str = attrs.field(factory=ref_version)
     """Version of climate-ref that ran the step."""
-
-    tools: list[str] = attrs.field(factory=list)
-    """Tools the step ran, as ``name==version``, e.g. ``ilamb3==2026.6.15``."""
 
     produces_data: bool = True
     """
@@ -232,47 +731,26 @@ class ProvenanceStep:
     unless no step of the execution produced data (see :attr:`ExecutionProvenance.cited`).
     """
 
-    used: list[str] = attrs.field(factory=list)
+    settings: dict[str, dict[str, str]] = attrs.field(factory=dict)
     """
-    Input file paths, paths relative to the output directory,
-    or ``registry:``, ``package:``, ``software:`` and ``cache:`` references.
+    Settings the step prepared that are not files, by name, with their attributes.
+
+    Each is the entity ``ref-execution:<name>``, a ``ref:Settings`` (:data:`SETTINGS`) generated by the step,
+    which its tool activities name in their ``used`` as ``execution:<name>``.
     """
 
-    generated: list[str] = attrs.field(factory=list)
-    """Paths of the files the step wrote, relative to the output directory."""
-
-    derivations: list[tuple[str, str]] = attrs.field(factory=list, converter=_pairs)
-    """``(generated, used)`` pairs, for outputs that come from one specific input."""
-
-    parameters: dict[str, str] = attrs.field(factory=dict)
-    """Settings of the step, such as the command line it ran."""
-
-    @classmethod
-    def from_record(cls, record: Mapping[str, Any]) -> ProvenanceStep:
-        """
-        Read a logged step, ignoring fields a newer version may have added.
-
-        Parameters
-        ----------
-        record
-            One parsed line of the step log
-
-        Returns
-        -------
-        :
-            The step
-        """
-        known = {field.name for field in attrs.fields(cls)}
-        return cls(**{key: value for key, value in record.items() if key in known})
+    activities: list[ToolActivity] = attrs.field(factory=list, converter=_tool_activities)
+    """The calls the step made into tools, in order (see :func:`tool_activity`)."""
 
 
-current_step: ContextVar[ProvenanceStep | None] = ContextVar("current_step", default=None)
+current_step: ContextVar[ActivityRecord | None] = ContextVar("current_step", default=None)
 """
-The step whose block is running in this context, set by :func:`provenance_step`.
+The step or tool activity whose block is running in this context,
+set by :func:`provenance_step` and :func:`tool_activity`.
 
-Code that the step calls, such as a transform run inside a provider's library,
-can add what it used or how it was configured to the step,
-without being passed the step.
+Code that the activity calls, such as a transform run inside a provider's library,
+can add what it used or how it was configured to it,
+without being passed the activity.
 """
 
 
@@ -297,6 +775,36 @@ def _file_states(directory: Path) -> dict[str, tuple[int, int]]:
     return states
 
 
+def _states_before(output: Path, name: str, track_outputs: bool) -> dict[str, tuple[int, int]] | None:
+    """Return the file states before a tracked block, or None if outputs are not tracked."""
+    if not track_outputs:
+        return None
+    try:
+        return _file_states(output)
+    except OSError:
+        logger.opt(exception=True).warning(f"Could not list the files in {output} before {name!r}")
+        return {}
+
+
+def _ref_distribution() -> str:
+    """Return the distribution whose version :func:`ref_version` reports."""
+    try:
+        importlib.metadata.version("climate-ref")
+    except importlib.metadata.PackageNotFoundError:
+        return "climate-ref-core"
+    return "climate-ref"
+
+
+def _step_commits(agent: str) -> dict[str, str]:
+    """Return the git commits of a step's wrapper and of climate-ref, by the names their agents have."""
+    wrapper = agent.partition("==")[0]
+    commits = ref_commits([wrapper])
+    commit = ref_commits([_ref_distribution()])
+    if commit:
+        commits["climate-ref"] = next(iter(commit.values()))
+    return commits
+
+
 @contextmanager
 def provenance_step(
     definition: ExecutionDefinition, name: str, *, agent: str, track_outputs: bool = False
@@ -304,7 +812,8 @@ def provenance_step(
     """
     Log a step the REF performs, for the execution's PROV document.
 
-    The block fills in what the step used and generated.
+    The block fills in what the step used and generated, the settings it prepared,
+    and the calls it made into tools (:func:`tool_activity`).
     Nothing is logged if it raises.
     With ``track_outputs``, every file the block creates or changes counts as generated,
     for tools that report no lineage of their own.
@@ -312,6 +821,8 @@ def provenance_step(
     Paths under the output directory are stored relative to it,
     so the log stays valid when reingest or a regression replay moves the directory.
 
+    The step records the git commits of its wrapper and of climate-ref
+    when they are installed from git (:attr:`ProvenanceStep.commits`).
     The step is appended to :data:`STEP_LOG` in the output directory.
     A failure to record the step is logged and does not fail the block.
 
@@ -332,20 +843,19 @@ def provenance_step(
         The step, for the block to fill in
     """
     output = definition.output_directory
-    before: dict[str, tuple[int, int]] = {}
-    if track_outputs:
-        try:
-            before = _file_states(output)
-        except OSError:
-            logger.opt(exception=True).warning(f"Could not list the files in {output} before {name!r}")
+    before = _states_before(output, name, track_outputs)
     step = ProvenanceStep(name=name, agent=agent)
+    try:
+        step.commits = _step_commits(agent)
+    except Exception:
+        logger.opt(exception=True).warning(f"Could not read the git commits for the {name!r} step")
     token = current_step.set(step)
     try:
         yield step
     finally:
         current_step.reset(token)
     try:
-        _finish_step(step, output, before if track_outputs else None)
+        _finish_step(step, output, before)
         output.mkdir(parents=True, exist_ok=True)
         with (output / STEP_LOG).open("a", encoding="utf-8") as stream:
             stream.write(json.dumps(attrs.asdict(step), sort_keys=True) + "\n")
@@ -353,9 +863,96 @@ def provenance_step(
         logger.exception(f"Could not record the provenance of the {name!r} step")
 
 
-def _finish_step(step: ProvenanceStep, output: Path, before: dict[str, tuple[int, int]] | None) -> None:
+def _tool_versions(
+    tools: Sequence[str], environment: SoftwareEnvironment | None
+) -> tuple[list[str], dict[str, str]]:
+    """Complete tools named without a version from the environment, with the commits it records."""
+    versions = []
+    commits = {}
+    for tool in tools:
+        name, separator, version = tool.partition("==")
+        if not separator and environment is not None:
+            version = environment.version(name) or ""
+        versions.append(f"{name}=={version}" if version else name)
+        commit = environment.commits.get(name) if environment is not None else None
+        if commit:
+            commits[name] = commit
+    return versions, commits
+
+
+@contextmanager
+def tool_activity(  # noqa: PLR0913
+    definition: ExecutionDefinition,
+    step: ProvenanceStep,
+    name: str,
+    *,
+    tools: Sequence[str] = (),
+    environment: SoftwareEnvironment | None = None,
+    track_outputs: bool = False,
+) -> Iterator[ToolActivity]:
     """
-    Complete a step after its block ran.
+    Log a call the REF makes into a tool, as an activity of the step that makes it.
+
+    The block fills in what the call used, generated and derived.
+    While it runs, the activity is :data:`current_step`, so code the tool calls back into,
+    such as the REF's transforms, reports into it.
+    When the block ends, the activity is added to the step's :attr:`ProvenanceStep.activities`;
+    nothing is added if it raises.
+    The environment, if given, is written to the output directory's
+    [ENVIRONMENT_FILE][climate_ref_core.software_environment.ENVIRONMENT_FILE]
+    and named by the activity, so a document built elsewhere can still describe it.
+    A failure to record any of this is logged and does not fail the block.
+
+    Parameters
+    ----------
+    definition
+        The execution
+    step
+        The REF step that makes the call, which informs the activity
+    name
+        Name of the activity, such as ``pmp/mean_climate_driver`` or ``ilamb3/run_single_block``
+    tools
+        The tools that run, as ``name==version``,
+        or by name alone to take the version and the commit from ``environment``
+    environment
+        Snapshot of the environment the tool runs in
+    track_outputs
+        Whether to record every file the block creates or changes in the output directory as generated
+
+    Yields
+    ------
+    :
+        The activity, for the block to fill in
+    """
+    output = definition.output_directory
+    activity = ToolActivity(name=name)
+    try:
+        activity.tools, activity.commits = _tool_versions(tools, environment)
+        if environment is not None:
+            record_environment(output, environment)
+            activity.environment = environment.reference
+    except Exception:
+        logger.opt(exception=True).warning(f"Could not record the environment of {name!r}")
+    before = _states_before(output, name, track_outputs)
+    token = current_step.set(activity)
+    try:
+        yield activity
+    finally:
+        current_step.reset(token)
+    try:
+        _finish_step(activity, output, before)
+        step.activities.append(activity)
+    except Exception:
+        logger.exception(f"Could not record the provenance of {name!r}")
+
+
+_UNTRACKED = frozenset({STEP_LOG, ENVIRONMENT_FILE})
+"""Files the REF writes into the output directory to record provenance, which no step generated."""
+
+
+def _finish_step(step: ActivityRecord, output: Path, before: dict[str, tuple[int, int]] | None) -> None:
+    """
+    Complete a step or tool activity after its block ran.
 
     Sets its end time, adds the files that changed since ``before`` when that is given,
     and makes paths under ``output`` relative to it.
@@ -363,7 +960,9 @@ def _finish_step(step: ProvenanceStep, output: Path, before: dict[str, tuple[int
     step.ended = utc_now()
     if before is not None:
         after = _file_states(output)
-        changed = [path for path, state in after.items() if before.get(path) != state and path != STEP_LOG]
+        changed = [
+            path for path, state in after.items() if before.get(path) != state and path not in _UNTRACKED
+        ]
         step.generated += [path for path in changed if path not in step.generated]
 
     def relative(text: str) -> str:
@@ -375,38 +974,215 @@ def _finish_step(step: ProvenanceStep, output: Path, before: dict[str, tuple[int
     step.parameters = {key: relative(value) for key, value in step.parameters.items()}
 
 
+def _as_uuid(text: object) -> uuid.UUID | None:
+    """Parse a logged UUID, or return None for an empty or redacted one."""
+    try:
+        return uuid.UUID(str(text)) if isinstance(text, str) else None
+    except ValueError:
+        return None
+
+
+def start_run(output_directory: Path, output_fragment: str | None = None) -> uuid.UUID:
+    """
+    Mint the UUID of a new run and write the run record as the first line of the :data:`STEP_LOG`.
+
+    [Diagnostic.run][climate_ref_core.diagnostics.Diagnostic.run] calls this right after
+    :func:`clear_step_log`.
+    The run UUID scopes the identifiers of the execution (see :func:`execution_namespaces`).
+    The output fragment tells a build in another fragment, such as a reingest, that it rebuilds the result
+    (see :attr:`ExecutionProvenance.build_step`).
+    A failure to write the record is logged, and the document then uses :func:`derived_run_uuid`.
+
+    Parameters
+    ----------
+    output_directory
+        The execution's output directory
+    output_fragment
+        The execution's output fragment, or None if it is unknown
+
+    Returns
+    -------
+    :
+        The run UUID
+    """
+    run = uuid.uuid4()
+    record = {RUN_RECORD: str(run)}
+    if output_fragment is not None:
+        record[RUN_FRAGMENT] = output_fragment
+    try:
+        output_directory.mkdir(parents=True, exist_ok=True)
+        with (output_directory / STEP_LOG).open("a", encoding="utf-8") as stream:
+            stream.write(json.dumps(record, sort_keys=True) + "\n")
+    except Exception:
+        logger.exception(f"Could not record the run UUID in {output_directory}")
+    return run
+
+
+def _is_run_record(record: object) -> bool:
+    """Whether a parsed line of the step log is the run record rather than a step."""
+    return isinstance(record, dict) and RUN_RECORD in record and "name" not in record
+
+
+def _read_records(output_directory: Path) -> list[Any]:
+    """Parse the lines of an output directory's :data:`STEP_LOG`, or return none if there is no log."""
+    log = output_directory / STEP_LOG
+    if not log.exists():
+        return []
+    lines = log.read_text(encoding="utf-8").splitlines()
+    return [json.loads(line) for line in lines if line.strip()]
+
+
+def read_run_record(output_directory: Path) -> dict[str, Any]:
+    """
+    Read the run record that :func:`start_run` logged.
+
+    Parameters
+    ----------
+    output_directory
+        The execution's output directory
+
+    Returns
+    -------
+    :
+        The record, or an empty one for a log without one, such as an older log
+    """
+    return next((dict(record) for record in _read_records(output_directory) if _is_run_record(record)), {})
+
+
+def read_run_uuid(output_directory: Path) -> uuid.UUID | None:
+    """
+    Read the run UUID that :func:`start_run` logged.
+
+    Parameters
+    ----------
+    output_directory
+        The execution's output directory
+
+    Returns
+    -------
+    :
+        The run UUID, or None for a log without one, such as an older or redacted log
+    """
+    return _as_uuid(read_run_record(output_directory).get(RUN_RECORD))
+
+
+def clear_step_log(output_directory: Path) -> None:
+    """
+    Remove an output directory's :data:`STEP_LOG`, so that a new run starts with an empty log.
+
+    Steps are appended to the log, so a run into a directory that still holds an earlier run's log,
+    such as a rerun of a test case without cleaning or a retry into the same folder,
+    would otherwise add the earlier run's steps to its document.
+    [Diagnostic.run][climate_ref_core.diagnostics.Diagnostic.run] calls this before executing;
+    code that calls ``execute`` directly should call it first too.
+    Building a result from an existing directory (reingest, regression replay) must not call it,
+    because the log is what the document is built from.
+
+    Parameters
+    ----------
+    output_directory
+        The execution's output directory
+    """
+    (output_directory / STEP_LOG).unlink(missing_ok=True)
+
+
+def read_step_log(output_directory: Path) -> list[ProvenanceStep]:
+    """
+    Read the steps in an output directory's :data:`STEP_LOG`, without its run record.
+
+    Parameters
+    ----------
+    output_directory
+        The execution's output directory
+
+    Returns
+    -------
+    :
+        The logged steps, in the order they were logged, or none if there is no log
+    """
+    return [
+        ProvenanceStep.from_record(record)
+        for record in _read_records(output_directory)
+        if not _is_run_record(record)
+    ]
+
+
 class ExecutionProvenance:
     """
     Builds the PROV document of one execution.
 
-    The document starts with the execution definition as a plan,
-    which holds the input datasets, which hold their files.
+    The document starts with the diagnostic as the plan (:data:`DIAGNOSTIC`),
+    and the input datasets (``prov:Collection``), which hold their files.
     Steps are added as activities (:meth:`add_step`),
-    either from the step log (:meth:`add_logged_steps`) or directly by the code that builds the result.
+    either from the step log (:meth:`add_logged_steps`) or directly by the code that builds the result,
+    each with the calls it made into tools (:meth:`add_tool_activity`).
     A provider's own PROV records can be copied in (:meth:`import_native`).
 
-    Identifiers of things that belong to the execution are in a namespace of their own,
-    below ``REF_PROVENANCE_BASE_URI``,
-    so that documents of different executions and deployments can be combined.
+    Identifiers of the execution are in the run's namespaces (:func:`execution_namespaces`):
+    files and directories are ``ref-entity:<path>`` (:meth:`id`),
+    activities ``ref-activity:<name>`` (:meth:`activity_id`), as ``ref/<step>`` for the REF's steps,
+    and other things of the execution ``ref-execution:<name>`` (:meth:`execution_id`).
+    The run UUID is the one :func:`start_run` logged, or :func:`derived_run_uuid` for a log without one.
+    Every activity the REF performs carries the facts of this execution (:attr:`execution_attributes`).
+
+    Parameters
+    ----------
+    definition
+        The execution
+    tracking_ids
+        Tracking ids of input files whose dataset row has none, by path,
+        such as those a provider's own records name (see :func:`input_datasets`)
     """
 
-    def __init__(self, definition: ExecutionDefinition) -> None:
+    def __init__(
+        self, definition: ExecutionDefinition, *, tracking_ids: Mapping[str, str] | None = None
+    ) -> None:
         self.definition = definition
         self.output_directory = definition.output_directory
-        fragment = definition.output_fragment().as_posix()
-        self.namespace = Namespace(EXECUTION_PREFIX, f"{base_uri()}executions/{encode_local_name(fragment)}/")
-        """Namespace of everything that belongs to this execution."""
+        self.fragment = definition.output_fragment().as_posix()
+        """The execution's output fragment."""
+
+        run = read_run_record(self.output_directory)
+        self.run_uuid: uuid.UUID = _as_uuid(run.get(RUN_RECORD)) or derived_run_uuid(self.fragment)
+        """
+        UUID of the run, which scopes the identifiers of the execution (see :func:`execution_namespaces`).
+
+        A reingest copies the step log, so it keeps the identifiers of the run.
+        """
+
+        logged = run.get(RUN_FRAGMENT)
+        self.run_fragment: str = (
+            logged if isinstance(logged, str) and logged and logged != FRAGMENT_PLACEHOLDER else self.fragment
+        )
+        """The output fragment the run wrote to, which differs from :attr:`fragment` after a reingest."""
+
+        self.namespaces = execution_namespaces(self.run_uuid)
+        """The run's namespaces."""
 
         self.document = ProvDocument()
         """The document being built."""
-        for namespace in (REF, SOFTWARE, DATASET, self.namespace):
+        # Declared first, so that a provider's namespace with the same prefix is the one renamed
+        for namespace in (
+            REF,
+            SOFTWARE,
+            ESGF,
+            REGISTRY,
+            HANDLE,
+            DIAGNOSTIC,
+            self.namespaces.execution,
+            self.namespaces.activity,
+            self.namespaces.entity,
+        ):
             self.document.add_namespace(namespace)
 
         self.input_files: dict[str, QualifiedName] = {}
         """Input file paths, as in the dataset catalog, mapped to their identifiers."""
 
         self.steps: dict[str, QualifiedName] = {}
-        """Names of the steps added so far mapped to their activities."""
+        """Names of the REF steps added so far mapped to their activities."""
+
+        self.tool_activities: dict[str, QualifiedName] = {}
+        """Names of the tool activities added so far mapped to their activities."""
 
         self.credited: set[str] = set()
         """Software, as ``name==version``, that ran steps producing data."""
@@ -414,7 +1190,26 @@ class ExecutionProvenance:
         self.ran: set[str] = set()
         """Every software agent added with :meth:`software`, as ``name==version``, credited or not."""
 
-        dataset_directories = self._add_definition()
+        self._environments: dict[str, dict[str, Any]] | None = None
+
+        self.execution_attributes: dict[QualifiedName, str] = {
+            REF["run"]: str(self.run_uuid),
+            REF["output_fragment"]: self.fragment,
+            REF["execution_group"]: definition.key,
+            REF["selectors"]: json.dumps(
+                {source: dict(selector) for source, selector in definition.datasets.selectors.items()},
+                sort_keys=True,
+            ),
+            REF["dataset_hash"]: definition.datasets.hash,
+        }
+        """
+        Facts of this execution, which every activity added with :meth:`add_step` carries:
+        the run UUID (``ref:run``), the output fragment (``ref:output_fragment``),
+        the execution group's key (``ref:execution_group``) and selectors (``ref:selectors``, as JSON),
+        and the hash of the input datasets (``ref:dataset_hash``).
+        """
+
+        dataset_directories = self._add_definition(tracking_ids or {})
         replacements = {
             f"{self.output_directory}/": "",
             **dataset_directories,
@@ -423,23 +1218,72 @@ class ExecutionProvenance:
         # Longest first, so a directory nested in another is replaced as a whole
         self._replacements = sorted(replacements.items(), key=lambda item: len(item[0]), reverse=True)
 
+    @property
+    def build_step(self) -> str:
+        """
+        Name of the step that builds the bundles in this document.
+
+        It is ``build-result``, or ``rebuild-result`` when the run wrote to another output fragment
+        (:attr:`run_fragment`), as after a reingest, which keeps the run UUID:
+        the rebuild is then a new activity of the run rather than the original build,
+        which its document does not hold.
+        """
+        return BUILD_RESULT_STEP if self.run_fragment == self.fragment else REBUILD_RESULT_STEP
+
     def id(self, name: str) -> QualifiedName:
         """
-        Return the identifier of something that belongs to this execution.
+        Return the identifier of a file of this execution, ``ref-entity:<name>``.
 
         Parameters
         ----------
         name
-            Local name, such as a path relative to the output directory
+            Path relative to the output directory
         """
-        return self.namespace[encode_local_name(name)]
+        return self.namespaces.entity[encode_local_name(name)]
+
+    def execution_id(self, name: str) -> QualifiedName:
+        """
+        Return the identifier of something of this execution that is neither an activity nor a file.
+
+        Parameters
+        ----------
+        name
+            Local name, such as ``esmvaltool/preprocessor/<name>``
+
+        Returns
+        -------
+        :
+            ``ref-execution:<name>``
+        """
+        return self.namespaces.execution[encode_local_name(name)]
+
+    def activity_id(self, name: str) -> QualifiedName:
+        """
+        Return the identifier of an activity of this execution, ``ref-activity:<name>``.
+
+        Parameters
+        ----------
+        name
+            Name of the activity, such as ``ref/build-result`` or ``esmvaltool/run``
+        """
+        return self.namespaces.activity[encode_local_name(name)]
+
+    def _unique_activity(self, name: str) -> QualifiedName:
+        """Return the identifier of a new activity, suffixed ``-2``, ``-3``, ... if the name was taken."""
+        identifier = self.activity_id(name)
+        count = 1
+        while self.document.get_record(identifier):
+            count += 1
+            identifier = self.activity_id(f"{name}-{count}")
+        return identifier
 
     def relative(self, text: str) -> str:
         """
         Replace every known absolute directory in ``text``, so no worker paths leak.
 
         The output directory is removed from paths below it and is itself replaced with ``.``,
-        input dataset directories become ``ref-dataset:<slug>/``,
+        input dataset directories become their datasets' references (see :func:`dataset_reference`),
+        such as ``esgf:<instance_id>/``,
         and the provider's software directories become the references of
         [provenance_roots][climate_ref_core.providers.DiagnosticProvider.provenance_roots].
         """
@@ -456,30 +1300,44 @@ class ExecutionProvenance:
         ----------
         path
             An input file path, a path that :meth:`relative` makes portable,
-            a ``registry:``, ``cache:``, ``package:`` or ``software:`` reference,
+            a portable reference (see :func:`portable_identifier`),
+            ``execution:<name>`` for something of the execution that is not a file,
             or a path relative to the output directory
         """
         if path in self.input_files:
             return self.input_files[path]
+        if path.startswith(EXECUTION_REFERENCE):
+            return self.execution_id(path.removeprefix(EXECUTION_REFERENCE))
         path = self.relative(path)
         identifier = portable_identifier(path)
         return identifier if identifier is not None else self.id(path)
 
-    def software(self, name_version: str, *, credit: bool = False) -> QualifiedName:
+    def software(
+        self, name_version: str, *, credit: bool = False, commit: str | None = None
+    ) -> QualifiedName:
         """
         Add a software agent and return its identifier.
 
         Parameters
         ----------
         name_version
-            The software, as ``name==version``
+            The software, as ``name==version``, or its name alone if its version is unknown
         credit
             Whether the software produced data, so that it is cited (see :attr:`credited`)
+        commit
+            The git commit the software was installed from, recorded as ``ref:git_commit``,
+            with ``ref:git_dirty`` if it ends in ``-dirty``, or None if it is unknown
         """
         self.ran.add(name_version)
         if credit:
             self.credited.add(name_version)
-        agent = self.document.agent(software_identifier(name_version), {PROV_TYPE: PROV["SoftwareAgent"]})
+        attributes: dict[QualifiedName, Any] = {PROV_TYPE: PROV["SoftwareAgent"]}
+        if commit and commit != COMMIT_PLACEHOLDER:
+            dirty = commit.endswith(DIRTY_SUFFIX)
+            attributes[REF["git_commit"]] = commit.removesuffix(DIRTY_SUFFIX)
+            if dirty:
+                attributes[REF["git_dirty"]] = True
+        agent = self.document.agent(software_identifier(name_version), attributes)
         return agent.identifier
 
     @property
@@ -496,9 +1354,15 @@ class ExecutionProvenance:
         """
         return set(self.credited or self.ran)
 
-    def _add_definition(self) -> dict[str, str]:
+    def _add_definition(self, tracking_ids: Mapping[str, str]) -> dict[str, str]:
         """
-        Add the execution definition as the plan every step follows, with each input dataset and file.
+        Add the diagnostic as the plan every step follows, and each input dataset and file.
+
+        The plan is ``ref-diagnostic:<provider>/<diagnostic>@<version>`` (:func:`diagnostic_identifier`),
+        with the provider, the diagnostic's slug, version and name as attributes,
+        so that every execution of the diagnostic version names the same plan.
+        Each dataset is a ``ref:Dataset`` and a ``prov:Collection`` of its files,
+        which are ``ref:InputData`` (see :func:`input_datasets` for their identifiers).
 
         Returns
         -------
@@ -507,39 +1371,93 @@ class ExecutionProvenance:
             to rewrite paths in command lines
         """
         definition = self.definition
-        plan = self.document.collection(
-            self.id("definition"),
+        diagnostic = definition.diagnostic
+        provider = diagnostic.provider.slug
+        plan = self.document.entity(
+            diagnostic_identifier(provider, diagnostic.slug, diagnostic.version),
             {
                 PROV_TYPE: PROV["Plan"],
-                REF["diagnostic"]: definition.diagnostic_full_slug,
-                REF["diagnostic_version"]: definition.diagnostic.version,
-                REF["dataset_hash"]: definition.datasets.hash,
+                PROV_LABEL: f"{provider}/{diagnostic.slug}@{diagnostic.version}",
+                REF["provider"]: provider,
+                REF["diagnostic"]: diagnostic.slug,
+                REF["diagnostic_version"]: diagnostic.version,
+                REF["diagnostic_name"]: diagnostic.name,
             },
         )
         self.plan = plan.identifier
-        """Identifier of the execution definition."""
+        """Identifier of the diagnostic version, the plan of the REF's steps."""
 
         directories = {}
-        for source_type, collection in definition.datasets.items():
-            for slug, rows in collection.datasets.groupby(collection.slug_column):
-                dataset = self.document.entity(
-                    DATASET[encode_local_name(str(slug))],
-                    {PROV_TYPE: REF["Dataset"], REF["source_type"]: source_type.value},
-                )
-                self.document.hadMember(plan, dataset)
-                for path in rows.get("path", ()):
-                    file = self.document.entity(DATASET[encode_local_name(f"{slug}/{Path(path).name}")])
-                    self.document.hadMember(dataset, file)
-                    self.input_files[str(path)] = file.identifier
-                    directories[f"{Path(path).parent}/"] = f"{_DATASET_PREFIX}{slug}/"
+        for found in input_datasets(definition.datasets, tracking_ids):
+            dataset = self.document.collection(
+                found.identifier,
+                [
+                    (PROV_TYPE, DATASET_TYPE),
+                    (REF["source_type"], found.source_type),
+                    (REF["slug"], found.slug),
+                ],
+            )
+            for path, identifier in found.files.items():
+                file = self.document.entity(identifier, {PROV_TYPE: INPUT_DATA})
+                self.document.hadMember(dataset, file)
+                self.input_files[path] = identifier
+                directories[f"{Path(path).parent}/"] = f"{found.reference}/"
         return directories
+
+    def add_types(self, path: str, *types: QualifiedName) -> QualifiedName:
+        """
+        Add types to a file, such as its role (:data:`RESULT_DATA`, :data:`FIGURE`, ...).
+
+        Parameters
+        ----------
+        path
+            The file, as for :meth:`reference`
+        types
+            The types to add
+
+        Returns
+        -------
+        :
+            Identifier of the file
+        """
+        identifier = self.reference(path)
+        self.document.entity(identifier, [(PROV_TYPE, type_) for type_ in types])
+        return identifier
+
+    def _add_usage(self, activity: Any, record: ActivityRecord) -> None:
+        """
+        Add what an activity used and generated.
+
+        Each generated file is derived from the inputs named in the record's derivations,
+        or from every file it used when it names none (not from ``execution:`` settings).
+        """
+        references = dict.fromkeys([*record.used, *(u for _, u in record.derivations)])
+        used = [self.reference(u) for u in references]
+        for identifier in used:
+            self.document.used(activity, self.document.entity(identifier))
+        files = [self.reference(u) for u in references if not u.startswith(EXECUTION_REFERENCE)]
+        sources: dict[str, list[QualifiedName]] = {}
+        for generated, source_path in record.derivations:
+            sources.setdefault(generated, []).append(self.reference(source_path))
+        for generated in dict.fromkeys([*record.generated, *sources]):
+            entity = self.document.entity(self.reference(generated))
+            self.document.wasGeneratedBy(entity, activity)
+            # Without explicit derivations, an output derives from every file the activity used
+            for source in sources.get(generated, files):
+                self.document.wasDerivedFrom(entity, source, activity)
 
     def add_step(self, step: ProvenanceStep) -> QualifiedName:
         """
-        Add a step as an activity, with the software that ran it and what it used and generated.
+        Add a step as an activity, with its software, what it used and generated, and its tool calls.
 
-        Each generated file is derived from the inputs named in the step's derivations,
-        or from everything the step used when it names none.
+        The activity is ``ref-activity:ref/<name>``, with ``-2``, ``-3``, ... appended
+        to a name already taken, so that rebuilding from the same log gives the same identifiers.
+        It is labelled ``ref/<name>`` (:func:`ref_label`),
+        and carries the step's parameters and the :attr:`execution_attributes`.
+        It is associated with the wrapper, following the plan, climate-ref and each tool the step itself ran,
+        each with its commit (:attr:`ProvenanceStep.commits`).
+        Each setting the step prepared (:attr:`ProvenanceStep.settings`) is an entity ``ref-execution:<name>``
+        that it generated, and each tool call is added with :meth:`add_tool_activity`.
 
         Parameters
         ----------
@@ -551,42 +1469,154 @@ class ExecutionProvenance:
         :
             Identifier of the activity
         """
-        key = step.name if step.name not in self.steps else f"{step.name}-{len(self.steps)}"
+        key = step.name
+        count = 1
+        while key in self.steps:
+            count += 1
+            key = f"{step.name}-{count}"
+        attributes: dict[Any, Any] = {
+            PROV_LABEL: ref_label(step.name),
+            **{REF[encode_local_name(k)]: self.relative(v) for k, v in step.parameters.items()},
+            **self.execution_attributes,
+        }
         activity = self.document.activity(
-            self.id(f"ref/{key}"),
-            _time(step.started),
-            _time(step.ended),
-            {REF[encode_local_name(k)]: self.relative(v) for k, v in step.parameters.items()},
+            self._unique_activity(ref_label(step.name)), _time(step.started), _time(step.ended), attributes
         )
         credit = step.produces_data
         ref = f"climate-ref=={step.ref_version}"
-        self.document.wasAssociatedWith(activity, self.software(step.agent, credit=credit), self.plan)
-        self.document.wasAssociatedWith(activity, self.software(ref, credit=credit))
+        for name_version, plan in ((step.agent, self.plan), (ref, None)):
+            commit = step.commits.get(name_version.partition("==")[0])
+            agent = self.software(name_version, credit=credit, commit=commit)
+            self.document.wasAssociatedWith(activity, agent, plan)
         for tool in step.tools:
-            self.document.wasAssociatedWith(activity, self.software(tool, credit=credit))
+            commit = step.commits.get(tool.partition("==")[0])
+            self.document.wasAssociatedWith(activity, self.software(tool, credit=credit, commit=commit))
 
-        used = [self.reference(u) for u in dict.fromkeys([*step.used, *(u for _, u in step.derivations)])]
-        for identifier in used:
-            self.document.used(activity, self.document.entity(identifier))
-        sources: dict[str, list[QualifiedName]] = {}
-        for generated, source_path in step.derivations:
-            sources.setdefault(generated, []).append(self.reference(source_path))
-        for generated in dict.fromkeys([*step.generated, *sources]):
-            entity = self.document.entity(self.reference(generated))
-            self.document.wasGeneratedBy(entity, activity)
-            # Without explicit derivations, an output derives from everything the step used
-            for source in sources.get(generated, used):
-                self.document.wasDerivedFrom(entity, source, activity)
+        for name, values in step.settings.items():
+            setting = self.document.entity(
+                self.execution_id(name),
+                [
+                    (PROV_TYPE, SETTINGS),
+                    *((REF[encode_local_name(k)], self.relative(str(v))) for k, v in values.items()),
+                ],
+            )
+            self.document.wasGeneratedBy(setting, activity)
+        self._add_usage(activity, step)
         self.steps[key] = activity.identifier
+        for tool_activity_record in step.activities:
+            self.add_tool_activity(tool_activity_record, activity.identifier)
         return activity.identifier
 
-    def add_logged_steps(self) -> None:
-        """Add every step in the output directory's :data:`STEP_LOG`, if there is one."""
-        log = self.output_directory / STEP_LOG
-        if log.exists():
-            for line in log.read_text(encoding="utf-8").splitlines():
-                if line.strip():
-                    self.add_step(ProvenanceStep.from_record(json.loads(line)))
+    def environment(self, reference: str) -> QualifiedName | None:
+        """
+        Add the software environment a tool ran in, as a ``ref:SoftwareEnvironment`` entity.
+
+        Its attributes come from the snapshot the worker wrote into the output directory
+        ([ENVIRONMENT_FILE][climate_ref_core.software_environment.ENVIRONMENT_FILE]):
+        the platform (``ref:platform``), the version of Python (``ref:python_version``),
+        the number of installed packages (``ref:package_count``),
+        the SHA-256 of their ``name==version`` list (``ref:packages_sha256``),
+        and the versions of the selected packages as ``ref:package/<name>``
+        (see [selected][climate_ref_core.software_environment.SoftwareEnvironment.selected]).
+        Without a snapshot the entity has its type only.
+
+        Parameters
+        ----------
+        reference
+            The environment's reference, such as ``software:conda/<environment>``
+
+        Returns
+        -------
+        :
+            Identifier of the environment, or None if ``reference`` is empty, redacted or not portable
+        """
+        identifier = (
+            portable_identifier(reference) if reference and reference != ENVIRONMENT_PLACEHOLDER else None
+        )
+        if identifier is None:
+            return None
+        if self._environments is None:
+            self._environments = read_environments(self.output_directory)
+        snapshot = self._environments.get(reference) or {}
+        attributes: list[tuple[Any, Any]] = [(PROV_TYPE, SOFTWARE_ENVIRONMENT)]
+        found = snapshot.get("packages")
+        packages: dict[str, Any] = found if isinstance(found, dict) else {}
+        if snapshot:
+            attributes += [
+                (REF["platform"], str(snapshot.get("platform", ""))),
+                (REF["python_version"], str(snapshot.get("python", ""))),
+                (REF["package_count"], len(packages)),
+                (REF["packages_sha256"], str(snapshot.get("packages_sha256", ""))),
+            ]
+            for name in snapshot.get("selected") or ():
+                if name in packages:
+                    attributes.append((REF[encode_local_name(f"package/{name}")], str(packages[name])))
+        self.document.entity(identifier, attributes)
+        return identifier
+
+    def add_tool_activity(
+        self, record: ToolActivity, informant: QualifiedName | None = None
+    ) -> QualifiedName:
+        """
+        Add a call into a tool as an activity.
+
+        The activity is ``ref-activity:<name>``, with ``-2``, ... for a name already taken,
+        and is labelled ``<name>``.
+        It is associated with each tool, following the plan, with the tool's commit,
+        and with each REF wrapper whose code the tool ran (:attr:`ToolActivity.callbacks`)
+        in the role :data:`CALLBACK_ROLE`.
+        It used its environment (:meth:`environment`) and what the record names,
+        generated the record's files, and was informed by the REF step that made the call.
+
+        Parameters
+        ----------
+        record
+            The tool activity
+        informant
+            The activity of the REF step that made the call
+
+        Returns
+        -------
+        :
+            Identifier of the activity
+        """
+        attributes: dict[Any, Any] = {
+            PROV_LABEL: record.name,
+            **{REF[encode_local_name(k)]: self.relative(v) for k, v in record.parameters.items()},
+        }
+        activity = self.document.activity(
+            self._unique_activity(record.name), _time(record.started), _time(record.ended), attributes
+        )
+        for tool in record.tools:
+            commit = record.commits.get(tool.partition("==")[0])
+            agent = self.software(tool, credit=True, commit=commit)
+            self.document.wasAssociatedWith(activity, agent, self.plan)
+        for callback in record.callbacks:
+            self.document.wasAssociatedWith(
+                activity, self.software(callback), other_attributes={PROV_ROLE: CALLBACK_ROLE}
+            )
+        environment = self.environment(record.environment)
+        if environment is not None:
+            self.document.used(activity, environment)
+        self._add_usage(activity, record)
+        if informant is not None:
+            self.document.wasInformedBy(activity, informant)
+        self.tool_activities.setdefault(record.name, activity.identifier)
+        return activity.identifier
+
+    def add_logged_steps(self, skip: Collection[str] = ()) -> None:
+        """
+        Add every step in the output directory's :data:`STEP_LOG`, if there is one.
+
+        Parameters
+        ----------
+        skip
+            Names of logged steps to leave out, such as steps that older versions logged
+            but that are now recorded differently
+        """
+        for step in read_step_log(self.output_directory):
+            if step.name not in skip:
+                self.add_step(step)
 
     def import_native(self, native: ProvDocument, rename: Callable[[Any], Any]) -> None:
         """
@@ -598,10 +1628,11 @@ class ExecutionProvenance:
             The provider's document
         rename
             Called with every identifier and attribute value,
-            to scope identifiers to the execution and remove absolute paths
+            to scope identifiers to the execution and remove absolute paths.
+            Attribute names are kept.
         """
-        for namespace in native.namespaces:
-            self.document.add_namespace(namespace)
+        # Only the namespaces the copied records still use are declared, as they are used,
+        # so a provider's namespace whose identifiers are all renamed is left out
         for record in native.get_records():
             self.document.new_record(
                 record.get_type(),
@@ -635,7 +1666,8 @@ class ExecutionProvenance:
 
 # For each relation: which formal argument is the subject,
 # and which arguments explain where the subject came from.
-# Usage is left out on purpose, so an output keeps only the inputs it was derived from.
+# Usage is left out on purpose, so an output keeps only the inputs it was derived from,
+# except the usage of context (see _CONTEXT_TYPES).
 _ANCESTOR_EDGES: dict[type[ProvRelation], tuple[int, tuple[int, ...]]] = {
     ProvDerivation: (0, (1, 2)),
     ProvGeneration: (0, (1,)),
@@ -646,6 +1678,9 @@ _ANCESTOR_EDGES: dict[type[ProvRelation], tuple[int, tuple[int, ...]]] = {
     ProvCommunication: (0, (1,)),
     ProvMembership: (1, (0,)),  # a member is explained by its collection, e.g. a file by its dataset
 }
+
+_CONTEXT_TYPES = frozenset({SOFTWARE_ENVIRONMENT, SETTINGS})
+"""Types of the entities an activity used that explain how it ran rather than what it read."""
 
 
 def lineage(document: ProvDocument, target: QualifiedName) -> ProvDocument:
@@ -658,6 +1693,9 @@ def lineage(document: ProvDocument, target: QualifiedName) -> ProvDocument:
     The activities that generated an ancestor are kept, but not everything they used,
     so an output keeps only the inputs it was derived from,
     and steps that came after the target are left out.
+    What an activity used as its context is kept, though:
+    the software environment it ran in (``ref:SoftwareEnvironment``)
+    and the settings a REF step prepared for it (``ref:Settings``).
 
     Parameters
     ----------
@@ -671,8 +1709,18 @@ def lineage(document: ProvDocument, target: QualifiedName) -> ProvDocument:
     :
         A new document with the kept records and all the namespaces of ``document``
     """
+    context = {
+        record.identifier
+        for record in document.get_records(ProvEntity)
+        if _CONTEXT_TYPES & set(record.get_attribute(PROV_TYPE))
+    }
     parents: dict[QualifiedName, set[QualifiedName]] = defaultdict(set)
     for relation in document.get_records(ProvRelation):
+        if isinstance(relation, ProvUsage):
+            activity, entity = (value for _, value in relation.formal_attributes[:2])
+            if isinstance(activity, QualifiedName) and entity in context:
+                parents[activity].add(entity)
+            continue
         rule = _ANCESTOR_EDGES.get(type(relation))
         if rule is None:
             continue

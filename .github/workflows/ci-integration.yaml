@@ -149,7 +149,10 @@ jobs:
         timeout-minutes: ${{ matrix.timeout || 60 }}
         run: |
           uv sync
+          # Keep only the outputs of failing cases: passing ESMValTool cases alone leave >30 GB,
+          # which the artifact upload cannot finish before its signed URL expires.
           uv run pytest packages/climate-ref-${{ matrix.provider }} -m test_cases --slow -v -r a \
+            -o tmp_path_retention_policy=failed \
             --basetemp=test-case-outputs --junitxml=test-case-results.xml
       - name: Upload test case outputs
         uses: actions/upload-artifact@v7

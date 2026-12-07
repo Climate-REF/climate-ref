@@ -21,6 +21,57 @@ from the examples given in that link.
 
 <!-- towncrier release notes start -->
 
+## climate-ref 0.21.0 (2026-12-07)
+
+### Breaking Changes
+
+- Removed `ConvertedCMIP7Request` (`climate_ref_core.esgf.cmip7_converted`), which built CMIP7 test data from CMIP6 data.
+
+  Removed `climate_ref_core.cmip6_to_cmip7` and with it the conversion of CMIP6 data to CMIP7 and the bundled CMIP7 Data Request mappings (`DReqVariableMapping`, `get_dreq_entry`). ILAMB diagnostics now name the CMIP7 branded variable of each model variable in `CMIP7_BRANDED_VARIABLES`, and fail to load if one is missing. ([#1070](https://github.com/Climate-REF/climate-ref/pull/1070))
+
+### Diagnostic Changes
+
+- `esmvaltool/cloud-scatterplots-cli-ta`, `esmvaltool/cloud-scatterplots-clivi-lwcre`, `esmvaltool/cloud-scatterplots-clt-swcre` and `esmvaltool/cloud-scatterplots-clwvi-pr` (version 2), `esmvaltool/regional-historical-annual-cycle` and `esmvaltool/regional-historical-timeseries` (version 3), `pmp/enso_proc` and `pmp/enso_tel` (version 4): Grouped CMIP7 inputs across grid labels, so models that publish these variables on different grids are no longer skipped or run with only some of them. ([#1070](https://github.com/Climate-REF/climate-ref/pull/1070))
+- `ilamb/mrsos-wangmao`, `ilamb/thetao-woa2023-surface` and `ilamb/so-woa2023-surface` (version unchanged): Where a model publishes several of the accepted variables, the execution now only takes the one the diagnostic uses (the top 10 cm `mrsos`, the surface fields `tos` and `sos`). Filtering this at solve level rather than during execution removes the need to rerun executions when unused data changes. CMIP7 soil moisture executions that failed when a model published both `mrsol` variants now succeed. ([#1070](https://github.com/Climate-REF/climate-ref/pull/1070))
+- `ilamb/emp-gleamgpcp2.3` (version 3): Fixed the model side comparing evaporation instead of evaporation minus precipitation; it is now computed from the model's `evspsbl` and `pr`, and models without `pr` are no longer selected. ([#1071](https://github.com/Climate-REF/climate-ref/pull/1071))
+
+### Features
+
+- Added the `SelectPreferredFacet` constraint, which keeps only the most preferred of several interchangeable facet values, e.g. `tos` over `thetao` when a model publishes both. ILAMB diagnostics list the model variables they accept, most preferred first, in `model_variables` (replacing `alternate_vars`) as CMIP6 variable IDs, e.g. `mrsos` and `mrsol`. ([#1070](https://github.com/Climate-REF/climate-ref/pull/1070))
+- Test cases can now be marked as expected to fail with `TestCase(xfail="reason")`, e.g. while no matching data is published. `ref test-cases fetch --strict` then tolerates their data not being found, `mint`, `run`, `replay` and the CI gate skip them, and their regression tests are marked as strict `xfail`. When data resolves for such a case that has no committed catalog, `ref test-cases fetch` reports it, and fails with `--strict`, so the mark can be removed. ([#1070](https://github.com/Climate-REF/climate-ref/pull/1070))
+
+### Improvements
+
+- Every file an execution writes is now copied to the results directory, also when it fails, so the logs and partial outputs show how far it got.
+  Symlinks to input data are not copied, and providers can exclude large intermediate files: ESMValTool leaves out preprocessed data and `resource_usage.txt`, PMP leaves out the inputs it joins for ENSO.
+  A successful execution whose provider is not installed where its result is handled is now marked as failed. ([#1052](https://github.com/Climate-REF/climate-ref/pull/1052))
+- Added a "Diagnostic Changes" section to the release notes.
+  It lists the diagnostics that were added or had their version bumped, which are the ones a release will rerun. ([#1056](https://github.com/Climate-REF/climate-ref/pull/1056))
+- The CMIP7 test cases now use CMIP7 data published on ESGF (mostly ACCESS-ESM1-6) instead of CMIP6 data converted to CMIP7, and `esmvaltool/zero-emission-commitment` and `esmvaltool/transient-climate-response-emissions` gained CMIP7 test cases. Three are marked as expected to fail: `ilamb/amoc-rapid` until CMIP7 `msftm` is published, `esmvaltool/transient-climate-response-emissions` until `fco2antt` is published for `esm-flat10`, and `esmvaltool/ozone-zonal` until ESMValCore can compare CMIP7 `o3` with observations. ([#1070](https://github.com/Climate-REF/climate-ref/pull/1070))
+
+### Bug Fixes
+
+- Fixed ESMValTool executions registering their results page and provenance log by absolute scratch paths instead of paths relative to the execution.
+  Fixed reingest copying the input data an execution links to via symlinks.
+  Fixed `ref executions reingest` rebuilding each group from its oldest execution, which brought back outdated results and skipped groups whose first run failed. It now uses the newest execution whose scratch directory still exists, and warns when that is not the group's newest execution. ([#1052](https://github.com/Climate-REF/climate-ref/pull/1052))
+- Reverted the pmp cmip7 catalogs for the regression baselines that were created from a stale cache.
+  Added `--strict` to the minting workflow so this does not happen again. ([#1067](https://github.com/Climate-REF/climate-ref/pull/1067))
+- Fixed ILAMB failing on CMIP7 soil moisture when a model publishes both `mrsol` variants (top 10 cm and all layers); it now uses the top 10 cm, as it does for CMIP6 `mrsos`.
+  Fixed the cloud scatterplots, regional historical annual cycle and time series, and PMP ENSO diagnostics finding no or incomplete CMIP7 inputs when a model publishes their variables on different grids. ([#1070](https://github.com/Climate-REF/climate-ref/pull/1070))
+- Fixed the ILAMB evaporation minus precipitation diagnostic (`emp-gleamgpcp2.3`) scoring the model's evaporation against the reference's evaporation minus precipitation. ILAMB `related_vars` are now all required of a model, not just one of them. ([#1071](https://github.com/Climate-REF/climate-ref/pull/1071))
+- Fixed conda-based providers continuing to launch micromamba from their previous location after their conda prefix was changed. ([#1072](https://github.com/Climate-REF/climate-ref/pull/1072))
+- A provider conda environment whose creation was interrupted, e.g. by a cancelled job or a failed pip install, is now recreated by `ref providers setup` instead of being reused without its pip packages. ([#1079](https://github.com/Climate-REF/climate-ref/pull/1079))
+- Mark ozone tests as expected to fail while there is not observation data available for them. ([#1085](https://github.com/Climate-REF/climate-ref/pull/1085))
+
+### Improved Documentation
+
+- Fixed the "Using pre-computed results" notebook, which broke after the API stopped listing execution groups in the diagnostic summary. ([#1067](https://github.com/Climate-REF/climate-ref/pull/1067))
+
+### Trivial/Internal Changes
+
+- [#1057](https://github.com/Climate-REF/climate-ref/pull/1057), [#1071](https://github.com/Climate-REF/climate-ref/pull/1071), [#1072](https://github.com/Climate-REF/climate-ref/pull/1072), [#1079](https://github.com/Climate-REF/climate-ref/pull/1079), [#1079](https://github.com/Climate-REF/climate-ref/pull/1079), [#1079](https://github.com/Climate-REF/climate-ref/pull/1079), [#1079](https://github.com/Climate-REF/climate-ref/pull/1079), [#1086](https://github.com/Climate-REF/climate-ref/pull/1086)
+
+
 ## climate-ref 0.20.5 (2026-11-12)
 
 ### Bug Fixes

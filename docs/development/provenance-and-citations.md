@@ -75,26 +75,36 @@ a failure there is logged.
 `ExecutionProvenance(definition)` builds the document:
 
 - The plan is the diagnostic version, `ref-diagnostic:<provider>/<diagnostic>@<version>` (`diagnostic_identifier()`),
-  a `prov:Plan` with `ref:provider`, `ref:diagnostic`, `ref:diagnostic_version` and `ref:diagnostic_name`.
+  a `prov:Plan` with `ref:provider`, `ref:diagnostic`, `ref:diagnostic_version` and the name as `dcterms:title`.
   Every execution of that version names the same plan, so documents merge on it.
   A dataset is a `ref:Dataset` and a `prov:Collection` with `ref:slug` and `ref:source_type`, holding its files;
   `input_datasets()` names datasets and files (see below), also for code outside the document such as ILAMB's cache.
 - The run UUID (`run_uuid`) is the logged one, or for logs without one (older runs, logs redacted for
-  regression baselines) `derived_run_uuid()`: `uuid5(NAMESPACE_URL, "https://climate-ref.org/execution/<fragment>")`.
+  regression baselines) `derived_run_uuid()`: `uuid5(NAMESPACE_URL, "https://climate-ref.org/id/execution/<fragment>")`.
   Output fragments are unique only per deployment, so a derived UUID is too.
 - `add_step()` adds `ref-activity:ref/<name>` labelled `ref/<name>`
-  (the step log and `provenance.steps` keep the bare name), with times, `ref:<parameter>` attributes and the
+  (the step log and `provenance.steps` keep the bare name), with times, `ref-param:<parameter>` attributes and the
   `execution_attributes`, associated with the wrapper (following the plan), `climate-ref==<version>` and any
   `tools` the step ran itself, each with its commit. Each of its `settings` is a `ref:Settings` entity
-  `ref-execution:<name>` it generated. Its tool activities follow (`add_tool_activity()`).
-- `add_tool_activity()` adds `ref-activity:<name>` labelled `<name>`, associated with each tool following the plan,
+  `ref-execution:<name>` it generated, with `ref-param:<name>` attributes. Its tool activities follow
+  (`add_tool_activity()`).
+- Parameters and settings are free-form, so they are in their own namespace, `ref-param:`, apart from the fixed
+  `ref:` terms. A string is kept as it is; any other value the log holds (a mapping, a list, a number) is written as
+  JSON typed `rdf:JSON` (`attribute_value()`), as are the REF's own JSON attributes (`json_value()`).
+- A software agent (`software()`, `software_attributes()`) states its name and version as `schema:name` and
+  `schema:softwareVersion`, so readers need not parse `name==version`; an unknown or redacted version is left out.
+- `add_tool_activity()` adds `ref-activity:<name>` labelled `<name>`, with `ref-param:<parameter>` attributes,
+  associated with each tool following the plan,
   credited, and with each of its `callbacks` (REF wrappers whose code the tool ran) in the role `ref:Callback`.
   It used its environment (`environment()`) and was informed by the step that made the call.
   It carries no `execution_attributes`; those are on the REF's steps.
 - A second activity with a name already used gets `-2`, `-3`, ... in log order, so rebuilding gives the same ids.
-- A generated file derives from its `derivations`, or from every file the activity used (not `execution:` settings).
+- A generated file derives from its `derivations`, or from every file the activity used that holds data:
+  not `execution:` settings, nor files that ship with a package (`ref-package:`, such as PMP's parameter files),
+  which configure the activity rather than feed it.
 - The execution's facts are on every REF step, rather than on one main step:
-  `ref:run`, `ref:output_fragment`, `ref:execution_group` (the group key), `ref:selectors` (JSON) and `ref:dataset_hash`.
+  `ref:run`, `ref:output_fragment`, `ref:execution_group` (the group key), `ref:selectors` (`rdf:JSON`) and
+  `ref:dataset_hash`.
 - `add_logged_steps()` reads the step log (`read_step_log()`); `import_native()` copies another document's records
   through a rename function, declaring only the namespaces the renamed records still use.
 - `add_types(path, *types)` adds types, such as roles, to a file.
@@ -149,10 +159,10 @@ describe it: platform (conda subdir or `sysconfig.get_platform()`), Python versi
 (`conda-meta/*.json` plus the `site-packages` dist-info conda does not know; `importlib.metadata` for the REF),
 their SHA-256, the selected packages and the tools' commits.
 The document's `ref:SoftwareEnvironment` entity has `ref:platform`, `ref:python_version`, `ref:package_count`,
-`ref:packages_sha256` and `ref:package/<name>` for the selected packages only:
+`ref:packages_sha256` and `ref:packages`, the versions of the selected packages only, as a JSON object by name:
 the tools, their direct dependencies (conda `depends`, `Requires-Dist` without extras) and a core stack
 (Python, numpy, scipy, pandas, xarray, dask, netCDF and HDF5, cftime, matplotlib).
-Listing every package would add 290-490 attributes per environment (ESMValTool 489, PMP 392, the REF 290),
+Listing every package would add 290-490 packages per environment (ESMValTool 489, PMP 392, the REF 290),
 12-20 kB of PROV-JSON on documents of 110-140 kB; the selection keeps 78, 32 and 22 (1.4-3.7 kB),
 the hash still tells environments apart, and the full list stays in `ref_environment.json` (9-15 kB).
 
@@ -160,19 +170,35 @@ the hash still tells environments apart, and the full list stays in `ref_environ
 
 | Prefix            | URI                                                      | Identifies                                       |
 | ----------------- | -------------------------------------------------------- | ------------------------------------------------ |
-| `ref-activity:`   | `https://climate-ref.org/execution/<run uuid>/activity/` | The run's activities: `ref/write-recipe`, `esmvaltool/run`, `esmvaltool/task/<task>`, `pmp/<driver>`, `ilamb3/run_single_block` |
-| `ref-entity:`     | `https://climate-ref.org/execution/<run uuid>/entity/`   | The run's files by path: `recipe.yml`, `executions/recipe/plots/x.png` |
-| `ref-execution:`  | `https://climate-ref.org/execution/<run uuid>/`          | Other things of the run: `ilamb/setup`, `esmvaltool/preprocessor/<name>` |
-| `ref:`            | `https://climate-ref.org/ns/`                            | Vocabulary (types, attributes); `cache/…` and `package/…` files; `cache/<cache>/<file>/activity` |
-| `software:`       | `https://climate-ref.org/software/`                      | Agents `<name>==<version>`; environments `conda/<env>`, `python/<hash>`; installed files `conda/<env>/…` |
-| `esgf:`           | `https://climate-ref.org/id/esgf/`                       | ESGF datasets (CMIP6, CMIP7, obs4MIPs) by `instance_id`; their files without a handle as `<instance_id>/<file>` |
-| `registry:`       | `https://climate-ref.org/id/registry/`                   | Other datasets as `<source type>/<slug>`, their files as `…/<file>`; registry files as `<registry>/<key>` |
-| `hdl:`            | `https://hdl.handle.net/`                                | Input files with a `tracking_id` handle, without `hdl:` |
-| `ref-diagnostic:` | `https://climate-ref.org/diagnostics/`                   | Plans: diagnostic versions as `<provider>/<diagnostic>@<version>` |
-| `ref-query:`      | `https://climate-ref.org/query/<digest>/`                | A chart read: `activity/query-values`           |
+Terms are in two hash namespaces below `https://climate-ref.org/ns`, so that one page can define them at anchors:
+
+| Prefix            | URI                                                      | Holds                                            |
+| ----------------- | -------------------------------------------------------- | ------------------------------------------------ |
+| `ref:`            | `https://climate-ref.org/ns#`                            | Fixed vocabulary: types, roles and attributes    |
+| `ref-param:`      | `https://climate-ref.org/ns/param#`                      | Free-form parameters and settings of steps, tool activities, settings entities and cached files |
+| `schema:`         | `https://schema.org/`                                    | `schema:name`, `schema:softwareVersion` of software agents |
+| `dcterms:`        | `http://purl.org/dc/terms/`                              | `dcterms:title` of plans, `dcterms:bibliographicCitation` of reference files, `dcterms:identifier` (DOIs, when served) |
+
+Things the REF names are below `https://climate-ref.org/id/` (`ID_URI`), so one rule on the web server can explain them:
+
+| Prefix            | URI                                                         | Identifies                                       |
+| ----------------- | ----------------------------------------------------------- | ------------------------------------------------ |
+| `ref-activity:`   | `https://climate-ref.org/id/execution/<run uuid>/activity/` | The run's activities: `ref/write-recipe`, `esmvaltool/run`, `esmvaltool/task/<task>`, `pmp/<driver>`, `ilamb3/run_single_block` |
+| `ref-entity:`     | `https://climate-ref.org/id/execution/<run uuid>/entity/`   | The run's files by path: `recipe.yml`, `executions/recipe/plots/x.png` |
+| `ref-execution:`  | `https://climate-ref.org/id/execution/<run uuid>/`          | Other things of the run: `ilamb/setup`, `esmvaltool/preprocessor/<name>` |
+| `software:`       | `https://climate-ref.org/id/software/`                      | Agents `<name>==<version>`; environments `conda/<env>`, `python/<hash>`; installed files `conda/<env>/…` |
+| `esgf:`           | `https://climate-ref.org/id/esgf/`                          | ESGF datasets (CMIP6, CMIP7, obs4MIPs) by `instance_id`; their files without a handle as `<instance_id>/<file>` |
+| `registry:`       | `https://climate-ref.org/id/registry/`                      | Other datasets as `<source type>/<slug>`, their files as `…/<file>`; registry files as `<registry>/<key>` |
+| `ref-diagnostic:` | `https://climate-ref.org/id/diagnostic/`                    | Plans: diagnostic versions as `<provider>/<diagnostic>@<version>` |
+| `ref-cache:`      | `https://climate-ref.org/id/cache/`                         | Cached files as `<cache>/<file>`, which outlive the run, and the activities that made them, `<cache>/<file>/activity` |
+| `ref-package:`    | `https://climate-ref.org/id/package/`                       | Files that ship with a package, as `<name>==<version>/<file>` |
+| `ref-query:`      | `https://climate-ref.org/id/query/<digest>/`                | A chart read: `activity/query-values`           |
+| `hdl:`            | `https://hdl.handle.net/`                                   | Input files with a `tracking_id` handle, without `hdl:` |
 
 `execution_namespaces(run)` gives the three run namespaces; nothing depends on the deployment.
 All URIs are identifiers, not resolvers: they are not meant to be fetched.
+Documents written before these namespaces (`/execution/`, `/software/`, `/diagnostics/`, `ns/`) are not read as
+recorded; `current_identifier()` maps their identifiers, for records that outlive a run, such as a cache's.
 A chart read (`reader.provenance.for_values`) is `ref-query:activity/query-values`, labelled `ref/query-values`,
 whose digest covers the executions and the query; it uses each execution's files in that run's `ref-entity`
 namespace, so the prefixes of all but the first run are numbered (`ref-entity_1`, ...).
@@ -191,7 +217,7 @@ obs4REF datasets are `registry:obs4ref/<slug>` even under the obs4MIPs source ty
 
 Steps name files outside the output directory by portable references, which `portable_identifier()` maps:
 `registry:`, `esgf:`, `hdl:` and `software:` references are the qualified names as written,
-`cache:<cache>/<file>` and `package:<name>==<version>/<file>` become `ref:cache/…` and `ref:package/…`,
+`cache:<cache>/<file>` and `package:<name>==<version>/<file>` become `ref-cache:…` and `ref-package:…`,
 and `execution:<name>` is `ref-execution:<name>`.
 `relative()` turns input dataset directories into their dataset's reference, such as `esgf:<instance_id>/`.
 `DiagnosticProvider.provenance_roots()` maps the provider's package directory to `package:`;
@@ -298,32 +324,45 @@ and one tool activity, informed by it, for each call into the tool, associated w
   with one `pmp/<driver>` tool activity (`pmp_activity_name`: the first `*.py` of the command, without suffix,
   such as `pmp/mean_climate_driver` or `pmp/enso_driver`) that used the inputs, the parameter files
   (`package:climate-ref-pmp==<version>/params/<file>`) and `software:conda/<pmp env>`, and generated what it wrote.
+  Its outputs derive from the inputs, not from the parameter files (see above).
   `compute-metrics` generated `obs_dict.json`, which the REF writes for the driver;
-  `pmp/mean_climate_driver` used the climatology `pmp/pcmdi_compute_climatologies` generated, which is
-  intermediate data. `build_pmp_provenance` associates each driver run with `pcmdi_metrics==<version>`:
+  `pmp/mean_climate_driver` used the climatology files (`*.nc`) `pmp/pcmdi_compute_climatologies` generated,
+  which are intermediate data, but not the figure of the climatology it also drew. `build_pmp_provenance` associates each driver run with `pcmdi_metrics==<version>`:
   the logged version, or PMP's own provenance block when none was logged or it was redacted,
-  with the libraries PMP reports as `ref:dependency/<package>` attributes.
+  with the libraries PMP reports, by name, as the JSON attribute `ref:dependencies`.
 - **ILAMB.** `ref/prepare-inputs` resolves the sources and reference files, builds the data frames, options and
   region masks, and writes nothing to disk, so it generated `ref-execution:ilamb/setup` (`ref:Settings`,
-  with `ref:options`, `ref:configuration` and unresolved `ref:source.<variable>`).
+  with `ref-param:options`, `ref-param:configuration` and, by variable, `ref-param:unresolved_sources` and
+  `ref-param:unresolved_relationships`, each JSON).
   Each `run.run_single_block` call (one per execution) is `ref-activity:ilamb3/run_single_block`,
   associated with `ilamb3==<version>`, that used the setup, the model and reference files, the region masks and
   `software:python/<hash>`, and generated every file in the output directory.
   ilamb3's file names give the derivations (`output_derivations`): `Reference*` from the reference side
   (reference files, cached files, masks), `<source_id>*` from that source's model files and the reference side,
   and the rest (Taylor diagrams, `index.html`, logs) from every file.
+  A cached file the call read stands in for the files it was made from (`note_cache_used`, `derive_outputs`):
+  outputs derive from the cached file, and through its record from those files, not from them a second time.
 - **REF transforms inside ilamb3** (`_CoarsenSpatial`, `_RelationshipTimeTransform`, `_MsftmzToRapid`) run during the
   ilamb3 call, on data ilamb3 loaded, so they report into the tool activity (`current_step`), not into the
-  preparation, which ran before any data was read: each is a `ref:transform.<name>` attribute of the activity
-  (`note_transform`), and the activity is associated with `climate-ref-ilamb==<version>` in the role
+  preparation, which ran before any data was read: the activity's `ref-param:transforms` maps each transform's name
+  to the distinct settings it ran with (`note_transform`), and the activity is associated with
+  `climate-ref-ilamb==<version>` in the role
   `ref:Callback`, which shows that ilamb3 ran REF code.
   The coarsening also caches its result for other executions, so it keeps its own activity:
-  it writes `<file>.prov.json` next to each file in the `ilamb-coarsened` cache with the activity
-  `ref:cache/ilamb-coarsened/<file>/activity` labelled `ref/<transform>` and sources named as in the execution
-  (`source_identifier`); the ilamb3 activity used `cache:ilamb-coarsened/<file>` (`note_used`), and
+  it writes `<file>.prov.json` next to each file in the `ilamb-coarsened` cache, holding the file
+  `ref-cache:ilamb-coarsened/<file>` and the activity `ref-cache:ilamb-coarsened/<file>/activity`
+  labelled `ref/<transform>`, with sources named as in the execution (`source_identifier`);
+  the cached file has its settings as `ref-param:` attributes and is attributed to the wrapper that wrote it.
+  A reference of several files is one dataset to ilamb3 (`open_mfdataset`), whose `encoding["source"]` names
+  only the first file, so the preparation records which files ilamb3 opens together (`note_file_groups`), and
+  the cache key and the sources cover all of them (`source_files`).
+  The ilamb3 activity used `cache:ilamb-coarsened/<file>` (`note_cache_used`), and
   `build_ilamb_provenance` imports the record (older records, labelled with the bare transform or with a uuid
-  activity, are imported as they are, with the label prefixed).
-  Each reference file's `references` attribute becomes `ref:references`, cited as reference data.
+  activity, are imported as they are, with the label prefixed; `_upgrade_cache_document` names their records in
+  the current namespaces (`current_identifier()`), moves their `ref:` settings to `ref-param:`, turns
+  `ref:wrapper` into the attribution and names their software).
+  Step logs from before these forms are converted when the document is built (`upgrade_step`).
+  Each reference file's `references` attribute becomes `dcterms:bibliographicCitation`, cited as reference data.
 
 ## Citation keys, resolvers and tables
 
@@ -383,4 +422,7 @@ and stays as an alias (`canonical_citation()`).
 - **A new provider:** see the provider guide linked above;
   catch failures while building the document and pass `provenance=None`, as the existing providers do.
 - **New `ref:` attributes:** the vocabulary is provisional ([API surface](../api-surface.md)).
+  Prefer an established term (`dcterms:`, `schema:`) where one fits, put free-form settings in `step.parameters`
+  or `step.settings` (`ref-param:`) rather than in `ref:`, and keep variable names out of attribute names:
+  record a mapping as one JSON value instead.
   Keep documents deterministic and free of absolute paths.

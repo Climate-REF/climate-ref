@@ -142,7 +142,7 @@ if execution is not None:
   `datasets_of_output` lists the input datasets in it.
   An empty tuple means the document does not link the output to particular datasets.
 - `for_values` describes how a chart's values were read: one `ref/query-values` activity that used the
-  bundles of every execution behind them, with the filter and the time of the read as attributes.
+  bundles of every execution behind them, with the filter as an attribute and the time of the read as its start.
   Merge in the executions' own documents with `ProvDocument.update` if needed.
 
 The documents are returned with a `dcterms:identifier` of `https://doi.org/<doi>` on each input dataset
@@ -153,7 +153,7 @@ and software agent whose citation `ref citations resolve` found a DOI; `provenan
 ## Identifiers
 
 Each run of an execution gets a UUID when it starts, and its activities and files are named below it,
-such as `https://climate-ref.org/execution/<run uuid>/entity/plot.png`,
+such as `https://climate-ref.org/id/execution/<run uuid>/entity/plot.png`,
 so documents from different executions and deployments can be combined without clashes.
 These are identifiers, not addresses to fetch, and there is nothing to configure.
 

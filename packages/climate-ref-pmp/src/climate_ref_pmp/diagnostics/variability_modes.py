@@ -466,7 +466,7 @@ def get_wildcard_pattern(paths: Union[list[str], str]) -> str:
         return paths[0]
 
     # 1. Use os.path.commonprefix for the start
-    prefix = commonprefix(paths)
+    prefix = commonprefix(paths)  # noqa: RUF071
 
     if not prefix:
         raise ValueError(
@@ -476,7 +476,7 @@ def get_wildcard_pattern(paths: Union[list[str], str]) -> str:
 
     # 2. Find the longest common suffix by reversing strings
     reversed_paths = [p[::-1] for p in paths]
-    rev_suffix = commonprefix(reversed_paths)
+    rev_suffix = commonprefix(reversed_paths)  # noqa: RUF071
     suffix = rev_suffix[::-1]
 
     # 3. Handle cases where prefix and suffix might "clash"

@@ -91,9 +91,7 @@ class GlobalMeanTimeseries(Diagnostic):
     data_requirements = (
         DataRequirement(
             source_type=SourceDatasetType.CMIP6,
-            filters=(
-                FacetFilter(facets={"variable_id": ("tas", "rsut")}),
-            ),
+            filters=(FacetFilter(facets={"variable_id": ("tas", "rsut")}),),
             # Run the diagnostic on each unique combination of model, variable, experiment, and variant
             group_by=("source_id", "variable_id", "experiment_id", "variant_label"),
             constraints=(
@@ -124,7 +122,7 @@ class GlobalMeanTimeseries(Diagnostic):
         # calculate_annual_mean_timeseries(input_files=input_datasets.path.to_list()).to_netcdf(
         #     definition.output_directory / "annual_mean_global_mean_timeseries.nc"
         # )
-        pass # Replace with your calculation logic
+        pass  # Replace with your calculation logic
 
     def build_execution_result(self, definition: ExecutionDefinition) -> ExecutionResult:
         """
@@ -175,18 +173,17 @@ In your package entry point (e.g. `__init__.py`), register all diagnostics:
 import importlib.metadata
 
 from climate_ref_core.providers import DiagnosticProvider
-from .example import GlobalMeanTimeseries # Assuming your diagnostic is in example.py
+from .example import GlobalMeanTimeseries  # Assuming your diagnostic is in example.py
 
-__version__ = importlib.metadata.version("climate-ref-myprovider") # Or your package name
+__version__ = importlib.metadata.version("climate-ref-myprovider")  # Or your package name
 
 # Initialise the diagnostics manager and register the example diagnostic
-provider = DiagnosticProvider("MyProvider", __version__) # Replace "MyProvider" with your provider name
+provider = DiagnosticProvider("MyProvider", __version__)  # Replace "MyProvider" with your provider name
 provider.register(GlobalMeanTimeseries())
 
 # If you have more diagnostics, you can register them as well:
 # from .another_metric import AnotherMetric
 # provider.register(AnotherMetric())
-
 ```
 
 The REF will discover providers listed under the `"climate-ref.providers`
@@ -235,6 +232,7 @@ If your diagnostics need reference data, override `fetch_data()`:
 ```python
 from climate_ref_core.providers import DiagnosticProvider
 
+
 class MyProvider(DiagnosticProvider):
     def __init__(self):
         super().__init__("MyProvider", __version__)
@@ -253,10 +251,7 @@ class MyProvider(DiagnosticProvider):
         if self._registry is None:
             return True
         # Check that all files are cached
-        return all(
-            self._registry.is_cached(name)
-            for name in self._registry.list_files()
-        )
+        return all(self._registry.is_cached(name) for name in self._registry.list_files())
 ```
 
 ### Example: Conda-based provider
@@ -265,6 +260,7 @@ For providers using conda environments, extend `CondaDiagnosticProvider`:
 
 ```python
 from climate_ref_core.providers import CondaDiagnosticProvider
+
 
 class MyCondaProvider(CondaDiagnosticProvider):
     def __init__(self):
@@ -307,7 +303,6 @@ Add unit tests under `packages/climate-ref-myprovider/tests/` to verify the data
 An example test to check that the data requirements are correct might look like this:
 
 ```python
-
 import pandas as pd
 from climate_ref_myprovider import GlobalMeanTimeseries
 from climate_ref_myprovider import provider as myprovider_provider

@@ -183,12 +183,16 @@ from climate_ref.config import Config
 from climate_ref.database import Database
 from climate_ref.results import Reader, MetricValueFilter
 
-config = Config.default()   # reads $REF_CONFIGURATION
+config = Config.default()  # reads $REF_CONFIGURATION
 
 with Database.from_config(config, read_only=True) as db:
-    bias = Reader(db).values.scalar_values(
-        filters=MetricValueFilter(diagnostic_slug="global-sst-bias", provider_slug="example"),
-    ).to_pandas()
+    bias = (
+        Reader(db)
+        .values.scalar_values(
+            filters=MetricValueFilter(diagnostic_slug="global-sst-bias", provider_slug="example"),
+        )
+        .to_pandas()
+    )
 
 print(bias[["source_id", "reference_source_id", "statistic", "value"]])
 ```

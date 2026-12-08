@@ -25,6 +25,7 @@ ignore = [
     "D400",
     "UP007",
     "S101",  # Use of `assert` detected
+    "PLR0917",  # Positional argument count: PLR0913 already bounds total arguments
 ]
 
 [lint.per-file-ignores]

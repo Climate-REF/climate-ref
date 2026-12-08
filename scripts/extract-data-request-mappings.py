@@ -159,7 +159,7 @@ def download_dreq() -> dict:
     """Download the DReq release export JSON."""
     typer.echo(f"Downloading DReq from {typer.style(DATA_REQUEST_URL, dim=True)}")
     _download_timeout = 60
-    with urllib.request.urlopen(DATA_REQUEST_URL, timeout=_download_timeout) as resp:  # noqa: S310
+    with urllib.request.urlopen(DATA_REQUEST_URL, timeout=_download_timeout) as resp:
         data = json.loads(resp.read())
     return data
 

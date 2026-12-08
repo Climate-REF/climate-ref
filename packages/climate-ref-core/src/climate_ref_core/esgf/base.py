@@ -140,9 +140,7 @@ def _deduplicate_datasets(datasets: pd.DataFrame) -> pd.DataFrame:
         return first
 
     result: pd.DataFrame = (
-        datasets.groupby("key")
-        .apply(_deduplicate_group, include_groups=False)  # type: ignore[call-overload]
-        .reset_index()
+        datasets.groupby("key").apply(_deduplicate_group, include_groups=False).reset_index()
     )
     return result
 

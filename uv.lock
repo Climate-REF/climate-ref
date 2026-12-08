@@ -1146,6 +1146,7 @@ dev = [
     { name = "towncrier" },
     { name = "types-psutil" },
     { name = "types-pyyaml" },
+    { name = "types-requests" },
     { name = "types-tqdm" },
     { name = "xarray" },
 ]
@@ -1208,6 +1209,7 @@ dev = [
     { name = "towncrier", specifier = ">=25.8.0" },
     { name = "types-psutil", specifier = ">=7.0.0" },
     { name = "types-pyyaml", specifier = ">=6.0.12.20260408" },
+    { name = "types-requests", specifier = ">=2.32.0" },
     { name = "types-tqdm", specifier = ">=4.67.3.20260408" },
     { name = "xarray", specifier = ">=2025.4.0" },
 ]

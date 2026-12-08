@@ -129,8 +129,8 @@ with Database.from_config(config, read_only=True) as db:
     reader = Reader(db)
     collection = reader.values.scalar_values()
 
-    print(collection.total_count)      # values matching the filter, before pagination
-    print(collection.facets_dict())    # {dimension: [distinct values]} over the full set
+    print(collection.total_count)  # values matching the filter, before pagination
+    print(collection.facets_dict())  # {dimension: [distinct values]} over the full set
 
     df = collection.to_pandas()
 ```
@@ -145,10 +145,10 @@ a string is an equality match and a sequence is an `IN` match:
 
 ```python
 filters = MetricValueFilter(
-    diagnostic_slug="global-mean-timeseries",   # exact-match slug
+    diagnostic_slug="global-mean-timeseries",  # exact-match slug
     provider_slug="example",
     dimensions={
-        "statistic": "mean",                     # equality
+        "statistic": "mean",  # equality
         "source_id": ["ACCESS-ESM1-5", "CanESM5"],  # IN
     },
 )
@@ -173,10 +173,10 @@ from climate_ref.results import OutlierPolicy
 with Database.from_config(config, read_only=True) as db:
     collection = Reader(db).values.scalar_values(
         outliers=OutlierPolicy(method="iqr", factor=10.0),
-        include_unverified=True,   # keep flagged rows in the result (default drops them)
+        include_unverified=True,  # keep flagged rows in the result (default drops them)
     )
     print(collection.had_outliers, collection.outlier_count)
-    df = collection.to_pandas()    # gains `is_outlier` / `verification_status` columns
+    df = collection.to_pandas()  # gains `is_outlier` / `verification_status` columns
 ```
 
 Each diagnostic, region, experiment and other label is tested on its own,
@@ -195,11 +195,11 @@ each carrying its `values`, the shared `index`, and the `index_name`:
 ```python
 with Database.from_config(config, read_only=True) as db:
     collection = Reader(db).values.series_values(
-        MetricValueFilter(reference_only=False)   # model series only; True for reference/observations
+        MetricValueFilter(reference_only=False)  # model series only; True for reference/observations
     )
 
-    long_df = collection.to_pandas()                 # one row per (series, index point)
-    wide_df = collection.to_pandas(explode=False)    # one row per series; list-valued cells
+    long_df = collection.to_pandas()  # one row per (series, index point)
+    wide_df = collection.to_pandas(explode=False)  # one row per series; list-valued cells
 ```
 
 `reference_only` is a series-only axis:
@@ -231,11 +231,11 @@ with Database.from_config(config, read_only=True) as db:
 
     groups = reader.executions.groups(
         filters=ExecutionGroupFilter(
-            diagnostic_contains=["sea-ice"],   # case-insensitive substring, OR-combined
-            successful=True,                    # keep groups whose latest execution succeeded
+            diagnostic_contains=["sea-ice"],  # case-insensitive substring, OR-combined
+            successful=True,  # keep groups whose latest execution succeeded
         )
     )
-    df = groups.to_pandas()   # columns mirror the `list-groups` CLI
+    df = groups.to_pandas()  # columns mirror the `list-groups` CLI
 
     for group in groups:
         print(group.id, group.diagnostic_slug, group.successful)
@@ -283,9 +283,7 @@ from climate_ref_core.source_types import SourceDatasetType
 with Database.from_config(config, read_only=True) as db:
     reader = Reader(db)
 
-    datasets = reader.datasets.list(
-        filters=DatasetFilter(source_type=SourceDatasetType.CMIP6)
-    )
+    datasets = reader.datasets.list(filters=DatasetFilter(source_type=SourceDatasetType.CMIP6))
     df = datasets.to_pandas()
 ```
 
@@ -313,7 +311,9 @@ Like the other filters, these skip retracted and superseded executions.
 
 ```python
 with Database.from_config(config, read_only=True) as db:
-    dataset = Reader(db).datasets.get("CMIP6.ScenarioMIP.CSIRO.ACCESS-ESM1-5.ssp126.r1i1p1f1.Omon.tos.gn.v20210318")
+    dataset = Reader(db).datasets.get(
+        "CMIP6.ScenarioMIP.CSIRO.ACCESS-ESM1-5.ssp126.r1i1p1f1.Omon.tos.gn.v20210318"
+    )
 ```
 
 Pass `include_files=True` to `list()` to populate each `DatasetView.files`
@@ -328,9 +328,7 @@ each joined to its provider and carrying execution-group counts and promoted-ver
 from climate_ref.results import DiagnosticFilter
 
 with Database.from_config(config, read_only=True) as db:
-    diagnostics = Reader(db).diagnostics.list(
-        filters=DiagnosticFilter(provider_contains=["pmp"])
-    )
+    diagnostics = Reader(db).diagnostics.list(filters=DiagnosticFilter(provider_contains=["pmp"]))
     df = diagnostics.to_pandas()
 
     for diagnostic in diagnostics:
@@ -354,7 +352,7 @@ with Database.from_config(config, read_only=True) as db:
 
     output_dir = reader.artifacts.output_directory(fragment)
     log_file = reader.artifacts.log_file(fragment)
-    bundle = reader.artifacts.bundle(fragment, execution.path)   # None when no bundle recorded
+    bundle = reader.artifacts.bundle(fragment, execution.path)  # None when no bundle recorded
 
     for output in reader.executions.outputs(execution_id=42):
         file_path = reader.artifacts.output_file(fragment, output.filename)

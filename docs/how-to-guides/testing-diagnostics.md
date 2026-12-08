@@ -72,6 +72,7 @@ This ensures reproducible test execution regardless of what other data exists lo
 from climate_ref_core.testing import TestDataSpecification, TestCase
 from climate_ref_core.esgf import CMIP6Request, Obs4MIPsRequest
 
+
 class MyDiagnostic(Diagnostic):
     name = "My Diagnostic"
     slug = "my-diagnostic"
@@ -126,15 +127,15 @@ from climate_ref_core.esgf import CMIP6Request
 CMIP6Request(
     slug="unique-identifier",
     facets={
-        "source_id": "ACCESS-ESM1-5",      # Model name
-        "experiment_id": "historical",      # Experiment
-        "variable_id": "tas",               # Variable
-        "member_id": "r1i1p1f1",           # Ensemble member
-        "table_id": "Amon",                # MIP table (frequency)
-        "grid_label": "gn",                # Optional: grid type
+        "source_id": "ACCESS-ESM1-5",  # Model name
+        "experiment_id": "historical",  # Experiment
+        "variable_id": "tas",  # Variable
+        "member_id": "r1i1p1f1",  # Ensemble member
+        "table_id": "Amon",  # MIP table (frequency)
+        "grid_label": "gn",  # Optional: grid type
     },
     time_span=("2000-01", "2014-12"),  # Optional: YYYY-MM format
-    remove_ensembles=False,             # Keep all ensemble members
+    remove_ensembles=False,  # Keep all ensemble members
 )
 ```
 
@@ -430,7 +431,9 @@ def test_my_diagnostic(config, tmp_path):
     if paths is None or not paths.catalog.exists():
         pytest.skip("Test data not fetched; run `ref test-cases fetch` first")
 
-    runner = TestCaseRunner(config=config, datasets=load_datasets_from_yaml(paths.catalog, paths.catalog_paths))
+    runner = TestCaseRunner(
+        config=config, datasets=load_datasets_from_yaml(paths.catalog, paths.catalog_paths)
+    )
     result = runner.run(diagnostic, "default", output_dir=tmp_path / "output")
 
     assert result.successful
@@ -445,6 +448,7 @@ Mark custom tests so they run in the right CI tier:
 def test_full_resolution(config):
     """Test with full-resolution ESGF data (slow)."""
     ...
+
 
 @pytest.mark.requires_esgf_data
 def test_requires_fetched_data(config):

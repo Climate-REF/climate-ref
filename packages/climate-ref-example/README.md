@@ -45,6 +45,7 @@ from climate_ref_core.providers import DiagnosticProvider
 from climate_ref_core.diagnostics import Diagnostic, DataRequirement, ExecutionDefinition, ExecutionResult
 from climate_ref_core.datasets import FacetFilter, SourceDatasetType
 
+
 class GlobalMeanTimeseries(Diagnostic):
     """Calculate the annual mean global mean timeseries for a dataset."""
 
@@ -67,6 +68,7 @@ class GlobalMeanTimeseries(Diagnostic):
     def build_execution_result(self, definition: ExecutionDefinition) -> ExecutionResult:
         # Build and return the execution result
         ...
+
 
 # Register diagnostics with a provider
 provider = DiagnosticProvider("Example", __version__)

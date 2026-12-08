@@ -95,7 +95,7 @@ def apply_constraint(
     return updated_group
 
 
-def _to_tuple(value: None | str | tuple[str, ...]) -> tuple[str, ...]:
+def _to_tuple(value: str | tuple[str, ...] | None) -> tuple[str, ...]:
     """
     Normalize value to a tuple of strings.
     """

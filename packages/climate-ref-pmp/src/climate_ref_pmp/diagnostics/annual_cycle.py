@@ -810,16 +810,6 @@ class AnnualCycle(CommandLineDiagnostic):
         """
         Run the diagnostic on the given configuration.
 
-        Each PMP command is logged as a REF step (see [climate_ref_core.provenance]),
-        with its run of the PMP driver as a ``pmp/<driver>`` tool activity
-        (see [pmp_activity_name][climate_ref_pmp.pmp_driver.pmp_activity_name])
-        that used the conda environment.
-        ``pmp/pcmdi_compute_climatologies`` used the model files and the first parameter file,
-        and ``pmp/mean_climate_driver`` used the climatology the first generated,
-        the reference climatology, ``obs_dict.json`` and the second parameter file.
-        ``compute-metrics`` generated ``obs_dict.json``, which the REF writes for PMP.
-        Each tool activity generated every file its command wrote to the output directory.
-
         Parameters
         ----------
         definition : ExecutionDefinition
@@ -855,8 +845,9 @@ class AnnualCycle(CommandLineDiagnostic):
                 track_outputs=True,
             ) as metrics:
                 metrics.used = [
-                    # Relative to the output directory once the first activity's block has ended
-                    *climatology.generated,
+                    # The climatology files, relative to the output directory once the first activity's
+                    # block has ended; the driver reads the netCDF files, not the figure written with them
+                    *(path for path in climatology.generated if path.endswith(".nc")),
                     *_input_paths(definition, SourceDatasetType.PMPClimatology),
                     OBS_DICT_FILENAME,
                     f"{parameters}/{self.parameter_file_2}",

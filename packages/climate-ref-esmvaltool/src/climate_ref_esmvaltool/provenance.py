@@ -674,6 +674,26 @@ def _add_label(provenance: ExecutionProvenance, identifier: QualifiedName, label
         provenance.document.activity(identifier, other_attributes={PROV_LABEL: label})
 
 
+def _add_implied_generation_and_usage(
+    provenance: ExecutionProvenance, native: ProvDocument, rename: Callable[[Any], Any]
+) -> None:
+    """
+    State the generation and usage that each of ESMValTool's derivations with an activity implies.
+
+    A derivation ``wasDerivedFrom(e2, e1, a)`` means that ``a`` used ``e1`` and generated ``e2``
+    (PROV-CONSTRAINTS Definition 4 and Inference 11), which ESMValTool does not state otherwise.
+    Derivations without an activity imply neither, and add nothing.
+    """
+    for derivation in native.get_records(ProvDerivation):
+        generated, used, activity = (rename(value) for _, value in derivation.formal_attributes[:3])
+        if not isinstance(activity, QualifiedName):
+            continue
+        if isinstance(generated, QualifiedName):
+            provenance.document.wasGeneratedBy(generated, activity)
+        if isinstance(used, QualifiedName):
+            provenance.document.used(activity, used)
+
+
 def import_esmvaltool_provenance(
     provenance: ExecutionProvenance,
     native: ProvDocument,
@@ -691,7 +711,7 @@ def import_esmvaltool_provenance(
     ESMValTool's run, ``ref-activity:esmvaltool/run``, is the tool activity the ``run-provider`` step logged,
     which used the conda environment; it is associated with both and the plan,
     labelled :data:`ESMVALTOOL_RUN_LABEL` unless ESMValTool labelled it,
-    and was informed by the ``run-provider`` step when the step log holds one.
+    and was started by the ``run-provider`` step when the step log holds one.
     Each task is labelled with ESMValTool's name of it, such as ``tcre/calculate``,
     unless ESMValTool labelled it,
     and is associated, without a plan, with ESMValCore, which runs every task,
@@ -699,6 +719,13 @@ def import_esmvaltool_provenance(
     Authors are ``prov:Person`` and projects ``prov:Organization``.
     Preprocessed files, in the session's ``preproc`` directory, are
     [INTERMEDIATE_DATA][climate_ref_core.provenance.INTERMEDIATE_DATA].
+
+    ESMValTool records the tasks' outputs by derivations that name the task, without stating that the task
+    generated the output and used the source.
+    PROV implies both (PROV-CONSTRAINTS Definition 4 and Inference 11),
+    and they are added (:func:`_add_implied_generation_and_usage`),
+    so that ESMValTool's records have the generations and usages the REF's own records state,
+    for readers that do not draw PROV's inferences.
 
     Parameters
     ----------
@@ -714,6 +741,7 @@ def import_esmvaltool_provenance(
     parts = native_parts(native)
     rename = rename_esmvaltool_identifiers(provenance, staged, parts)
     provenance.import_native(native, rename)
+    _add_implied_generation_and_usage(provenance, native, rename)
 
     agents = {
         name: provenance.software(f"{name}=={version}" if version else name, credit=True, commit=commit)
@@ -738,7 +766,7 @@ def import_esmvaltool_provenance(
         for agent in agents.values():
             provenance.document.wasAssociatedWith(run, agent, provenance.plan)
         if RUN_PROVIDER_STEP in provenance.steps:
-            provenance.document.wasInformedBy(run, provenance.steps[RUN_PROVIDER_STEP])
+            provenance.document.wasStartedBy(run, starter=provenance.steps[RUN_PROVIDER_STEP])
 
 
 def read_staged_links(output_directory: Path) -> dict[str, dict[str, str]]:

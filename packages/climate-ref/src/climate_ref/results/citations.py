@@ -289,7 +289,8 @@ class CitationsReader:
         and everything else the execution cites, such as its software and methods.
         An output whose provenance was not recorded, or whose provenance links it to no dataset,
         cites everything its execution cites.
-        The second happens for diagnostics that log no steps, such as the example provider:
+        The second happens for executions whose run logged no steps, such as one of the example provider
+        built before the REF logged an ``execute`` step for it:
         their outputs were made from the execution's data, but the document does not say from which.
 
         Parameters

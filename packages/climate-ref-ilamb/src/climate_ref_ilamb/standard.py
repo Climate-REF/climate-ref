@@ -56,9 +56,9 @@ from climate_ref_ilamb.provenance import (
     ilamb3_version,
     input_references,
     note_cache_used,
-    note_transform,
     reference_citations,
     source_files,
+    transform_activity,
     wrapper_version,
     write_cache_provenance,
 )
@@ -80,7 +80,10 @@ class _RelationshipTimeTransform(ILAMBTransform):
         return [self.variable_id]
 
     def __call__(self, ds: xr.Dataset) -> xr.Dataset:
-        note_transform("climate_ref_relationship_time", {"variable_id": self.variable_id})
+        with transform_activity("climate_ref_relationship_time", {"variable_id": self.variable_id}):
+            return self._align(ds)
+
+    def _align(self, ds: xr.Dataset) -> xr.Dataset:
         if "time" not in ds.coords:
             return ds
 
@@ -130,11 +133,11 @@ class _MsftmzToRapid(msftmz_to_rapid):
         added_basin = "msftmz" in ds and "basin" not in ds["msftmz"].dims
         if added_basin:
             ds = ds.assign(msftmz=ds["msftmz"].expand_dims("basin"))
-        note_transform(
+        with transform_activity(
             "climate_ref_msftmz_to_rapid",
             {"renamed_msftm_to_msftmz": renamed, "added_basin_dimension": added_basin},
-        )
-        return super().__call__(ds)
+        ):
+            return super().__call__(ds)
 
 
 ilamb3.transform.ALL_TRANSFORMS["climate_ref_msftmz_to_rapid"] = _MsftmzToRapid
@@ -155,7 +158,8 @@ class _CoarsenSpatial(ILAMBTransform):
 
     A cached file has its provenance written next to it
     (see [climate_ref_ilamb.provenance.write_cache_provenance]),
-    and the running provenance step names it as ``cache:ilamb-coarsened/<file>``,
+    and the transform's activity (see [transform_activity][climate_ref_ilamb.provenance.transform_activity])
+    and the ilamb3 call name it as ``cache:ilamb-coarsened/<file>``,
     whether it was computed or read, so that the execution's document shows the coarsening.
     The cache key and the provenance cover every file of the source, not only the first one
     that the dataset encoding names (see :meth:`_sources`).
@@ -178,10 +182,13 @@ class _CoarsenSpatial(ILAMBTransform):
         if self._spacing(ds) >= self.resolution:
             # Already at or coarser than the target (e.g. model data); leave it lazy.
             return ds
-        note_transform(
+        with transform_activity(
             "climate_ref_coarsen_spatial", {"variable_id": self.variable_id, "resolution": self.resolution}
-        )
+        ):
+            return self._coarsen_or_read(ds)
 
+    def _coarsen_or_read(self, ds: xr.Dataset) -> xr.Dataset:
+        """Read the coarsened field from the cache, or coarsen it and cache it."""
         cache_path = self._cache_path(ds)
         if cache_path is not None and cache_path.exists():
             logger.debug(f"Reusing cached coarsened reference {cache_path}")

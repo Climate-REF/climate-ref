@@ -25,7 +25,7 @@ from climate_ref_esmvaltool.provenance import (
 )
 from prov.constants import PROV, PROV_LABEL, PROV_TYPE
 from prov.identifier import Namespace
-from prov.model import ProvDocument, ProvSpecialization
+from prov.model import ProvDocument, ProvGeneration, ProvSpecialization, ProvUsage
 
 from climate_ref_core.datasets import DatasetCollection, ExecutionDatasetCollection, SourceDatasetType
 from climate_ref_core.provenance import (
@@ -414,10 +414,14 @@ def test_import_credits_the_logged_tools_and_commits(metric_definition, tmp_path
     # The logged tool activity and ESMValTool's run are one activity
     assert provenance.tool_activities.get(ESMVALTOOL_RUN, run) == run
     assert len(document.get_record(run)) == 1
+    # The REF step started ESMValTool's run
     assert (run, provenance.steps["run-provider"]) in {
-        tuple(value for _, value in relation.formal_attributes)[:2]
-        for relation in document.get_records()
-        if relation.get_type().localpart == "Communication"
+        (values[0], values[2])
+        for values in (
+            tuple(value for _, value in relation.formal_attributes)
+            for relation in document.get_records()
+            if relation.get_type().localpart == "Start"
+        )
     }
 
 
@@ -623,3 +627,30 @@ def test_recorded_versions_ignore_other_activities(tmp_path):
     assert document is not None
     # ESMValTool names its run after ESMValCore's version
     assert native_parts(document).versions == {ESMVALCORE: "2.15.0.dev47+gd7569120c"}
+
+
+def test_import_states_what_derivations_imply(metric_definition):
+    """A derivation that names its task implies that the task used the source and generated the output."""
+    provenance = ExecutionProvenance(metric_definition)
+    output = metric_definition.output_directory
+    native = ProvDocument()
+    file = native.add_namespace("file", f"{ESMVALTOOL_URI}file")
+    task = native.add_namespace("task", f"{ESMVALTOOL_URI}task")
+    source = file[f"{output}/executions/recipe/preproc/tcre/tas/tas.nc"]
+    out = file[f"{output}/executions/recipe/work/out.nc"]
+    native.wasDerivedFrom(out, source, task["tcre/calculate"])
+    # Without an activity, a derivation implies neither
+    native.wasDerivedFrom(file[f"{output}/executions/recipe/work/other.nc"], source)
+
+    import_esmvaltool_provenance(provenance, native)
+
+    document = provenance.document.unified()
+    calculate = provenance.activity_id("esmvaltool/task/tcre/calculate")
+    source_id = provenance.id("executions/recipe/preproc/tcre/tas/tas.nc")
+
+    def pairs(cls):
+        records = document.get_records(cls)
+        return {tuple(value for _, value in record.formal_attributes[:2]) for record in records}
+
+    assert pairs(ProvGeneration) == {(provenance.id("executions/recipe/work/out.nc"), calculate)}
+    assert pairs(ProvUsage) == {(calculate, source_id)}

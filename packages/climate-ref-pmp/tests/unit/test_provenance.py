@@ -257,11 +257,12 @@ def test_annual_cycle_document(annual_cycle_run, tmp_path):
     metrics_step = _activity(document, "ref/compute-metrics")
     climatology_run = _activity(document, "pmp/pcmdi_compute_climatologies")
     metrics_run = _activity(document, "pmp/mean_climate_driver")
-    # Each driver run was informed by the REF step that ran its command
-    assert {(c["prov:informed"], c["prov:informant"]) for c in document["wasInformedBy"].values()} == {
+    # Each driver run was started by the REF step that ran its command
+    assert {(c["prov:activity"], c["prov:starter"]) for c in document["wasStartedBy"].values()} == {
         (climatology_run, climatology_step),
         (metrics_run, metrics_step),
     }
+    assert "wasInformedBy" not in document
 
     generations = [
         {key: value for key, value in generation.items() if key in ("prov:entity", "prov:activity")}

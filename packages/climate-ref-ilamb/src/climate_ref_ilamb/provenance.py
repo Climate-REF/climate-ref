@@ -20,7 +20,7 @@ import xarray as xr
 from loguru import logger
 from prov.constants import PROV_LABEL, PROV_TYPE
 from prov.identifier import QualifiedName
-from prov.model import ProvAgent, ProvDocument, ProvEntity
+from prov.model import ProvAgent, ProvAttribution, ProvDocument
 
 from climate_ref_core.citations import REFERENCE_DATA, CitationEntry, merge_citations, parse_citations
 from climate_ref_core.data import resolve_cache_dir
@@ -82,10 +82,13 @@ CACHE_PROVENANCE_SUFFIX = ".prov.json"
 REFERENCES_ATTRIBUTE = "references"
 """Global netCDF attribute in which ILAMB reference files carry the BibTeX of their sources."""
 
+SETTINGS_PARAMETER = "settings"
+"""Parameter of a transform's activity: the distinct settings it ran with (:func:`transform_activity`)."""
+
 TRANSFORMS_PARAMETER = "transforms"
 """
-Parameter of a tool activity holding the settings of the REF transforms that ran in it,
-as transform names mapped to the distinct settings each ran with.
+Parameter in which older step logs recorded, on the ilamb3 call,
+the settings of the REF transforms that ran in it, by transform name (see :func:`upgrade_step`).
 """
 
 _LEGACY_TRANSFORM_PREFIX = "transform."
@@ -116,6 +119,9 @@ class _ExecutionInputs:
 
 _execution_inputs: ContextVar[_ExecutionInputs | None] = ContextVar("_execution_inputs", default=None)
 """The inputs of the running execution, set by :func:`input_references`."""
+
+_calling_activity: ContextVar[ToolActivity | None] = ContextVar("_calling_activity", default=None)
+"""The ilamb3 call that the running transform's activity was started by (see :func:`transform_activity`)."""
 
 
 def wrapper_version() -> str:
@@ -208,16 +214,34 @@ def source_identifier(path: str) -> QualifiedName | None:
     return portable_identifier(reference) if reference is not None else None
 
 
-def note_transform(name: str, settings: Mapping[str, Any]) -> None:
-    """
-    Record that a REF transform ran in the running activity, in its ``transforms`` parameter.
+def _transform_record(call: ToolActivity, name: str, settings: Mapping[str, Any]) -> ToolActivity:
+    """Return the activity of a transform in an ilamb3 call, adding it on its first run, with ``settings``."""
+    label = ref_label(name)
+    record = next((activity for activity in call.activities if activity.name == label), None)
+    if record is None:
+        record = ToolActivity(name=label, tools=[wrapper_version()])
+        call.activities.append(record)
+    entries = record.parameters.setdefault(SETTINGS_PARAMETER, [])
+    entry = json.loads(json.dumps(settings, sort_keys=True, default=str))
+    if entry not in entries:
+        entries.append(entry)
+    return record
 
-    The parameter (:data:`TRANSFORMS_PARAMETER`) maps each transform's name
-    to the distinct settings it ran with,
-    since ilamb3 runs a transform on the reference and on every model.
-    When the running activity is a tool activity, the REF's ILAMB wrapper is added to its
-    [callbacks][climate_ref_core.provenance.ToolActivity.callbacks], as the code ilamb3 called.
-    Outside an activity this does nothing, and a failure is logged, so that a transform never fails.
+
+@contextmanager
+def transform_activity(name: str, settings: Mapping[str, Any]) -> Iterator[None]:
+    """
+    Record a REF transform that ilamb3 runs as an activity of its own, while the block runs.
+
+    The activity is ``ref/<name>``, a call that the running ilamb3 call made back into the REF
+    (see [ToolActivity.activities][climate_ref_core.provenance.ToolActivity.activities]):
+    it is associated with the REF's ILAMB wrapper and started by the ilamb3 call.
+    ilamb3 runs a transform on the reference and on every model, so its runs are one activity,
+    whose ``settings`` parameter (:data:`SETTINGS_PARAMETER`) lists the distinct settings it ran with,
+    and which ends when its last run ends.
+    While the block runs, the activity is [current_step][climate_ref_core.provenance.current_step],
+    so what the transform reads, such as a cached file, is recorded on it.
+    Outside an ilamb3 call nothing is recorded, and a failure is logged, so that a transform never fails.
 
     Parameters
     ----------
@@ -226,19 +250,24 @@ def note_transform(name: str, settings: Mapping[str, Any]) -> None:
     settings
         The transform's settings and what it did
     """
-    step = current_step.get()
-    if step is None:
+    running = current_step.get()
+    call = running if isinstance(running, ToolActivity) else None
+    record = None
+    if call is not None:
+        try:
+            record = _transform_record(call, name, settings)
+        except Exception:
+            logger.opt(exception=True).warning(f"Could not record the {name!r} transform in the provenance")
+    if record is None:
+        yield
         return
+    tokens = current_step.set(record), _calling_activity.set(call)
     try:
-        transforms = step.parameters.setdefault(TRANSFORMS_PARAMETER, {})
-        entries = transforms.setdefault(name, [])
-        entry = json.loads(json.dumps(settings, sort_keys=True, default=str))
-        if entry not in entries:
-            entries.append(entry)
-        if isinstance(step, ToolActivity) and wrapper_version() not in step.callbacks:
-            step.callbacks.append(wrapper_version())
-    except Exception:
-        logger.opt(exception=True).warning(f"Could not record the {name!r} transform in the provenance")
+        yield
+    finally:
+        current_step.reset(tokens[0])
+        _calling_activity.reset(tokens[1])
+        record.ended = utc_now()
 
 
 def note_used(reference: str) -> None:
@@ -261,9 +290,10 @@ def note_cache_used(reference: str, sources: Iterable[str]) -> None:
     """
     Record that the running activity read a cached file instead of the files it was made from.
 
-    The activity uses the cached file (:func:`note_used`),
-    and its outputs derive from the cached file rather than from those files (:func:`derive_outputs`),
-    which the cached file's own provenance derives from.
+    The activity uses the cached file (:func:`note_used`), and so does the ilamb3 call that started it,
+    which gets the cached data (see :func:`transform_activity`).
+    The call does not use the files the cached file was made from, which the cached file's own record uses,
+    and its outputs derive from the cached file rather than from those files (:func:`derive_outputs`).
 
     Parameters
     ----------
@@ -273,6 +303,9 @@ def note_cache_used(reference: str, sources: Iterable[str]) -> None:
         Absolute paths of the files the cached file was made from
     """
     note_used(reference)
+    call = _calling_activity.get()
+    if call is not None and reference not in call.used:
+        call.used.append(reference)
     inputs = _execution_inputs.get()
     if inputs is not None:
         inputs.cached_from[reference] = sorted(set(sources))
@@ -338,7 +371,7 @@ def write_cache_provenance(  # noqa: PLR0913
 
     The document holds the cached file ``cache:<cache_name>/<file>``, which is
     [INTERMEDIATE_DATA][climate_ref_core.provenance.INTERMEDIATE_DATA],
-    with ``attributes`` as ``ref-param:<name>``, attributed to the REF's ILAMB wrapper that wrote it,
+    with ``attributes`` as ``ref-param:<name>``,
     the activity that computed it, ``ref-cache:<cache_name>/<file>/activity``,
     labelled ``ref/<transform>`` (see
     [ref_label][climate_ref_core.provenance.ref_label]) with the transform in ``ref:transform``,
@@ -400,7 +433,6 @@ def write_cache_provenance(  # noqa: PLR0913
         for software in (wrapper_version(), ilamb3_version()):
             agent = document.agent(software_identifier(software), software_attributes(software))
             document.wasAssociatedWith(activity, agent)
-        document.wasAttributedTo(entity, software_identifier(wrapper_version()))
         for found in source_identifiers:
             document.used(activity, found)
             document.wasDerivedFrom(entity, found, activity)
@@ -553,8 +585,11 @@ def upgrade_step(step: ProvenanceStep) -> None:
     """
     Convert, in place, what older step logs recorded in the forms the document now uses.
 
-    Older logs recorded each transform as a ``transform.<name>`` parameter holding a JSON string,
-    the setup's options and configuration as JSON strings,
+    Older logs recorded the transforms on the ilamb3 call rather than as activities of their own
+    (see :func:`transform_activity`): in its ``transforms`` parameter (:data:`TRANSFORMS_PARAMETER`),
+    or before that each as a ``transform.<name>`` parameter holding a JSON string;
+    they become activities associated with the step's wrapper.
+    They also recorded the setup's options and configuration as JSON strings,
     and each unresolved source or relationship as ``source.<variable>`` or ``relationship.<variable>``.
     Values that are not valid JSON are kept as they are.
 
@@ -571,6 +606,21 @@ def upgrade_step(step: ProvenanceStep) -> None:
                 transforms = record.parameters.setdefault(TRANSFORMS_PARAMETER, {})
                 transforms[key.removeprefix(_LEGACY_TRANSFORM_PREFIX)] = parsed
                 del record.parameters[key]
+    for call in step.activities:
+        transforms = call.parameters.get(TRANSFORMS_PARAMETER)
+        if not isinstance(transforms, dict):
+            continue
+        del call.parameters[TRANSFORMS_PARAMETER]
+        for name, entries in transforms.items():
+            call.activities.append(
+                ToolActivity(
+                    name=ref_label(name),
+                    started=call.started,
+                    ended=call.ended,
+                    tools=[step.agent],
+                    parameters={SETTINGS_PARAMETER: entries},
+                )
+            )
     setup = step.settings.get(SETUP)
     if setup is None:
         return
@@ -723,7 +773,8 @@ def _upgrade_cache_document(native: ProvDocument) -> ProvDocument:
     Older documents named things in earlier namespaces, such as the cached file as ``ref:cache/…``
     (see [current_identifier][climate_ref_core.provenance.current_identifier]),
     recorded the settings of the cached file as ``ref:<name>`` rather than ``ref-param:<name>``,
-    and the wrapper that wrote it as ``ref:wrapper`` rather than an attribution,
+    and the wrapper that wrote it in ``ref:wrapper`` or as an attribution,
+    which only repeat that the activity that made it was associated with the wrapper,
     and gave software agents no name and version attributes.
     """
     current = current_identifier
@@ -731,13 +782,15 @@ def _upgrade_cache_document(native: ProvDocument) -> ProvDocument:
     for namespace in (REF, PARAMETER, SCHEMA, SOFTWARE, CACHE):
         upgraded.add_namespace(namespace)
     for record in native.get_records():
+        if isinstance(record, ProvAttribution):
+            continue
         identifier = current(record.identifier) if record.identifier else None
         attributes = []
         for legacy_key, legacy_value in record.extra_attributes:
             key, value = current(legacy_key), current(legacy_value)
-            if key == REF["wrapper"] and isinstance(record, ProvEntity) and identifier is not None:
-                upgraded.wasAttributedTo(identifier, software_identifier(str(value)))
-            elif key.namespace == REF and key.localpart in _LEGACY_CACHE_PARAMETERS:
+            if key == REF["wrapper"]:
+                continue
+            if key.namespace == REF and key.localpart in _LEGACY_CACHE_PARAMETERS:
                 attributes.append((PARAMETER[key.localpart], value))
             else:
                 attributes.append((key, value))
@@ -806,7 +859,7 @@ def derive_outputs(activity: ToolActivity, model_data: pd.DataFrame) -> None:
     Set the derivations of a finished ``ilamb3/run_single_block`` activity (:func:`output_derivations`).
 
     Inside :func:`input_references`, the cached files the activity read stand in for the files they were made
-    from (:func:`note_cache_used`).
+    from (:func:`note_cache_used`): the activity no longer uses those files, and nothing derives from them.
 
     A failure is logged, and the outputs then derive from every file the activity used.
 
@@ -821,6 +874,8 @@ def derive_outputs(activity: ToolActivity, model_data: pd.DataFrame) -> None:
         inputs = _execution_inputs.get()
         cached_from = inputs.cached_from if inputs is not None else {}
         activity.derivations = output_derivations(activity, model_files_by_source(model_data), cached_from)
+        replaced = {path for reference in activity.used for path in cached_from.get(reference, ())}
+        activity.used = [path for path in activity.used if path not in replaced]
     except Exception:
         logger.opt(exception=True).warning("Could not tell which inputs the ILAMB outputs come from")
 

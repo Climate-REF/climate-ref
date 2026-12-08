@@ -20,13 +20,13 @@ from climate_ref_ilamb.provenance import (
     derive_outputs,
     input_references,
     note_file_groups,
-    note_transform,
     output_derivations,
     portable_reference,
     reference_citations,
     reference_file_groups,
     resolve_reference_files,
     source_files,
+    transform_activity,
     upgrade_step,
 )
 from climate_ref_ilamb.standard import ILAMBStandard, _CoarsenSpatial, _RelationshipTimeTransform
@@ -39,7 +39,6 @@ from climate_ref_core.datasets import DatasetCollection, ExecutionDatasetCollect
 from climate_ref_core.diagnostics import ExecutionDefinition
 from climate_ref_core.provenance import (
     CACHE,
-    CALLBACK_ROLE,
     CITATION_ATTRIBUTE,
     PARAMETER,
     PROVENANCE_DOCUMENT,
@@ -164,11 +163,12 @@ class TestCoarsenSpatialProvenance:
             call = _logged_call(definition.output_directory)
             reference = f"cache:ilamb-coarsened/{cache_file.name}"
             assert reference in call.used
-            assert call.parameters["transforms"]["climate_ref_coarsen_spatial"] == [
-                {"resolution": 0.5, "variable_id": "lai"}
-            ]
-            # ilamb3 ran the REF's transform
-            assert call.callbacks == [WRAPPER]
+            # ilamb3 ran the REF's transform, which is an activity of its own that read the cached file
+            (transform,) = call.activities
+            assert transform.name == "ref/climate_ref_coarsen_spatial"
+            assert transform.tools == [WRAPPER]
+            assert transform.used == [reference]
+            assert transform.parameters == {"settings": [{"resolution": 0.5, "variable_id": "lai"}]}
 
             provenance = build_ilamb_provenance(definition)
             assert provenance is not None
@@ -180,14 +180,10 @@ class TestCoarsenSpatialProvenance:
         coarsenings = set()
         for document, provenance, reference in documents.values():
             cached = str(provenance.reference(reference))
-            (coarsen,) = [
-                name
-                for name, activity in document["activity"].items()
-                if activity["prov:label"] == "ref/climate_ref_coarsen_spatial"
-            ]
-            # The cached file outlives the execution, so its activity is named after the file
+            # The cached file outlives the execution, so the activity that made it is named after the file
             (cache_file,) = cache_dir.glob("*.nc")
-            assert coarsen == str(CACHE[f"ilamb-coarsened/{cache_file.name}/activity"])
+            coarsen = str(CACHE[f"ilamb-coarsened/{cache_file.name}/activity"])
+            assert document["activity"][coarsen]["prov:label"] == "ref/climate_ref_coarsen_spatial"
             assert document["activity"][coarsen][str(REF["transform"])] == "climate_ref_coarsen_spatial"
             coarsenings.add(coarsen)
             # obs4REF data is served from the REF's registry, not ESGF
@@ -199,11 +195,8 @@ class TestCoarsenSpatialProvenance:
                 int(document["entity"][cached][str(PARAMETER["cache_version"])]["$"])
                 == _CoarsenSpatial._CACHE_VERSION
             )
-            # The wrapper that wrote the cached file is credited with it
-            assert {
-                "prov:entity": cached,
-                "prov:agent": str(SOFTWARE[WRAPPER]),
-            } in list(document["wasAttributedTo"].values())
+            # The activity that made it says who wrote it, so it needs no attribution
+            assert "wasAttributedTo" not in document
             assert {
                 (generation["prov:entity"], generation["prov:activity"])
                 for generation in document["wasGeneratedBy"].values()
@@ -214,14 +207,27 @@ class TestCoarsenSpatialProvenance:
             } >= {(cached, source)}
             analysis = str(provenance.tool_activities[ILAMB_ACTIVITY])
             assert analysis == "ref-activity:ilamb3/run_single_block"
+            transform = str(provenance.tool_activities["ref/climate_ref_coarsen_spatial"])
+            assert transform == "ref-activity:ref/climate_ref_coarsen_spatial"
             assert {
                 (usage["prov:activity"], usage["prov:entity"]) for usage in document["used"].values()
-            } >= {(analysis, cached)}
-            assert {
-                "prov:activity": analysis,
-                "prov:agent": str(SOFTWARE[WRAPPER]),
-                "prov:role": {"$": str(CALLBACK_ROLE), "type": "xsd:QName"},
-            } in list(document["wasAssociatedWith"].values())
+            } >= {(analysis, cached), (transform, cached)}
+            # The transform is REF code that ilamb3 called: started by the call, associated with the wrapper
+            assert {"$": "ref:Callback", "type": "xsd:QName"} == document["activity"][transform]["prov:type"]
+            assert [
+                start["prov:starter"]
+                for start in document["wasStartedBy"].values()
+                if start["prov:activity"] == transform
+            ] == [analysis]
+            # ilamb3 went on with what the transform returned
+            assert {"prov:informed": analysis, "prov:informant": transform} in list(
+                document["wasInformedBy"].values()
+            )
+            assert str(SOFTWARE[WRAPPER]) in {
+                association["prov:agent"]
+                for association in document["wasAssociatedWith"].values()
+                if association["prov:activity"] == transform
+            }
             # The BibTeX of the reference file the analysis used is on its entity
             assert document["entity"][source][str(CITATION_ATTRIBUTE)] == BIBTEX
             assert str(SOFTWARE[ILAMB3]) in {
@@ -267,8 +273,8 @@ class TestCoarsenSpatialProvenance:
 
     def test_older_sidecar_gets_the_new_attributes_on_import(self, tmp_path, cache_dir, fine_reference):
         """
-        A record in the earlier namespaces, with ``ref:`` settings, ``ref:wrapper`` and unnamed software,
-        is read in the new forms.
+        A record in the earlier namespaces, with ``ref:`` settings, ``ref:wrapper``, an attribution
+        and unnamed software, is read in the new forms.
         """
         definition = _definition(tmp_path, "cold", fine_reference)
         _run_coarsening(definition, fine_reference)
@@ -280,7 +286,7 @@ class TestCoarsenSpatialProvenance:
         for name in ("variable_id", "resolution", "cache_version"):
             entity[f"ref:{name}"] = entity.pop(f"ref-param:{name}")
         entity["ref:wrapper"] = WRAPPER
-        del data["wasAttributedTo"]
+        data["wasAttributedTo"] = {"_:a": {"prov:entity": cached, "prov:agent": str(SOFTWARE[WRAPPER])}}
         for agent in data["agent"].values():
             agent.pop("schema:name")
             agent.pop("schema:softwareVersion")
@@ -298,9 +304,8 @@ class TestCoarsenSpatialProvenance:
         legacy = {"ref:wrapper", "ref:variable_id", "ref:resolution", "ref:cache_version"}
         assert legacy.isdisjoint(attributes)
         assert attributes["ref-param:variable_id"] == "lai"
-        assert {"prov:entity": cached, "prov:agent": str(SOFTWARE[WRAPPER])} in list(
-            document["wasAttributedTo"].values()
-        )
+        # The wrapper is known from the activity that made the file, so neither form is kept
+        assert "wasAttributedTo" not in document
         # The REF's terms, the cached file and the software are named in the current namespaces
         assert document["prefix"]["ref"] == REF.uri
         assert document["prefix"]["ref-cache"] == CACHE.uri
@@ -332,10 +337,10 @@ class TestCoarsenSpatialProvenance:
         provenance = build_ilamb_provenance(definition)
 
         assert provenance is not None
-        assert not any(
-            "ref/climate_ref_coarsen_spatial" in {str(label) for label in record.get_attribute("prov:label")}
-            for record in provenance.document.get_records(ProvActivity)
-        )
+        # The transform still ran in the call, but how the cached file was made is unknown
+        activities = {record.identifier for record in provenance.document.get_records(ProvActivity)}
+        assert provenance.tool_activities["ref/climate_ref_coarsen_spatial"] in activities
+        assert not any(identifier.namespace == CACHE for identifier in activities)
 
     def test_disabled_cache_records_the_transform_only(self, tmp_path, monkeypatch, fine_reference):
         monkeypatch.setenv("REF_DATASET_CACHE_DIR", str(tmp_path / "cache"))
@@ -346,7 +351,8 @@ class TestCoarsenSpatialProvenance:
 
         call = _logged_call(definition.output_directory)
         assert call.used == [str(fine_reference)]
-        assert "climate_ref_coarsen_spatial" in call.parameters["transforms"]
+        (transform,) = call.activities
+        assert (transform.name, transform.used) == ("ref/climate_ref_coarsen_spatial", [])
         assert not list((tmp_path / "cache").rglob("*.prov.json"))
 
 
@@ -366,19 +372,28 @@ def test_older_step_log_is_upgraded():
         activities=[
             ToolActivity(
                 name=ILAMB_ACTIVITY,
+                started="2026-01-01T00:00:00+00:00",
                 parameters={"transform.x": '[{"v": 1}]', "transform.broken": "not json", "command": "run"},
-            )
+            ),
+            ToolActivity(name=ILAMB_ACTIVITY, parameters={"transforms": {"y": [{"w": 2}]}}),
         ],
     )
 
     upgrade_step(step)
 
     assert step.parameters == {"transforms": {"legacy": []}}
-    assert step.activities[0].parameters == {
-        "transforms": {"x": [{"v": 1}]},
-        "transform.broken": "not json",
-        "command": "run",
-    }
+    # The transforms recorded on a call become calls back into the REF, associated with the step's wrapper
+    first, second = step.activities
+    assert first.parameters == {"transform.broken": "not json", "command": "run"}
+    (x,) = first.activities
+    assert (x.name, x.tools, x.parameters, x.started) == (
+        "ref/x",
+        [WRAPPER],
+        {"settings": [{"v": 1}]},
+        "2026-01-01T00:00:00+00:00",
+    )
+    assert second.parameters == {}
+    assert [(y.name, y.parameters) for y in second.activities] == [("ref/y", {"settings": [{"w": 2}]})]
     assert step.settings[SETUP] == {
         "options": {"a": 1},
         "configuration": "not json",
@@ -388,9 +403,15 @@ def test_older_step_log_is_upgraded():
 
 
 class TestTransformsReport:
-    def test_outside_a_step_nothing_is_recorded(self):
+    def test_outside_a_call_nothing_is_recorded(self, tmp_path):
         assert current_step.get() is None
-        note_transform("anything", {"a": 1})
+        with transform_activity("anything", {"a": 1}):
+            assert current_step.get() is None
+        definition = SimpleNamespace(output_directory=tmp_path)
+        with provenance_step(definition, PREPARE_STEP, agent=WRAPPER) as step:
+            with transform_activity("anything", {"a": 1}):
+                assert current_step.get() is step
+        assert step.activities == []
 
     def test_settings_are_recorded_once(self, tmp_path):
         definition = SimpleNamespace(output_directory=tmp_path)
@@ -406,16 +427,26 @@ class TestTransformsReport:
             transform(ds)
 
         call = _logged_call(tmp_path)
-        assert call.parameters["transforms"] == {"climate_ref_relationship_time": [{"variable_id": "pr"}]}
-        assert call.callbacks == [WRAPPER]
-        assert "transforms" not in _logged_steps(tmp_path)[0].parameters
+        (transform,) = call.activities
+        assert transform.name == "ref/climate_ref_relationship_time"
+        assert transform.parameters == {"settings": [{"variable_id": "pr"}]}
+        assert transform.tools == [WRAPPER]
+        assert transform.ended >= transform.started
+        assert call.parameters == {}
 
     def test_a_failure_does_not_fail_the_transform(self, tmp_path):
         definition = SimpleNamespace(output_directory=tmp_path)
-        with provenance_step(definition, PREPARE_STEP, agent=WRAPPER) as step:
-            step.parameters["transforms"] = "not a mapping"
-            note_transform("climate_ref_relationship_time", {"variable_id": "pr"})
-        assert step.parameters["transforms"] == "not a mapping"
+        with (
+            provenance_step(definition, PREPARE_STEP, agent=WRAPPER) as step,
+            tool_activity(definition, step, ILAMB_ACTIVITY) as call,
+        ):
+            call.activities.append(
+                ToolActivity(name="ref/climate_ref_relationship_time", parameters={"settings": 1})
+            )
+            with transform_activity("climate_ref_relationship_time", {"variable_id": "pr"}):
+                ran = True
+        assert ran
+        assert call.activities[0].parameters == {"settings": 1}
 
 
 class TestPreparationAndCall:
@@ -497,10 +528,12 @@ class TestPreparationAndCall:
             ("CanESM5.csv", "/data/rapid_0.nc"),
             ("CanESM5.csv", "/data/rapid_1.nc"),
         ]
-        assert call.parameters["transforms"]["climate_ref_msftmz_to_rapid"] == [
-            {"added_basin_dimension": True, "renamed_msftm_to_msftmz": True}
-        ]
-        assert call.callbacks == [WRAPPER]
+        (transform,) = call.activities
+        assert transform.name == "ref/climate_ref_msftmz_to_rapid"
+        assert transform.parameters == {
+            "settings": [{"added_basin_dimension": True, "renamed_msftm_to_msftmz": True}]
+        }
+        assert transform.tools == [WRAPPER]
 
     def test_failed_analysis_logs_nothing(self, tmp_path, monkeypatch):
         def run_single_block(*args, **kwargs):
@@ -633,15 +666,22 @@ def test_standard_site_document(cmip6_data_catalog, definition_factory, tmp_path
     assert analysis == "ref-activity:ilamb3/run_single_block"
     prepare = "ref-activity:ref/prepare-inputs"
     assert document["activity"][prepare]["prov:label"] == "ref/prepare-inputs"
-    assert [(c["prov:informed"], c["prov:informant"]) for c in document["wasInformedBy"].values()] == [
+    # The preparation started the call, which used the settings it generated; no communication repeats that
+    assert [(c["prov:activity"], c["prov:starter"]) for c in document["wasStartedBy"].values()] == [
         (analysis, prepare)
     ]
+    assert "wasInformedBy" not in document
     used = {usage["prov:entity"] for usage in document["used"].values() if usage["prov:activity"] == analysis}
     assert str(REGISTRY["ilamb-test/ilamb/test/Site/tas.nc"]) in used
     # The settings the preparation generated, and the REF's environment, in which ilamb3 ran
     assert "ref-execution:ilamb/setup" in used
     assert document["entity"]["ref-execution:ilamb/setup"]["prov:type"]["$"] == "ref:Settings"
     (environment,) = [entity for entity in used if entity.startswith("software:python/")]
+    assert [
+        usage.get("prov:role")
+        for usage in document["used"].values()
+        if usage["prov:activity"] == analysis and usage["prov:entity"] == environment
+    ] == [{"$": "ref:Environment", "type": "xsd:QName"}]
     packages = document["entity"][environment]["ref:packages"]
     assert packages["type"] == "rdf:JSON"
     assert json.loads(packages["$"])["ilamb3"] == ILAMB3.partition("==")[2]
@@ -801,8 +841,10 @@ class TestReferenceOfSeveralFiles:
         sidecar = json.loads(cache_provenance_path(cache_file).read_text())
         sources = {derivation["prov:usedEntity"] for derivation in sidecar["wasDerivedFrom"].values()}
         assert sources == {f"registry:obs4ref/{OBS_SLUG}/{path.name}" for path in split_reference}
-        # The output derives from the cached file alone, which derives from both files
+        # The output derives from the cached file alone, which derives from both files,
+        # and the call used the cached file instead of the files it was made from
         assert call.derivations == [("Reference_global_mean.png", reference)]
+        assert call.used == [reference]
 
     def test_a_changed_file_is_not_read_from_the_cache(self, tmp_path, cache_dir, split_reference):
         self._run(self._definition(tmp_path, "first", split_reference), split_reference)

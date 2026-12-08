@@ -447,8 +447,9 @@ class ProvenanceReader:
 
         An empty tuple means the document names the output but links it to no input dataset.
         It does not mean that the output was made without data:
-        a diagnostic that computes its outputs in Python without logging steps, such as the example provider,
-        records only that its result was built, so its outputs' lineage reaches no dataset.
+        an execution whose run logged no steps, such as one built before the REF logged an ``execute`` step
+        for diagnostics that compute in Python, records only that its result was built,
+        so its outputs' lineage reaches no dataset.
         [CitationsReader.for_output][climate_ref.results.citations.CitationsReader.for_output]
         then cites every dataset of the execution.
 

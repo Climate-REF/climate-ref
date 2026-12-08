@@ -201,6 +201,12 @@ PROVENANCE_DOCUMENT = "provenance.json"
 RUN_PROVIDER_STEP = "run-provider"
 """Name of the step that runs a provider's command, logged by command line diagnostics."""
 
+EXECUTE_STEP = "execute"
+"""
+Name of the step logged for a diagnostic whose ``execute`` logged none, such as one that computes in Python
+(see :func:`execute_step`).
+"""
+
 BUILD_RESULT_STEP = "build-result"
 """Name of the step that builds an execution's bundles from its outputs."""
 
@@ -219,11 +225,14 @@ SOFTWARE_ENVIRONMENT = REF["SoftwareEnvironment"]
 SETTINGS = REF["Settings"]
 """Type of the settings a REF step prepared for the tools it calls (see :attr:`ProvenanceStep.settings`)."""
 
-CALLBACK_ROLE = REF["Callback"]
+CALLBACK = REF["Callback"]
 """
-Role of a REF wrapper whose code a tool ran, such as a transform ilamb3 calls
-(see :attr:`ToolActivity.callbacks`).
+Type of an activity of REF code that a tool called back into, such as a transform ilamb3 runs
+(see :attr:`ToolActivity.activities`).
 """
+
+ENVIRONMENT_ROLE = REF["Environment"]
+"""Role of the software environment in the usage of the tool activity that ran in it."""
 
 _NAMESPACE_REFERENCES: dict[str, Namespace] = {
     "registry:": REGISTRY,
@@ -790,6 +799,15 @@ class ActivityRecord:
         return cls(**{key: value for key, value in record.items() if key in known})
 
 
+def _tool_activities(values: Iterable[Any]) -> list[ToolActivity]:
+    """Convert the activities of a step or a tool activity, read from JSON as mappings, to tool activities."""
+    return [
+        value if isinstance(value, ToolActivity) else ToolActivity.from_record(value)
+        for value in values
+        if isinstance(value, ToolActivity | Mapping)
+    ]
+
+
 @attrs.define
 class ToolActivity(ActivityRecord):
     """
@@ -797,7 +815,7 @@ class ToolActivity(ActivityRecord):
 
     It is logged inside the REF step that made the call (:func:`tool_activity`),
     and becomes the activity ``ref-activity:<name>``, labelled ``<name>``,
-    associated with its tools and informed by the step.
+    associated with its tools and started by the step.
     """
 
     environment: str = ""
@@ -806,21 +824,13 @@ class ToolActivity(ActivityRecord):
     or empty if it is unknown (see [climate_ref_core.software_environment]).
     """
 
-    callbacks: list[str] = attrs.field(factory=list)
+    activities: list[ToolActivity] = attrs.field(factory=list, converter=_tool_activities)
     """
-    REF wrappers, as ``name==version``, whose code the tool ran, such as the transforms ilamb3 calls.
+    The calls the tool made back into the REF, such as the transforms ilamb3 runs.
 
-    Each is associated with the activity in the role :data:`CALLBACK_ROLE`.
+    Each is an activity of type ``ref:Callback`` (:data:`CALLBACK`), started by this one,
+    whose ``tools`` are the REF wrappers whose code ran.
     """
-
-
-def _tool_activities(values: Iterable[Any]) -> list[ToolActivity]:
-    """Convert the activities of a step, read from JSON as mappings, to :class:`ToolActivity`."""
-    return [
-        value if isinstance(value, ToolActivity) else ToolActivity.from_record(value)
-        for value in values
-        if isinstance(value, ToolActivity | Mapping)
-    ]
 
 
 @attrs.define
@@ -967,11 +977,60 @@ def provenance_step(
         current_step.reset(token)
     try:
         _finish_step(step, output, before)
-        output.mkdir(parents=True, exist_ok=True)
-        with (output / STEP_LOG).open("a", encoding="utf-8") as stream:
-            stream.write(json.dumps(attrs.asdict(step), sort_keys=True) + "\n")
+        _append_step(output, step)
     except Exception:
         logger.exception(f"Could not record the provenance of the {name!r} step")
+
+
+def _append_step(output: Path, step: ProvenanceStep) -> None:
+    """Append a finished step to the output directory's :data:`STEP_LOG`."""
+    output.mkdir(parents=True, exist_ok=True)
+    with (output / STEP_LOG).open("a", encoding="utf-8") as stream:
+        stream.write(json.dumps(attrs.asdict(step), sort_keys=True) + "\n")
+
+
+@contextmanager
+def execute_step(definition: ExecutionDefinition) -> Iterator[None]:
+    """
+    Log the ``execute`` step (:data:`EXECUTE_STEP`) after the block, if the block logged no step itself.
+
+    [Diagnostic.run][climate_ref_core.diagnostics.Diagnostic.run] runs ``execute`` inside it,
+    so that the outputs of a diagnostic that logs no steps, such as one that computes in Python,
+    are still linked to its inputs.
+    The step used every input file of the execution and generated every file the block created or changed,
+    each of which derives from every input file.
+    A diagnostic that logs its own steps, such as a command line diagnostic or ILAMB, keeps only those.
+    The step's agent is the diagnostic's wrapper package (:func:`provider_agent`).
+    Nothing is logged if the block raises, and a failure to log is logged and does not fail the execution.
+
+    Parameters
+    ----------
+    definition
+        The execution
+    """
+    output = definition.output_directory
+    before = _states_before(output, EXECUTE_STEP, True)
+    started = utc_now()
+    yield
+    try:
+        if read_step_log(output):
+            return
+        agent = provider_agent(definition.diagnostic.provider)
+        step = ProvenanceStep(
+            name=EXECUTE_STEP,
+            agent=agent,
+            started=started,
+            used=[
+                str(path)
+                for collection in definition.datasets.values()
+                for path in collection.datasets.get("path", ())
+            ],
+        )
+        step.commits = _step_commits(agent)
+        _finish_step(step, output, before)
+        _append_step(output, step)
+    except Exception:
+        logger.exception(f"Could not record the provenance of the {EXECUTE_STEP!r} step")
 
 
 def _tool_versions(
@@ -1052,6 +1111,8 @@ def tool_activity(  # noqa: PLR0913
         current_step.reset(token)
     try:
         _finish_step(activity, output, before)
+        for callback in activity.activities:
+            _finish_step(callback, output, None)
         step.activities.append(activity)
     except Exception:
         logger.exception(f"Could not record the provenance of {name!r}")
@@ -1472,7 +1533,8 @@ class ExecutionProvenance:
         The software to cite, as ``name==version``.
 
         This is the software that produced data (:attr:`credited`).
-        When nothing did, as for a diagnostic that computes its outputs in Python without logging steps,
+        When nothing did, as for a result built from outputs whose run logged no steps
+        (``execute`` was called without :func:`execute_step`, or a regression replay holds no step log),
         it is the software that ran the execution's steps (:attr:`ran`),
         such as the wrapper package and climate-ref that ran ``build-result``,
         so that the code that made the outputs is still credited.
@@ -1696,25 +1758,35 @@ class ExecutionProvenance:
         return identifier
 
     def add_tool_activity(
-        self, record: ToolActivity, informant: QualifiedName | None = None
+        self, record: ToolActivity, starter: QualifiedName | None = None, *, callback: bool = False
     ) -> QualifiedName:
         """
         Add a call into a tool as an activity.
 
         The activity is ``ref-activity:<name>``, with ``-2``, ... for a name already taken,
         is labelled ``<name>`` and carries the record's parameters (:meth:`_parameters`).
-        It is associated with each tool, following the plan, with the tool's commit,
-        and with each REF wrapper whose code the tool ran (:attr:`ToolActivity.callbacks`)
-        in the role :data:`CALLBACK_ROLE`.
-        It used its environment (:meth:`environment`) and what the record names,
-        generated the record's files, and was informed by the REF step that made the call.
+        It is associated with each tool, following the plan, with the tool's commit.
+        It used its environment (:meth:`environment`) in the role ``ref:Environment``
+        (:data:`ENVIRONMENT_ROLE`) and what the record names, generated the record's files,
+        and was started by the activity that made the call (``wasStartedBy``, without a trigger).
+        The calls the tool made back into the REF (:attr:`ToolActivity.activities`) follow,
+        each a ``ref:Callback`` (:data:`CALLBACK`) started by this activity,
+        which was informed by it (``wasInformedBy``), since the tool goes on with what the REF code returned.
+
+        A REF step and its tool activity are linked by the start rather than by ``wasInformedBy``,
+        which would only repeat what they share through an entity, such as settings the step prepared,
+        or, when they share none, say that information passed rather than that the step launched the call.
+        A callback returns what it computed to the tool in memory, so no entity links them,
+        and ``wasInformedBy`` is the link.
 
         Parameters
         ----------
         record
             The tool activity
-        informant
-            The activity of the REF step that made the call
+        starter
+            The activity that made the call: the REF step, or for a callback the tool activity
+        callback
+            Whether the record is a call the tool made back into the REF
 
         Returns
         -------
@@ -1722,6 +1794,8 @@ class ExecutionProvenance:
             Identifier of the activity
         """
         attributes: dict[Any, Any] = {PROV_LABEL: record.name, **self._parameters(record.parameters)}
+        if callback:
+            attributes[PROV_TYPE] = CALLBACK
         activity = self.document.activity(
             self._unique_activity(record.name), _time(record.started), _time(record.ended), attributes
         )
@@ -1729,17 +1803,16 @@ class ExecutionProvenance:
             commit = record.commits.get(tool.partition("==")[0])
             agent = self.software(tool, credit=True, commit=commit)
             self.document.wasAssociatedWith(activity, agent, self.plan)
-        for callback in record.callbacks:
-            self.document.wasAssociatedWith(
-                activity, self.software(callback), other_attributes={PROV_ROLE: CALLBACK_ROLE}
-            )
         environment = self.environment(record.environment)
         if environment is not None:
-            self.document.used(activity, environment)
+            self.document.used(activity, environment, other_attributes={PROV_ROLE: ENVIRONMENT_ROLE})
         self._add_usage(activity, record)
-        if informant is not None:
-            self.document.wasInformedBy(activity, informant)
+        if starter is not None:
+            self.document.wasStartedBy(activity, starter=starter)
         self.tool_activities.setdefault(record.name, activity.identifier)
+        for nested in record.activities:
+            callback_id = self.add_tool_activity(nested, activity.identifier, callback=True)
+            self.document.wasInformedBy(activity, callback_id)
         return activity.identifier
 
     def add_logged_steps(self, skip: Collection[str] = ()) -> None:
@@ -1834,6 +1907,7 @@ def lineage(document: ProvDocument, target: QualifiedName) -> ProvDocument:
     What an activity used as its context is kept, though:
     the software environment it ran in (``ref:SoftwareEnvironment``)
     and the settings a REF step prepared for it (``ref:Settings``).
+    The calls a tool made back into the REF are kept through communication, since they informed it.
 
     Parameters
     ----------

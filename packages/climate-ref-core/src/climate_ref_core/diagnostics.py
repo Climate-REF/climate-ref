@@ -25,6 +25,7 @@ from climate_ref_core.provenance import (
     ExecutionProvenance,
     ProvenanceStep,
     clear_step_log,
+    execute_step,
     provenance_step,
     provider_agent,
     ref_version,
@@ -858,6 +859,8 @@ class Diagnostic(AbstractDiagnostic):
         (see [climate_ref_core.provenance.clear_step_log]),
         and a new log is started with a new run UUID and the output fragment
         (see [climate_ref_core.provenance.start_run]).
+        If ``execute`` logs no step, an ``execute`` step is logged for it
+        (see [climate_ref_core.provenance.execute_step]).
 
         Parameters
         ----------
@@ -876,7 +879,8 @@ class Diagnostic(AbstractDiagnostic):
 
         # Execute the diagnostic
         # This may be run in a separate process (or python environment)
-        self.execute(definition)
+        with execute_step(definition):
+            self.execute(definition)
 
         if capture_regression:
             self.prepare_regression_output(definition)

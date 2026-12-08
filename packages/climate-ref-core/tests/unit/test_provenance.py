@@ -23,6 +23,7 @@ from prov.model import (
     ProvEntity,
     ProvGeneration,
     ProvMembership,
+    ProvStart,
     ProvUsage,
 )
 from rdflib import Graph
@@ -35,13 +36,15 @@ from climate_ref_core.diagnostics import ExecutionResult as Result
 from climate_ref_core.provenance import (
     BUILD_RESULT_STEP,
     CACHE,
-    CALLBACK_ROLE,
+    CALLBACK,
     COMMIT_PLACEHOLDER,
     DATASET_TYPE,
     DCTERMS,
     DIAGNOSTIC,
     ENVIRONMENT_PLACEHOLDER,
+    ENVIRONMENT_ROLE,
     ESGF,
+    EXECUTE_STEP,
     EXECUTION_URI,
     FIGURE,
     FRAGMENT_PLACEHOLDER,
@@ -1329,8 +1332,15 @@ class TestToolActivity:
             with tool_activity(definition, step, "tool/run", tools=["tool"], environment=ENVIRONMENT) as run:
                 run.used = [str(input_dir / "CMIP6.tas" / "tas.nc"), "execution:tool/setup"]
                 run.generated = ["out.nc"]
-                run.callbacks = ["climate-ref-example==1.0"]
-                run.parameters["transforms"] = {"x": [{"path": f"{definition.output_directory}/y"}]}
+                run.parameters["options"] = {"path": f"{definition.output_directory}/y"}
+                run.activities.append(
+                    ToolActivity(
+                        name="ref/transform",
+                        tools=["climate-ref-example==1.0"],
+                        used=["cache:c/x.nc"],
+                        parameters={"settings": [{"path": f"{definition.output_directory}/z"}]},
+                    )
+                )
 
         provenance = ExecutionProvenance(definition)
         provenance.add_logged_steps()
@@ -1341,12 +1351,14 @@ class TestToolActivity:
         assert _label(document, call) == "tool/run"
         (activity,) = document.get_record(call)
         # Values other than strings are JSON, with the output directory removed
-        assert dict(activity.extra_attributes)[PARAMETER["transforms"]] == Literal(
-            '{"x": [{"path": "y"}]}', RDF_JSON
-        )
+        assert dict(activity.extra_attributes)[PARAMETER["options"]] == Literal('{"path": "y"}', RDF_JSON)
         # Tool activities do not carry the execution's facts, which are on the REF's steps
         assert REF["run"] not in dict(activity.extra_attributes)
-        assert _relations(provenance.document, ProvCommunication) == {(call, prepare)}
+        # The step started the call, and the call started the callback, which informed it;
+        # the step and the call are not linked by communication
+        transform = provenance.tool_activities["ref/transform"]
+        assert _relations(provenance.document, ProvStart, obj=2) == {(call, prepare), (transform, call)}
+        assert _relations(provenance.document, ProvCommunication) == {(call, transform)}
         associations = {
             (values[1], values[2])
             for values in (
@@ -1355,14 +1367,17 @@ class TestToolActivity:
             )
             if values[0] == call
         }
-        assert associations == {(SOFTWARE["tool==2.0"], provenance.plan), (SOFTWARE[AGENT], None)}
-        (callback,) = [
-            record
-            for record in provenance.document.get_records(ProvAssociation)
-            if record.get_attribute(PROV_ATTR_ACTIVITY) == {call} and record.get_attribute(PROV["role"])
-        ]
-        assert callback.get_attribute(PROV["role"]) == {CALLBACK_ROLE}
+        assert associations == {(SOFTWARE["tool==2.0"], provenance.plan)}
         assert "tool==2.0" in provenance.credited
+        # The callback is an activity of the REF code the tool called, with its own settings and usage
+        assert _types(document, transform) == {CALLBACK}
+        assert _label(document, transform) == "ref/transform"
+        (callback,) = document.get_record(transform)
+        assert callback.get_attribute(PARAMETER["settings"]) == {Literal('[{"path": "z"}]', RDF_JSON)}
+        assert (transform, SOFTWARE["climate-ref-example==1.0"]) in _relations(
+            provenance.document, ProvAssociation
+        )
+        assert (transform, CACHE["c/x.nc"]) in _relations(provenance.document, ProvUsage)
         # The step generated the settings; the call used them, the environment and the input
         setup = provenance.execution_id("tool/setup")
         assert _types(document, setup) == {SETTINGS}
@@ -1374,6 +1389,14 @@ class TestToolActivity:
         assert {(call, setup), (call, environment), (call, ESGF["CMIP6.tas/tas.nc"])} <= _relations(
             provenance.document, ProvUsage
         )
+        # The environment is used in its role
+        roles = {
+            usage.get_attribute(PROV_ATTR_ENTITY).pop(): usage.get_attribute(PROV["role"])
+            for usage in provenance.document.get_records(ProvUsage)
+            if usage.get_attribute(PROV_ATTR_ACTIVITY) == {call}
+        }
+        assert roles[environment] == {ENVIRONMENT_ROLE}
+        assert roles[setup] == set()
         # Outputs derive from the files used, not from the settings or the environment
         assert _relations(provenance.document, ProvDerivation) == {
             (provenance.id("out.nc"), ESGF["CMIP6.tas/tas.nc"])
@@ -1400,6 +1423,8 @@ class TestToolActivity:
                 ]
                 run.generated = ["out.nc"]
                 run.derivations = [("out.nc", str(input_dir / "CMIP6.tas" / "tas.nc"))]
+                # A call back into the REF explains how the tool ran
+                run.activities.append(ToolActivity(name="ref/transform", tools=["climate-ref-example==1.0"]))
         provenance = ExecutionProvenance(definition)
         provenance.add_logged_steps()
 
@@ -1408,6 +1433,8 @@ class TestToolActivity:
         identifiers = {record.identifier for record in kept.get_records() if record.identifier}
         assert {
             provenance.tool_activities["tool/run"],
+            provenance.tool_activities["ref/transform"],
+            SOFTWARE["climate-ref-example==1.0"],
             provenance.steps["prepare"],
             provenance.execution_id("tool/setup"),
             SOFTWARE["conda/tool-0123abcd"],
@@ -1484,3 +1511,58 @@ def test_identifiers_are_below_one_path():
         assert namespace.uri.startswith("https://climate-ref.org/id/")
     assert EXECUTION_URI.startswith("https://climate-ref.org/id/")
     assert current_identifier("not an identifier") == "not an identifier"
+
+
+class ComputingDiagnostic(Diagnostic):
+    """Computes its output in Python, logging no steps, like the example provider."""
+
+    name = "Computing test"
+    slug = "computing-test"
+    data_requirements = (DataRequirement(source_type=SourceDatasetType.CMIP6, filters=(), group_by=None),)
+    fail = False
+
+    def execute(self, definition):
+        if self.fail:
+            raise RuntimeError("the computation failed")
+        definition.to_output_path("result.nc").write_text("computed")
+
+    def build_execution_result(self, definition):
+        output, metric = _bundles(definition.output_directory)
+        return Result.build_from_output_bundle(
+            definition, cmec_output_bundle=output, cmec_metric_bundle=metric
+        )
+
+
+ComputingDiagnostic.__module__ = "email.mime.text"
+
+
+class TestExecuteStep:
+    @pytest.fixture
+    def computing(self, provider, definition):
+        diagnostic = ComputingDiagnostic()
+        provider.register(diagnostic)
+        return attrs.evolve(definition, diagnostic=diagnostic)
+
+    def test_a_diagnostic_without_steps_gets_one(self, computing, input_dir):
+        result = computing.diagnostic.run(computing)
+
+        (step,) = _logged_steps(computing)
+        assert step.name == EXECUTE_STEP
+        assert step.agent == AGENT
+        assert step.used == [str(input_dir / "CMIP6.tas" / "tas.nc")]
+        assert step.generated == ["result.nc"]
+        # The output is linked to the input it was computed from
+        document = ProvDocument.deserialize(result.to_output_path(PROVENANCE_DOCUMENT), format="json")
+        provenance = ExecutionProvenance(computing)
+        execute = provenance.activity_id("ref/execute")
+        assert (provenance.id("result.nc"), execute) in _relations(document, ProvGeneration)
+        assert (provenance.id("result.nc"), ESGF["CMIP6.tas/tas.nc"]) in _relations(document, ProvDerivation)
+        assert (execute, SOFTWARE[AGENT]) in _relations(document, ProvAssociation)
+
+    def test_nothing_is_logged_when_execute_fails(self, computing):
+        computing.diagnostic.fail = True
+
+        with pytest.raises(RuntimeError):
+            computing.diagnostic.run(computing)
+
+        assert _logged_steps(computing) == []

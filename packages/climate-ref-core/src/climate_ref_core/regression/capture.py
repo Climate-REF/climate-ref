@@ -224,7 +224,7 @@ def _redact_step_record(record: dict[str, object]) -> None:
         record["ref_version"] = VERSION_PLACEHOLDER
     if isinstance(record.get("agent"), str):
         record["agent"] = _redact_version(str(record["agent"]))
-    for key in ("tools", "callbacks"):
+    for key in ("tools", "callbacks"):  # ``callbacks``: logs written before callbacks were activities
         values = record.get(key)
         if isinstance(values, list):
             record[key] = [_redact_version(value) if isinstance(value, str) else value for value in values]

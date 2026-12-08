@@ -1011,9 +1011,10 @@ def _assert_identifiers_and_roles(
         "diag/tas",
     } == set(labels.values())
     assert any(
-        c["prov:informed"] == run_activity and c["prov:informant"] == str(run_provider)
-        for c in document["wasInformedBy"].values()
+        c["prov:activity"] == run_activity and c["prov:starter"] == str(run_provider)
+        for c in document["wasStartedBy"].values()
     )
+    assert "wasInformedBy" not in document
     # No prefix of ESMValTool's renamed namespaces is declared, so none collides with the REF's
     assert not {"file", "task", "recipe"} & set(document["prefix"])
     assert document["prefix"]["software"] == SOFTWARE.uri

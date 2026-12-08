@@ -51,7 +51,8 @@ so the step log stores paths below the output directory relative to it.
 and appends it to the step log when the block ends. Nothing is logged if the block raises.
 Inside it, `tool_activity(definition, step, name, tools=..., environment=...)` logs one call into a tool
 as a `ToolActivity` nested in the step (`activities`), with its own `used`, `generated`, `derivations`,
-`parameters`, `tools`, `commits`, `environment` and `callbacks`.
+`parameters`, `tools`, `commits`, `environment` and `activities`: the calls the tool made back into the REF,
+such as the transforms ilamb3 runs, each a `ToolActivity` whose `tools` are the REF wrappers that ran.
 With `track_outputs=True`, every file a block creates or changes counts as generated,
 except the step log and `ref_environment.json`.
 While a block runs, library code can reach the step or tool activity as `current_step`.
@@ -64,6 +65,11 @@ It then writes the run record (`start_run()`, a first line `{"run": "<uuid4>", "
 which `read_run_record()`/`read_run_uuid()` read and `read_step_log()` skips; logs without one stay readable.
 Every executor and the test-case runner go through `run`; code that calls `execute` directly should clear the log first.
 Reingest and regression replay only call `build_execution_result` and keep the log, since the document is built from it.
+
+`Diagnostic.run` runs `execute` inside `execute_step()`: if `execute` logged no step, as a diagnostic that
+computes in Python (the example provider) does not, it logs `execute` (`ref/execute`) for it, by the wrapper,
+which used every input file and generated every file `execute` created or changed, so the outputs derive from
+the inputs. A diagnostic that logs its own steps keeps only those. Nothing is logged if `execute` raises.
 
 `CommandLineDiagnostic.execute` logs `run-provider` with the command.
 When `tool_activity_name(definition, cmd)` names one, the command's run is a tool activity of that step that
@@ -94,10 +100,16 @@ a failure there is logged.
 - A software agent (`software()`, `software_attributes()`) states its name and version as `schema:name` and
   `schema:softwareVersion`, so readers need not parse `name==version`; an unknown or redacted version is left out.
 - `add_tool_activity()` adds `ref-activity:<name>` labelled `<name>`, with `ref-param:<parameter>` attributes,
-  associated with each tool following the plan,
-  credited, and with each of its `callbacks` (REF wrappers whose code the tool ran) in the role `ref:Callback`.
-  It used its environment (`environment()`) and was informed by the step that made the call.
+  associated with each tool following the plan, credited.
+  It used its environment (`environment()`) in the role `ref:Environment`,
+  and was started by the step that made the call (`wasStartedBy`, with the step as the starter, without a trigger).
   It carries no `execution_attributes`; those are on the REF's steps.
+  Its calls back into the REF are activities of type `ref:Callback`, associated with their wrappers,
+  started by it, and informing it (`wasInformedBy`): the tool goes on with what the REF code returned in memory,
+  so no entity links them.
+- REF steps and their tool activities are not linked by `wasInformedBy`: where the call used something the step
+  generated, such as settings, that path says it already, and where it used nothing, the step launched the call
+  rather than informed it.
 - A second activity with a name already used gets `-2`, `-3`, ... in log order, so rebuilding gives the same ids.
 - A generated file derives from its `derivations`, or from every file the activity used that holds data:
   not `execution:` settings, nor files that ship with a package (`ref-package:`, such as PMP's parameter files),
@@ -115,12 +127,13 @@ a failure there is logged.
 - `write()` merges, deduplicates and sorts records, so the same steps give the same file.
 
 `credited` is the software of steps with `produces_data` set and of every tool activity; `ran` is every software agent.
-`cited` is `credited`, or `ran` when nothing produced data (a diagnostic that logs no steps),
+`cited` is `credited`, or `ran` when nothing produced data (a run that logged no steps, such as a replay),
 and is what `citations.bib` lists as software, so citations and provenance agree.
 
 `lineage(document, target)` cuts what explains one entity: ancestors through derivation, generation,
 attribution, specialisation, association, start, communication and membership,
-plus the usage of context: `ref:SoftwareEnvironment` and `ref:Settings` entities.
+plus the usage of context, `ref:SoftwareEnvironment` and `ref:Settings` entities.
+Communication reaches the `ref:Callback` activities that informed a kept tool activity.
 Other usage is not followed, so later steps and unrelated inputs drop out.
 Membership is followed from a file to its dataset, so a figure's lineage reaches its datasets
 (`datasets_of_output` finds them this way), and association reaches the plan.
@@ -285,10 +298,14 @@ commits only from the step log, so an older run claims none.
 The document then has `software:esmvaltool==<v>` and `software:esmvalcore==<v>`, both credited,
 each with `ref:git_commit` when known; an unknown version gives the bare name (`software:esmvaltool`).
 The run, labelled `esmvaltool/run` (ESMValTool's own label is kept besides), is associated with both and the plan,
-and informed by `run-provider` when logged.
+and started by `run-provider` when logged.
 Tasks, labelled with ESMValTool's name (`tcre/calculate`) unless labelled, are associated without a plan
 with ESMValCore, which runs every task, and with ESMValTool only if they run a diagnostic script
 from it: a preprocessing task runs only ESMValCore's code, so crediting ESMValTool for it would overstate.
+ESMValTool records a task's outputs only by derivations that name the task. PROV implies that the task used the
+source and generated the output (PROV-CONSTRAINTS Definition 4 and Inference 11), and the import states both
+(`_add_implied_generation_and_usage`), as the REF's own records do: readers such as the `prov` library do not
+draw PROV's inferences, and PROV-O encourages stating the simpler implied form alongside the detailed one.
 Authors get `prov:type prov:Person` and projects `prov:Organization` (the `projects` of `config-references.yml`
 are funding projects, programmes and agencies, collective agents as schema.org's `Project`, an `Organization`),
 unless already typed.
@@ -317,7 +334,7 @@ Tests feed synthetic records of each change through the import (`test_future_for
 ## PMP and ILAMB
 
 Neither tool reports lineage. Both follow one pattern: a REF step for what the REF prepares,
-and one tool activity, informed by it, for each call into the tool, associated with the tool and its environment.
+and one tool activity, started by it, for each call into the tool, associated with the tool and its environment.
 
 - **PMP.** Each command is a REF step (`ref/run-provider` for ENSO and modes of variability;
   `ref/compute-climatology` and `ref/compute-metrics` for the annual cycle) that records the command,
@@ -337,31 +354,37 @@ and one tool activity, informed by it, for each call into the tool, associated w
   Each `run.run_single_block` call (one per execution) is `ref-activity:ilamb3/run_single_block`,
   associated with `ilamb3==<version>`, that used the setup, the model and reference files, the region masks and
   `software:python/<hash>`, and generated every file in the output directory.
+  The settings are not in the output bundle; they are the entity that carries ilamb3's configuration
+  from the preparation to the call, which is how the graph shows what the preparation contributed.
   ilamb3's file names give the derivations (`output_derivations`): `Reference*` from the reference side
   (reference files, cached files, masks), `<source_id>*` from that source's model files and the reference side,
   and the rest (Taylor diagrams, `index.html`, logs) from every file.
   A cached file the call read stands in for the files it was made from (`note_cache_used`, `derive_outputs`):
-  outputs derive from the cached file, and through its record from those files, not from them a second time.
+  the call used the cached file and not those files, and its outputs derive from the cached file,
+  and through its record from those files.
 - **REF transforms inside ilamb3** (`_CoarsenSpatial`, `_RelationshipTimeTransform`, `_MsftmzToRapid`) run during the
-  ilamb3 call, on data ilamb3 loaded, so they report into the tool activity (`current_step`), not into the
-  preparation, which ran before any data was read: the activity's `ref-param:transforms` maps each transform's name
-  to the distinct settings it ran with (`note_transform`), and the activity is associated with
-  `climate-ref-ilamb==<version>` in the role
-  `ref:Callback`, which shows that ilamb3 ran REF code.
+  ilamb3 call, on data ilamb3 loaded, so each is a call back into the REF from the ilamb3 call
+  (`transform_activity`), not part of the preparation, which ran before any data was read:
+  `ref-activity:ref/<transform>`, a `ref:Callback` associated with `climate-ref-ilamb==<version>`,
+  started by the ilamb3 call, which it informed, with the distinct settings of its runs (ilamb3 runs a transform on the reference
+  and on every model) in `ref-param:settings`.
+  While it runs it is `current_step`, so what it reads is recorded on it.
   The coarsening also caches its result for other executions, so it keeps its own activity:
   it writes `<file>.prov.json` next to each file in the `ilamb-coarsened` cache, holding the file
   `ref-cache:ilamb-coarsened/<file>` and the activity `ref-cache:ilamb-coarsened/<file>/activity`
   labelled `ref/<transform>`, with sources named as in the execution (`source_identifier`);
-  the cached file has its settings as `ref-param:` attributes and is attributed to the wrapper that wrote it.
+  the cached file has its settings as `ref-param:` attributes; the activity that made it names the wrapper,
+  so it has no attribution.
   A reference of several files is one dataset to ilamb3 (`open_mfdataset`), whose `encoding["source"]` names
   only the first file, so the preparation records which files ilamb3 opens together (`note_file_groups`), and
   the cache key and the sources cover all of them (`source_files`).
-  The ilamb3 activity used `cache:ilamb-coarsened/<file>` (`note_cache_used`), and
+  The transform's activity and the ilamb3 call used `cache:ilamb-coarsened/<file>` (`note_cache_used`), and
   `build_ilamb_provenance` imports the record (older records, labelled with the bare transform or with a uuid
   activity, are imported as they are, with the label prefixed; `_upgrade_cache_document` names their records in
-  the current namespaces (`current_identifier()`), moves their `ref:` settings to `ref-param:`, turns
-  `ref:wrapper` into the attribution and names their software).
-  Step logs from before these forms are converted when the document is built (`upgrade_step`).
+  the current namespaces (`current_identifier()`), moves their `ref:` settings to `ref-param:`, drops
+  `ref:wrapper` and attributions and names their software).
+  Step logs from before these forms are converted when the document is built (`upgrade_step`),
+  including transforms recorded on the ilamb3 call, which become `ref:Callback` activities of the step's wrapper.
   Each reference file's `references` attribute becomes `dcterms:bibliographicCitation`, cited as reference data.
 
 ## Citation keys, resolvers and tables
@@ -405,8 +428,9 @@ and stays as an alias (`canonical_citation()`).
 - `provenance.json` and `citations.bib` are `DERIVED_OUTPUT_FILES`, left out of the native set and rebuilt on replay.
 - `strip_provenance_artefact_keys()` drops `prov_document` and `citations` from committed and regenerated `output.json`.
 - `redact_step_log()` writes `<TIME>` over times, `<UUID>` over the run UUID, `<OUTPUT_FRAGMENT>` over the run's
-  fragment, `<VERSION>` over the versions of climate-ref, the wrapper, tools and callbacks, `<COMMIT>` over commits
-  and `<ENVIRONMENT>` over environments, in steps and their tool activities, so native digests are stable;
+  fragment, `<VERSION>` over the versions of climate-ref, the wrapper and tools, `<COMMIT>` over commits
+  and `<ENVIRONMENT>` over environments, in steps, their tool activities and the calls those made back into the REF,
+  so native digests are stable;
   a replay derives the run UUID, builds `build-result`, and records no commit or environment.
 - `ref_environment.json` is a `MACHINE_SPECIFIC_FILES` entry, left out of the native set even if a glob matches it.
   Paths in `*.jsonl` are sanitised like other text outputs.

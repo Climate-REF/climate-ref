@@ -337,7 +337,7 @@ class ESMValToolDiagnostic(CommandLineDiagnostic):
                 edit(recipe)
                 if recipe != before:
                     applied.append(name)
-            step.parameters["edits"] = ", ".join(applied)
+            step.parameters["edits"] = applied
 
             recipe_txt = yaml.safe_dump(recipe, sort_keys=False)
             logger.info(f"Using ESMValTool recipe:\n{recipe_txt}")

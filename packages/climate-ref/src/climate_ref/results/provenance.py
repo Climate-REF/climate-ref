@@ -53,8 +53,9 @@ from urllib.parse import unquote
 
 import attrs
 from loguru import logger
-from prov.constants import PROV, PROV_LABEL, PROV_TYPE
+from prov.constants import PROV_LABEL, PROV_TYPE
 from prov.identifier import Namespace, QualifiedName
+from prov.model import Literal as ProvLiteral
 from prov.model import ProvAgent, ProvDocument, ProvElement, ProvEntity
 from prov.serializers import DoNotExist
 from sqlalchemy import select
@@ -72,8 +73,12 @@ from climate_ref.results.values import select_value_execution_ids
 from climate_ref_core.citations import software_key
 from climate_ref_core.provenance import (
     DATASET_TYPE,
+    DCTERMS,
     EXECUTION_PREFIX,
+    ID_URI,
+    RDF_JSON,
     REF,
+    SCHEMA,
     SOFTWARE,
     encode_local_name,
     execution_namespaces,
@@ -81,6 +86,7 @@ from climate_ref_core.provenance import (
     ref_label,
     ref_version,
     run_of_namespace,
+    software_attributes,
     software_identifier,
 )
 from climate_ref_core.pycmec.output import OutputCV
@@ -102,7 +108,7 @@ Name of the activity that reads the values of a chart, in :meth:`ProvenanceReade
 which is ``ref-query:activity/query-values``, labelled ``ref/query-values``.
 """
 
-QUERY_URI = "https://climate-ref.org/query/"
+QUERY_URI = f"{ID_URI}query/"
 """
 Base of the namespace of a chart read, which continues with ``<digest>/``
 (see :func:`query_namespace`).
@@ -110,9 +116,6 @@ Base of the namespace of a chart read, which continues with ``<digest>/``
 
 QUERY_PREFIX = "ref-query"
 """Prefix of the namespace of a chart read."""
-
-DCTERMS = Namespace("dcterms", "http://purl.org/dc/terms/")
-"""Dublin Core terms, for the DOIs that documents are served with."""
 
 DCTERMS_IDENTIFIER = DCTERMS["identifier"]
 """
@@ -129,7 +132,7 @@ DOI_RESOLVER = "https://doi.org/"
 
 def query_namespace(digest: str) -> Namespace:
     """
-    Return the namespace of one chart read, ``ref-query`` = ``https://climate-ref.org/query/<digest>/``.
+    Return the namespace of one chart read, ``ref-query`` = ``https://climate-ref.org/id/query/<digest>/``.
 
     The digest is computed from the executions behind the values and the query
     (see :meth:`ProvenanceReader.for_values`), so the same chart over the same results
@@ -147,7 +150,7 @@ def execution_namespace(document: ProvDocument) -> Namespace | None:
     """
     Return the ``ref-execution`` namespace a document declares.
 
-    It is ``https://climate-ref.org/execution/<run uuid>/``.
+    It is ``https://climate-ref.org/id/execution/<run uuid>/``.
 
     Parameters
     ----------
@@ -261,6 +264,11 @@ def _non_default_fields(instance: Any) -> dict[str, Any]:
 
 def _dumps(value: Any) -> str:
     return json.dumps(value, sort_keys=True, default=_json_default, separators=(",", ":"))
+
+
+def _json(value: Any) -> ProvLiteral:
+    """Return a value as a JSON attribute value, typed ``rdf:JSON``."""
+    return ProvLiteral(_dumps(value), RDF_JSON)
 
 
 class ProvenanceReader:
@@ -478,29 +486,6 @@ class ProvenanceReader:
         """
         Describe how the values of a chart were read, as a PROV document.
 
-        The values are chosen exactly as [ValuesReader][climate_ref.results.values.ValuesReader] chooses them,
-        with the same filter and outlier policy.
-        The document holds one ``ref/query-values`` activity.
-        It used the metric bundle (``diagnostic.json``) and the series (``series.json``)
-        of every execution behind the values, named by their identifiers in the execution's document,
-        so the documents can be combined with it.
-        The executions' own documents are not copied in; get them with :meth:`for_execution`.
-        The document names no datasets, so only its software agent can get a DOI
-        (see :data:`DCTERMS_IDENTIFIER`).
-        Executions without a document, or with one in an older format,
-        are listed in the activity's ``ref:unrecorded_executions``.
-
-        The activity is ``ref-query:activity/query-values``, labelled ``ref/query-values``,
-        in a namespace ``https://climate-ref.org/query/<digest>/`` whose digest is computed
-        from the executions and the query (see :func:`query_namespace`),
-        so the same chart over the same results always gets the same identifier.
-        Each execution's files are in its run's ``ref-entity`` namespace; as every run declares that prefix,
-        the document numbers the prefixes of all but the first (``ref-entity_1``, ...).
-        Its attributes hold the filter (``ref:filter``), the outlier policy (``ref:outliers``),
-        the kind of values (``ref:value_type``), the time of the read (``ref:retrieved_at``, in UTC),
-        and the diagnostic versions of the executions (``ref:diagnostic_versions``),
-        which are the promoted versions unless the filter asks for others, each as JSON.
-
         Parameters
         ----------
         filters
@@ -559,19 +544,18 @@ class ProvenanceReader:
 
         document = ProvDocument()
         query_ns = query_namespace(digest)
-        for ns in (REF, SOFTWARE, query_ns):
+        for ns in (REF, SCHEMA, SOFTWARE, query_ns):
             document.add_namespace(ns)
         retrieved_at = datetime.datetime.now(datetime.UTC).replace(microsecond=0)
         attributes: dict[QualifiedName, Any] = {
             PROV_TYPE: REF["Query"],
             PROV_LABEL: ref_label(QUERY_VALUES),
-            REF["filter"]: _dumps(query["filter"]),
+            REF["filter"]: _json(query["filter"]),
             REF["value_type"]: value_type,
-            REF["retrieved_at"]: retrieved_at.isoformat(),
-            REF["diagnostic_versions"]: _dumps({k: sorted(v) for k, v in sorted(versions.items())}),
+            REF["diagnostic_versions"]: _json({k: sorted(v) for k, v in sorted(versions.items())}),
         }
         if policy.enabled:
-            attributes[REF["outliers"]] = _dumps(query["outliers"])
+            attributes[REF["outliers"]] = _json(query["outliers"])
             attributes[REF["include_unverified"]] = include_unverified
 
         unrecorded = []
@@ -585,12 +569,11 @@ class ProvenanceReader:
             for filename in (execution.path or "diagnostic.json", SERIES_BUNDLE):
                 used.append(execution_file(run, filename))
         if unrecorded:
-            attributes[REF["unrecorded_executions"]] = _dumps(unrecorded)
+            attributes[REF["unrecorded_executions"]] = _json(unrecorded)
 
         activity = document.activity(query_ns[f"activity/{QUERY_VALUES}"], retrieved_at, None, attributes)
-        agent = document.agent(
-            software_identifier(f"climate-ref=={ref_version()}"), {PROV_TYPE: PROV["SoftwareAgent"]}
-        )
+        software = f"climate-ref=={ref_version()}"
+        agent = document.agent(software_identifier(software), software_attributes(software))
         document.wasAssociatedWith(activity, agent)
         for identifier in used:
             document.used(activity, document.entity(identifier))

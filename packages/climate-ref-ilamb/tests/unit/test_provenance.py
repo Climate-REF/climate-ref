@@ -17,12 +17,17 @@ from climate_ref_ilamb.provenance import (
     SETUP,
     build_ilamb_provenance,
     cache_provenance_path,
+    derive_outputs,
     input_references,
+    note_file_groups,
     note_transform,
     output_derivations,
     portable_reference,
     reference_citations,
+    reference_file_groups,
     resolve_reference_files,
+    source_files,
+    upgrade_step,
 )
 from climate_ref_ilamb.standard import ILAMBStandard, _CoarsenSpatial, _RelationshipTimeTransform
 from prov.model import ProvActivity
@@ -33,7 +38,10 @@ from climate_ref_core.dataset_registry import dataset_registry_manager
 from climate_ref_core.datasets import DatasetCollection, ExecutionDatasetCollection, SourceDatasetType
 from climate_ref_core.diagnostics import ExecutionDefinition
 from climate_ref_core.provenance import (
+    CACHE,
     CALLBACK_ROLE,
+    CITATION_ATTRIBUTE,
+    PARAMETER,
     PROVENANCE_DOCUMENT,
     REF,
     REGISTRY,
@@ -156,7 +164,7 @@ class TestCoarsenSpatialProvenance:
             call = _logged_call(definition.output_directory)
             reference = f"cache:ilamb-coarsened/{cache_file.name}"
             assert reference in call.used
-            assert json.loads(call.parameters["transform.climate_ref_coarsen_spatial"]) == [
+            assert call.parameters["transforms"]["climate_ref_coarsen_spatial"] == [
                 {"resolution": 0.5, "variable_id": "lai"}
             ]
             # ilamb3 ran the REF's transform
@@ -179,19 +187,23 @@ class TestCoarsenSpatialProvenance:
             ]
             # The cached file outlives the execution, so its activity is named after the file
             (cache_file,) = cache_dir.glob("*.nc")
-            assert coarsen == str(REF[f"cache/ilamb-coarsened/{cache_file.name}/activity"])
+            assert coarsen == str(CACHE[f"ilamb-coarsened/{cache_file.name}/activity"])
             assert document["activity"][coarsen][str(REF["transform"])] == "climate_ref_coarsen_spatial"
             coarsenings.add(coarsen)
             # obs4REF data is served from the REF's registry, not ESGF
             source = str(REGISTRY[f"obs4ref/{OBS_SLUG}/{fine_reference.name}"])
             types = {value["$"] for value in document["entity"][cached]["prov:type"]}
             assert types == {"ref:CachedFile", "ref:IntermediateData"}
-            assert float(document["entity"][cached][str(REF["resolution"])]["$"]) == 0.5
+            assert float(document["entity"][cached][str(PARAMETER["resolution"])]["$"]) == 0.5
             assert (
-                int(document["entity"][cached][str(REF["cache_version"])]["$"])
+                int(document["entity"][cached][str(PARAMETER["cache_version"])]["$"])
                 == _CoarsenSpatial._CACHE_VERSION
             )
-            assert document["entity"][cached][str(REF["wrapper"])] == WRAPPER
+            # The wrapper that wrote the cached file is credited with it
+            assert {
+                "prov:entity": cached,
+                "prov:agent": str(SOFTWARE[WRAPPER]),
+            } in list(document["wasAttributedTo"].values())
             assert {
                 (generation["prov:entity"], generation["prov:activity"])
                 for generation in document["wasGeneratedBy"].values()
@@ -211,7 +223,7 @@ class TestCoarsenSpatialProvenance:
                 "prov:role": {"$": str(CALLBACK_ROLE), "type": "xsd:QName"},
             } in list(document["wasAssociatedWith"].values())
             # The BibTeX of the reference file the analysis used is on its entity
-            assert document["entity"][source][str(REF["references"])] == BIBTEX
+            assert document["entity"][source][str(CITATION_ATTRIBUTE)] == BIBTEX
             assert str(SOFTWARE[ILAMB3]) in {
                 association["prov:agent"]
                 for association in document["wasAssociatedWith"].values()
@@ -253,6 +265,54 @@ class TestCoarsenSpatialProvenance:
         assert "climate_ref_coarsen_spatial" not in labels
         assert sidecar.read_text() == older
 
+    def test_older_sidecar_gets_the_new_attributes_on_import(self, tmp_path, cache_dir, fine_reference):
+        """
+        A record in the earlier namespaces, with ``ref:`` settings, ``ref:wrapper`` and unnamed software,
+        is read in the new forms.
+        """
+        definition = _definition(tmp_path, "cold", fine_reference)
+        _run_coarsening(definition, fine_reference)
+        (cache_file,) = cache_dir.glob("*.nc")
+        sidecar = cache_provenance_path(cache_file)
+        data = json.loads(sidecar.read_text())
+        (cached,) = data["entity"]
+        entity = data["entity"][cached]
+        for name in ("variable_id", "resolution", "cache_version"):
+            entity[f"ref:{name}"] = entity.pop(f"ref-param:{name}")
+        entity["ref:wrapper"] = WRAPPER
+        del data["wasAttributedTo"]
+        for agent in data["agent"].values():
+            agent.pop("schema:name")
+            agent.pop("schema:softwareVersion")
+        # The cached file and its activity were ``ref:cache/…``, in the namespaces before ``/id/``
+        data["prefix"].pop("ref-cache")
+        data["prefix"]["ref"] = "https://climate-ref.org/ns/"
+        data["prefix"]["software"] = "https://climate-ref.org/software/"
+        sidecar.write_text(json.dumps(data).replace('"ref-cache:', '"ref:cache/'))
+
+        provenance = build_ilamb_provenance(definition)
+
+        assert provenance is not None
+        document = json.loads(provenance.document.unified().serialize(format="json"))
+        attributes = document["entity"][cached]
+        legacy = {"ref:wrapper", "ref:variable_id", "ref:resolution", "ref:cache_version"}
+        assert legacy.isdisjoint(attributes)
+        assert attributes["ref-param:variable_id"] == "lai"
+        assert {"prov:entity": cached, "prov:agent": str(SOFTWARE[WRAPPER])} in list(
+            document["wasAttributedTo"].values()
+        )
+        # The REF's terms, the cached file and the software are named in the current namespaces
+        assert document["prefix"]["ref"] == REF.uri
+        assert document["prefix"]["ref-cache"] == CACHE.uri
+        legacy_uris = {"https://climate-ref.org/ns/", "https://climate-ref.org/software/"}
+        assert legacy_uris.isdisjoint(document["prefix"].values())
+        assert f"{cached}/activity" in document["activity"]
+        types = {value["$"] for value in attributes["prov:type"]}
+        assert types == {"ref:CachedFile", "ref:IntermediateData"}
+        name, _, version = WRAPPER.partition("==")
+        agent = document["agent"][str(SOFTWARE[WRAPPER])]
+        assert (agent["schema:name"], agent["schema:softwareVersion"]) == (name, version)
+
     def test_source_without_portable_reference_is_named_by_file(self, tmp_path, cache_dir, fine_reference):
         # Outside an execution the source is neither an input nor a registry file
         with xr.open_dataset(fine_reference) as ds:
@@ -286,8 +346,45 @@ class TestCoarsenSpatialProvenance:
 
         call = _logged_call(definition.output_directory)
         assert call.used == [str(fine_reference)]
-        assert "transform.climate_ref_coarsen_spatial" in call.parameters
+        assert "climate_ref_coarsen_spatial" in call.parameters["transforms"]
         assert not list((tmp_path / "cache").rglob("*.prov.json"))
+
+
+def test_older_step_log_is_upgraded():
+    step = ProvenanceStep(
+        name=PREPARE_STEP,
+        agent=WRAPPER,
+        parameters={"transform.legacy": "[]"},
+        settings={
+            SETUP: {
+                "options": '{"a": 1}',
+                "configuration": "not json",
+                "source.tas": "^key$",
+                "relationship.pr": "^other$",
+            }
+        },
+        activities=[
+            ToolActivity(
+                name=ILAMB_ACTIVITY,
+                parameters={"transform.x": '[{"v": 1}]', "transform.broken": "not json", "command": "run"},
+            )
+        ],
+    )
+
+    upgrade_step(step)
+
+    assert step.parameters == {"transforms": {"legacy": []}}
+    assert step.activities[0].parameters == {
+        "transforms": {"x": [{"v": 1}]},
+        "transform.broken": "not json",
+        "command": "run",
+    }
+    assert step.settings[SETUP] == {
+        "options": {"a": 1},
+        "configuration": "not json",
+        "unresolved_sources": {"tas": "^key$"},
+        "unresolved_relationships": {"pr": "^other$"},
+    }
 
 
 class TestTransformsReport:
@@ -309,18 +406,16 @@ class TestTransformsReport:
             transform(ds)
 
         call = _logged_call(tmp_path)
-        assert json.loads(call.parameters["transform.climate_ref_relationship_time"]) == [
-            {"variable_id": "pr"}
-        ]
+        assert call.parameters["transforms"] == {"climate_ref_relationship_time": [{"variable_id": "pr"}]}
         assert call.callbacks == [WRAPPER]
-        assert "transform.climate_ref_relationship_time" not in _logged_steps(tmp_path)[0].parameters
+        assert "transforms" not in _logged_steps(tmp_path)[0].parameters
 
     def test_a_failure_does_not_fail_the_transform(self, tmp_path):
         definition = SimpleNamespace(output_directory=tmp_path)
         with provenance_step(definition, PREPARE_STEP, agent=WRAPPER) as step:
-            step.parameters["transform.climate_ref_relationship_time"] = "not json"
+            step.parameters["transforms"] = "not a mapping"
             note_transform("climate_ref_relationship_time", {"variable_id": "pr"})
-        assert step.parameters["transform.climate_ref_relationship_time"] == "not json"
+        assert step.parameters["transforms"] == "not a mapping"
 
 
 class TestPreparationAndCall:
@@ -383,12 +478,13 @@ class TestPreparationAndCall:
         assert step.agent == WRAPPER
         assert (step.tools, step.used, step.generated) == ([], [], [])
         setup = step.settings[SETUP]
-        options = json.loads(setup["options"])
+        options = setup["options"]
         assert options["transforms"] == ["climate_ref_msftmz_to_rapid"]
         assert options["sources"] == {"amoc": r"^obs4REF\.rapid#\d+$"}
-        assert json.loads(setup["configuration"]) == json.loads(
+        assert setup["configuration"] == json.loads(
             json.dumps(dict(ilamb3.conf), default=str, sort_keys=True)
         )
+        assert "unresolved_sources" not in setup
         # The call into ilamb3 used the files, the settings and the environment, and ran the REF's transform
         (call,) = step.activities
         assert call.name == ILAMB_ACTIVITY
@@ -401,7 +497,7 @@ class TestPreparationAndCall:
             ("CanESM5.csv", "/data/rapid_0.nc"),
             ("CanESM5.csv", "/data/rapid_1.nc"),
         ]
-        assert json.loads(call.parameters["transform.climate_ref_msftmz_to_rapid"]) == [
+        assert call.parameters["transforms"]["climate_ref_msftmz_to_rapid"] == [
             {"added_basin_dimension": True, "renamed_msftm_to_msftmz": True}
         ]
         assert call.callbacks == [WRAPPER]
@@ -463,13 +559,13 @@ class TestReferenceCitations:
     def test_bibtex_of_the_reference_files(self, tmp_path, fine_reference):
         definition = _definition(tmp_path, "citations", fine_reference)
         provenance = build_ilamb_provenance(definition)
-        provenance.document.entity(provenance.reference("registry:ilamb/a.nc"), {REF["references"]: BIBTEX})
+        provenance.document.entity(provenance.reference("registry:ilamb/a.nc"), {CITATION_ATTRIBUTE: BIBTEX})
         provenance.document.entity(
-            provenance.reference("registry:ilamb/b.nc"), {REF["references"]: self.BIBTEX}
+            provenance.reference("registry:ilamb/b.nc"), {CITATION_ATTRIBUTE: self.BIBTEX}
         )
         # The same reference in two files is cited once
         provenance.document.entity(
-            provenance.reference("registry:ilamb/c.nc"), {REF["references"]: self.BIBTEX}
+            provenance.reference("registry:ilamb/c.nc"), {CITATION_ATTRIBUTE: self.BIBTEX}
         )
 
         entries = reference_citations(provenance)
@@ -546,7 +642,9 @@ def test_standard_site_document(cmip6_data_catalog, definition_factory, tmp_path
     assert "ref-execution:ilamb/setup" in used
     assert document["entity"]["ref-execution:ilamb/setup"]["prov:type"]["$"] == "ref:Settings"
     (environment,) = [entity for entity in used if entity.startswith("software:python/")]
-    assert document["entity"][environment]["ref:package/ilamb3"] == ILAMB3.partition("==")[2]
+    packages = document["entity"][environment]["ref:packages"]
+    assert packages["type"] == "rdf:JSON"
+    assert json.loads(packages["$"])["ilamb3"] == ILAMB3.partition("==")[2]
     assert str(SOFTWARE[ILAMB3]) in {
         association["prov:agent"]
         for association in document["wasAssociatedWith"].values()
@@ -561,7 +659,7 @@ def test_standard_site_document(cmip6_data_catalog, definition_factory, tmp_path
     # The run's UUID scopes its files and is on every REF step; ilamb3 and the REF follow the plan
     run = str(read_run_uuid(definition.output_directory))
     assert all(entity.startswith("ref-entity:") for entity in generated)
-    assert document["prefix"]["ref-entity"] == f"https://climate-ref.org/execution/{run}/entity/"
+    assert document["prefix"]["ref-entity"] == f"https://climate-ref.org/id/execution/{run}/entity/"
     plan = f"ref-diagnostic:ilamb/{diagnostic.slug}@{diagnostic.version}"
     assert document["entity"][plan]["prov:type"]["$"] == "prov:Plan"
     assert document["activity"][prepare]["ref:run"] == run
@@ -619,3 +717,103 @@ def test_output_derivations():
         "None_global_taylor.png": every_file,
         "index.html": every_file,
     }
+
+
+def test_cached_file_stands_in_for_the_files_it_was_made_from():
+    """Outputs derive from the cached file, not again from the raw files it was coarsened from."""
+    call = ToolActivity(
+        name=ILAMB_ACTIVITY,
+        used=["/m/a.nc", "/r/fine_1.nc", "/r/fine_2.nc", "/r/mask.nc", "cache:ilamb-coarsened/c.nc"],
+        generated=["Reference_global_mean.png", "CanESM5_global_bias.png", "index.html"],
+    )
+    cached_from = {"cache:ilamb-coarsened/c.nc": ["/r/fine_1.nc", "/r/fine_2.nc"]}
+
+    sources: dict[str, list[str]] = {}
+    for generated, used in output_derivations(call, {"CanESM5": ["/m/a.nc"]}, cached_from):
+        sources.setdefault(generated, []).append(used)
+
+    reference = ["/r/mask.nc", "cache:ilamb-coarsened/c.nc"]
+    assert sources == {
+        "Reference_global_mean.png": reference,
+        "CanESM5_global_bias.png": ["/m/a.nc", *reference],
+        "index.html": ["/m/a.nc", *reference],
+    }
+    # A cached file the activity did not read replaces nothing
+    unread = {"cache:ilamb-coarsened/other.nc": ["/r/fine_1.nc"]}
+    assert output_derivations(call, {"CanESM5": ["/m/a.nc"]}, unread) == output_derivations(
+        call, {"CanESM5": ["/m/a.nc"]}
+    )
+
+
+class TestReferenceOfSeveralFiles:
+    """ilamb3 opens a reference of several files as one dataset, whose encoding names only the first."""
+
+    @pytest.fixture
+    def split_reference(self, fine_reference) -> list[Path]:
+        with xr.open_dataset(fine_reference) as ds:
+            parts = [ds.isel(time=slice(0, 2)), ds.isel(time=slice(2, None))]
+            paths = [fine_reference.with_name(f"lai_mon_gn_{i}.nc") for i in range(len(parts))]
+            for part, path in zip(parts, paths):
+                part.to_netcdf(path)
+        fine_reference.unlink()
+        return paths
+
+    def _definition(self, tmp_path, name: str, paths: list[Path]) -> ExecutionDefinition:
+        obs = pd.DataFrame(
+            [
+                {"instance_id": OBS_SLUG, "variable_id": "lai", "source_id": "LAI-AVHRR-5-0", "path": str(p)}
+                for p in paths
+            ]
+        )
+        return ExecutionDefinition(
+            diagnostic=provider.get("lai-avh15c1"),
+            key=name,
+            datasets=ExecutionDatasetCollection(
+                {SourceDatasetType.obs4MIPs: DatasetCollection(obs, "instance_id")}
+            ),
+            root_directory=tmp_path / "scratch",
+            output_directory=tmp_path / "scratch" / "ilamb" / "lai-avh15c1" / name,
+        )
+
+    def _run(self, definition: ExecutionDefinition, paths: list[Path]) -> ToolActivity:
+        reference_data = pd.DataFrame({"key": ["lai"] * len(paths), "path": [str(p) for p in paths]})
+        with (
+            provenance_step(definition, PREPARE_STEP, agent=WRAPPER) as step,
+            input_references(definition.datasets),
+        ):
+            note_file_groups(reference_file_groups(reference_data, {"lai": "lai"}))
+            with tool_activity(definition, step, ILAMB_ACTIVITY, tools=[ILAMB3]) as call:
+                call.used = [str(p) for p in paths]
+                with xr.open_mfdataset([str(p) for p in paths]) as ds:
+                    assert ds["lai"].encoding["source"] == str(paths[0])
+                    _CoarsenSpatial("lai", resolution=0.5)(ds)
+                call.generated = ["Reference_global_mean.png"]
+            derive_outputs(call, pd.DataFrame({"source_id": [], "path": []}))
+        return call
+
+    def test_every_file_is_a_source(self, tmp_path, cache_dir, split_reference):
+        definition = self._definition(tmp_path, "cold", split_reference)
+
+        call = self._run(definition, split_reference)
+
+        (cache_file,) = cache_dir.glob("*.nc")
+        reference = f"cache:ilamb-coarsened/{cache_file.name}"
+        sidecar = json.loads(cache_provenance_path(cache_file).read_text())
+        sources = {derivation["prov:usedEntity"] for derivation in sidecar["wasDerivedFrom"].values()}
+        assert sources == {f"registry:obs4ref/{OBS_SLUG}/{path.name}" for path in split_reference}
+        # The output derives from the cached file alone, which derives from both files
+        assert call.derivations == [("Reference_global_mean.png", reference)]
+
+    def test_a_changed_file_is_not_read_from_the_cache(self, tmp_path, cache_dir, split_reference):
+        self._run(self._definition(tmp_path, "first", split_reference), split_reference)
+        with xr.open_dataset(split_reference[1]) as ds:
+            changed = (ds * 2).load()
+        changed.to_netcdf(split_reference[1])
+
+        self._run(self._definition(tmp_path, "second", split_reference), split_reference)
+
+        # The second file is part of the cache key, so changing it computes a new cached file
+        assert len(list(cache_dir.glob("*.nc"))) == 2
+
+    def test_outside_an_execution_only_the_named_file_is_known(self, split_reference):
+        assert source_files(str(split_reference[0])) == [str(split_reference[0])]

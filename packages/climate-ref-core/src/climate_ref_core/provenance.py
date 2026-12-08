@@ -1,33 +1,5 @@
 """
 W3C PROV documents that record how the outputs of an execution were made.
-
-Each execution writes one PROV-JSON document, :data:`PROVENANCE_DOCUMENT`, into its output directory.
-It holds the diagnostic as the plan, the input datasets and files,
-one activity for each step the REF performed and for each call it made into a tool,
-with the software that ran them, and what each activity used and generated.
-
-Steps are logged while the execution runs (:func:`provenance_step`, :func:`tool_activity`),
-because only the worker knows which software ran.
-The log, :data:`STEP_LOG`, starts with the UUID of the run (:func:`start_run`),
-and is turned into the document when the result is built
-(:class:`ExecutionProvenance`), which may happen later and in another directory,
-for example on reingest or a regression replay.
-
-Identifiers are qualified names in a few namespaces.
-Three are scoped by the run UUID and declared per document (:func:`execution_namespaces`):
-the execution's activities ``ref-activity:``, its files ``ref-entity:``,
-and anything else of the execution ``ref-execution:``.
-The others are shared by every execution:
-software agents and environments ``software:`` (:data:`SOFTWARE`),
-input datasets ``esgf:`` (:data:`ESGF`) or ``registry:`` (:data:`REGISTRY`),
-input files ``hdl:`` (:data:`HANDLE`) or their dataset's identifier followed by the file name,
-diagnostics ``ref-diagnostic:`` (:data:`DIAGNOSTIC`),
-and the REF's types and attributes ``ref:`` (:data:`REF`).
-
-[lineage][climate_ref_core.provenance.lineage] cuts the part of a document that explains one output.
-
-This module imports nothing else from climate-ref-core at runtime except
-[climate_ref_core.software_environment], because [climate_ref_core.diagnostics] imports it.
 """
 
 from __future__ import annotations
@@ -50,6 +22,7 @@ from loguru import logger
 from prov.constants import PROV, PROV_LABEL, PROV_ROLE, PROV_TYPE
 from prov.identifier import Namespace, QualifiedName
 from prov.model import (
+    Literal,
     ProvAssociation,
     ProvAttribution,
     ProvCommunication,
@@ -79,15 +52,45 @@ if TYPE_CHECKING:
     from climate_ref_core.diagnostics import ExecutionDefinition
     from climate_ref_core.providers import DiagnosticProvider
 
-REF = Namespace("ref", "https://climate-ref.org/ns/")
+REF = Namespace("ref", "https://climate-ref.org/ns#")
 """
 Vocabulary of the REF's own types and attributes, such as ``ref:Dataset`` and ``ref:InputData``,
-and files the REF manages outside executions:
-``ref:cache/<cache>/<file>`` and ``ref:package/<package>/<file>``.
-The activity that made a cached file is ``ref:cache/<cache>/<file>/activity``.
+whose terms are fixed (free-form settings are in :data:`PARAMETER`).
+
+It is a hash namespace, so one page at ``https://climate-ref.org/ns`` can define every term at its anchor.
+Things the REF names, rather than terms, are in namespaces below :data:`ID_URI`.
 """
 
-SOFTWARE = Namespace("software", "https://climate-ref.org/software/")
+ID_URI = "https://climate-ref.org/id/"
+"""
+Base of the namespaces of the things the REF names, such as software, datasets, diagnostics and runs.
+
+These are identifiers, not addresses to fetch.
+Keeping them below one path lets a single rule on the web server explain them all.
+"""
+PARAMETER = Namespace("ref-param", "https://climate-ref.org/ns/param#")
+"""
+Settings that steps and tools report, such as ``ref-param:command``,
+kept apart from the fixed terms of :data:`REF`.
+
+The names are chosen by the code that reports them (:attr:`ActivityRecord.parameters`,
+:attr:`ProvenanceStep.settings`), so they are not a fixed vocabulary.
+Like :data:`REF`, it is a hash namespace.
+"""
+
+SCHEMA = Namespace("schema", "https://schema.org/")
+"""schema.org, for the name and version of software agents (see :func:`software_attributes`)."""
+
+DCTERMS = Namespace("dcterms", "http://purl.org/dc/terms/")
+"""Dublin Core terms, such as the title of a diagnostic and the BibTeX of a reference file."""
+
+CITATION_ATTRIBUTE = DCTERMS["bibliographicCitation"]
+"""Attribute holding the BibTeX of an input file's sources, such as an ILAMB reference file's."""
+
+RDF_JSON = Namespace("rdf", "http://www.w3.org/1999/02/22-rdf-syntax-ns#")["JSON"]
+"""Datatype of the attribute values that hold JSON (see :func:`json_value`)."""
+
+SOFTWARE = Namespace("software", f"{ID_URI}software/")
 """
 Software agents, identified as ``name==version``,
 software environments, ``software:conda/<environment>`` and ``software:python/<hash>``
@@ -95,7 +98,7 @@ software environments, ``software:conda/<environment>`` and ``software:python/<h
 and files of installed software, such as ``software:conda/<environment>/bin/<file>``.
 """
 
-ESGF = Namespace("esgf", "https://climate-ref.org/id/esgf/")
+ESGF = Namespace("esgf", f"{ID_URI}esgf/")
 """
 Datasets published on ESGF (CMIP6, CMIP7, obs4MIPs), identified by their ``instance_id``.
 
@@ -103,7 +106,7 @@ This is a namespace of identifiers, not a resolver: its URIs name datasets, but 
 Files of these datasets without a handle are ``esgf:<instance_id>/<file name>``.
 """
 
-REGISTRY = Namespace("registry", "https://climate-ref.org/id/registry/")
+REGISTRY = Namespace("registry", f"{ID_URI}registry/")
 """
 Data the REF serves from its data registries rather than from ESGF.
 
@@ -116,7 +119,7 @@ Like :data:`ESGF`, this is a namespace of identifiers, not a resolver.
 HANDLE = Namespace("hdl", "https://hdl.handle.net/")
 """Files with a ``tracking_id``, identified by its handle without the ``hdl:`` prefix."""
 
-DIAGNOSTIC = Namespace("ref-diagnostic", "https://climate-ref.org/diagnostics/")
+DIAGNOSTIC = Namespace("ref-diagnostic", f"{ID_URI}diagnostic/")
 """
 Diagnostics, the plans that executions follow, as ``<provider>/<diagnostic>@<version>``.
 
@@ -124,7 +127,18 @@ The namespace does not depend on the execution,
 so the documents of every execution of a diagnostic version name the same plan.
 """
 
-EXECUTION_URI = "https://climate-ref.org/execution/"
+CACHE = Namespace("ref-cache", f"{ID_URI}cache/")
+"""
+Files the REF derived and cached for other executions, as ``ref-cache:<cache>/<file>``,
+and the activities that made them, ``ref-cache:<cache>/<file>/activity``.
+
+They outlive the execution that made them, so they are not in its namespaces.
+"""
+
+PACKAGE = Namespace("ref-package", f"{ID_URI}package/")
+"""Files that ship with a Python package, as ``ref-package:<name>==<version>/<file>``."""
+
+EXECUTION_URI = f"{ID_URI}execution/"
 """
 Base of the namespaces of an execution, which continue with ``<run uuid>/``
 (see :func:`execution_namespaces`).
@@ -216,22 +230,28 @@ _NAMESPACE_REFERENCES: dict[str, Namespace] = {
     "esgf:": ESGF,
     "hdl:": HANDLE,
     "software:": SOFTWARE,
+    "cache:": CACHE,
+    "package:": PACKAGE,
 }
 """
-Portable references that are qualified names of these namespaces as they are written.
+Portable references, mapped to the namespaces of their identifiers.
 
 ``registry:<registry>/<key>`` is a file of a data registry, ``esgf:<instance_id>/<file>`` and
 ``registry:<source type>/<slug>/<file>`` a file of an input dataset's directory,
-and ``software:<root>/<file>`` a file of installed software such as a conda environment.
-"""
-
-_REF_REFERENCES = ("cache:", "package:")
-"""
-Portable references that are names in :data:`REF`.
-
-``cache:<cache>/<file>`` is a file the REF derived and cached,
+``software:<root>/<file>`` a file of installed software such as a conda environment,
+``cache:<cache>/<file>`` a file the REF derived and cached,
 and ``package:<name>==<version>/<file>`` a file that ships with a Python package.
 """
+
+_LEGACY_REF_URIS = (REF.uri, "https://climate-ref.org/ns/")
+"""URIs of :data:`REF`, now and before it was a hash namespace, which also named cached and packaged files."""
+
+_LEGACY_URIS = {
+    "https://climate-ref.org/ns/": REF,
+    "https://climate-ref.org/software/": SOFTWARE,
+    "https://climate-ref.org/diagnostics/": DIAGNOSTIC,
+}
+"""Namespaces that documents written by earlier versions of the REF use, mapped to the current ones."""
 
 TIME_PLACEHOLDER = "<TIME>"
 """
@@ -245,6 +265,13 @@ UUID_PLACEHOLDER = "<UUID>"
 Value that regression capture writes over the run UUID in a step log, so that baselines are deterministic.
 
 A run with this value has its UUID derived from the execution (see :func:`derived_run_uuid`).
+"""
+
+VERSION_PLACEHOLDER = "<VERSION>"
+"""
+Value that regression capture writes over the software versions in a step log.
+
+Software with this value gets no ``schema:softwareVersion`` in the document.
 """
 
 COMMIT_PLACEHOLDER = "<COMMIT>"
@@ -317,6 +344,55 @@ def software_identifier(name_version: str) -> QualifiedName:
     return SOFTWARE[encode_local_name(name_version)]
 
 
+def software_attributes(name_version: str) -> list[tuple[QualifiedName, Any]]:
+    """
+    Return the attributes of a software agent: its type, name and version.
+
+    The name and version are stated as ``schema:name`` and ``schema:softwareVersion``,
+    so that readers do not have to parse them out of the identifier.
+    A version that is unknown or redacted (:data:`VERSION_PLACEHOLDER`) is left out.
+
+    Parameters
+    ----------
+    name_version
+        The software, as ``name==version``, or its name alone if its version is unknown
+    """
+    name, _, version = name_version.partition("==")
+    attributes: list[tuple[QualifiedName, Any]] = [(PROV_TYPE, PROV["SoftwareAgent"]), (SCHEMA["name"], name)]
+    if version and version != VERSION_PLACEHOLDER:
+        attributes.append((SCHEMA["softwareVersion"], version))
+    return attributes
+
+
+def json_value(value: Any) -> Literal:
+    """
+    Return a value as a JSON attribute value, typed ``rdf:JSON`` (:data:`RDF_JSON`).
+
+    Keys are sorted, so the same value always gives the same text.
+    Values JSON cannot hold are written as their ``str()``.
+
+    Parameters
+    ----------
+    value
+        The value, such as a mapping or a list
+    """
+    return Literal(json.dumps(value, sort_keys=True, default=str), RDF_JSON)
+
+
+def attribute_value(value: Any) -> Any:
+    """
+    Return a logged value as an attribute value.
+
+    A string is kept as it is, and anything else is JSON (:func:`json_value`).
+
+    Parameters
+    ----------
+    value
+        A string, or a value read from JSON, such as a mapping or a list
+    """
+    return value if isinstance(value, str) else json_value(value)
+
+
 def diagnostic_identifier(provider: str, diagnostic: str, version: int | str) -> QualifiedName:
     """
     Return the identifier of a diagnostic version, the plan its executions follow.
@@ -343,7 +419,7 @@ def derived_run_uuid(output_fragment: str) -> uuid.UUID:
     Return the UUID of a run that logged none, derived from its output fragment.
 
     Runs logged before run UUIDs were, and step logs redacted for regression baselines,
-    get ``uuid5(NAMESPACE_URL, "https://climate-ref.org/execution/<output fragment>")``,
+    get ``uuid5(NAMESPACE_URL, "https://climate-ref.org/id/execution/<output fragment>")``,
     so that building the same execution again gives the same identifiers.
     Output fragments are unique only within a deployment,
     so two deployments may derive the same UUID for different executions.
@@ -376,9 +452,9 @@ def execution_namespaces(run: uuid.UUID | str) -> ExecutionNamespaces:
 
     | Prefix          | URI                                                     |
     | --------------- | ------------------------------------------------------- |
-    | ``ref-execution`` | ``https://climate-ref.org/execution/<run uuid>/``          |
-    | ``ref-activity``  | ``https://climate-ref.org/execution/<run uuid>/activity/`` |
-    | ``ref-entity``    | ``https://climate-ref.org/execution/<run uuid>/entity/``   |
+    | ``ref-execution`` | ``https://climate-ref.org/id/execution/<run uuid>/``          |
+    | ``ref-activity``  | ``https://climate-ref.org/id/execution/<run uuid>/activity/`` |
+    | ``ref-entity``    | ``https://climate-ref.org/id/execution/<run uuid>/entity/``   |
 
     They depend on the run UUID alone, not on the deployment,
     so documents of different executions and deployments can be combined.
@@ -403,7 +479,7 @@ def run_of_namespace(uri: str) -> str | None:
     Parameters
     ----------
     uri
-        A namespace URI, such as ``https://climate-ref.org/execution/<run uuid>/``
+        A namespace URI, such as ``https://climate-ref.org/id/execution/<run uuid>/``
     """
     if not uri.startswith(EXECUTION_URI):
         return None
@@ -422,8 +498,9 @@ def portable_identifier(reference: str) -> QualifiedName | None:
     Parameters
     ----------
     reference
-        A ``registry:``, ``esgf:``, ``hdl:`` or ``software:`` reference, which is the qualified name itself,
-        or a ``cache:`` or ``package:`` reference, which is ``ref:cache/...`` or ``ref:package/...``
+        A ``registry:``, ``esgf:``, ``hdl:``, ``software:``, ``cache:`` or ``package:`` reference,
+        which is a qualified name in :data:`REGISTRY`, :data:`ESGF`, :data:`HANDLE`, :data:`SOFTWARE`,
+        :data:`CACHE` or :data:`PACKAGE`
 
     Returns
     -------
@@ -433,11 +510,38 @@ def portable_identifier(reference: str) -> QualifiedName | None:
     for prefix, namespace in _NAMESPACE_REFERENCES.items():
         if reference.startswith(prefix):
             return namespace[encode_local_name(reference.removeprefix(prefix))]
-    for prefix in _REF_REFERENCES:
-        if reference.startswith(prefix):
-            # cache:<name>/<file> becomes ref:cache/<name>/<file>
-            return REF[encode_local_name(f"{prefix.removesuffix(':')}/{reference.removeprefix(prefix)}")]
     return None
+
+
+def current_identifier(value: Any) -> Any:
+    """
+    Return an identifier that an earlier version of the REF wrote, as the current version names it.
+
+    Documents written before the namespaces of the things the REF names moved below :data:`ID_URI`,
+    and before :data:`REF` was a hash namespace, are read this way,
+    such as the provenance of a file cached by an earlier version.
+    Cached and packaged files, which were ``ref:cache/…`` and ``ref:package/…``,
+    are in :data:`CACHE` and :data:`PACKAGE`.
+
+    Parameters
+    ----------
+    value
+        A qualified name, or any other value, which is returned as it is
+
+    Returns
+    -------
+    :
+        The identifier in the current namespaces
+    """
+    if not isinstance(value, QualifiedName):
+        return value
+    uri, local = value.namespace.uri, value.localpart
+    if uri in _LEGACY_REF_URIS:
+        for prefix, namespace in (("cache/", CACHE), ("package/", PACKAGE)):
+            if local.startswith(prefix):
+                return namespace[local.removeprefix(prefix)]
+    current = _LEGACY_URIS.get(uri)
+    return current[local] if current is not None else value
 
 
 def dataset_reference(source_type: str, slug: str, instance_id: str | None = None) -> str:
@@ -658,8 +762,14 @@ class ActivityRecord:
     derivations: list[tuple[str, str]] = attrs.field(factory=list, converter=_pairs)
     """``(generated, used)`` pairs, for outputs that come from specific inputs."""
 
-    parameters: dict[str, str] = attrs.field(factory=dict)
-    """Settings of the activity, such as the command line it ran."""
+    parameters: dict[str, Any] = attrs.field(factory=dict)
+    """
+    Settings of the activity, such as the command line it ran, by name.
+
+    Each is the attribute ``ref-param:<name>`` (:data:`PARAMETER`) of the activity:
+    a string as it is, and any other value that JSON can hold, such as a mapping,
+    as JSON (:func:`json_value`).
+    """
 
     @classmethod
     def from_record(cls, record: Mapping[str, Any]) -> Any:
@@ -731,12 +841,13 @@ class ProvenanceStep(ActivityRecord):
     unless no step of the execution produced data (see :attr:`ExecutionProvenance.cited`).
     """
 
-    settings: dict[str, dict[str, str]] = attrs.field(factory=dict)
+    settings: dict[str, dict[str, Any]] = attrs.field(factory=dict)
     """
     Settings the step prepared that are not files, by name, with their attributes.
 
     Each is the entity ``ref-execution:<name>``, a ``ref:Settings`` (:data:`SETTINGS`) generated by the step,
     which its tool activities name in their ``used`` as ``execution:<name>``.
+    Its attributes are ``ref-param:<name>``, with values as in :attr:`ActivityRecord.parameters`.
     """
 
     activities: list[ToolActivity] = attrs.field(factory=list, converter=_tool_activities)
@@ -950,6 +1061,17 @@ _UNTRACKED = frozenset({STEP_LOG, ENVIRONMENT_FILE})
 """Files the REF writes into the output directory to record provenance, which no step generated."""
 
 
+def _map_strings(value: Any, function: Callable[[str], str]) -> Any:
+    """Apply ``function`` to every string in a value read from JSON, keys of mappings included."""
+    if isinstance(value, str):
+        return function(value)
+    if isinstance(value, Mapping):
+        return {function(str(key)): _map_strings(item, function) for key, item in value.items()}
+    if isinstance(value, list | tuple):
+        return [_map_strings(item, function) for item in value]
+    return value
+
+
 def _finish_step(step: ActivityRecord, output: Path, before: dict[str, tuple[int, int]] | None) -> None:
     """
     Complete a step or tool activity after its block ran.
@@ -971,7 +1093,7 @@ def _finish_step(step: ActivityRecord, output: Path, before: dict[str, tuple[int
     step.used = [relative(path) for path in step.used]
     step.generated = list(dict.fromkeys(relative(path) for path in step.generated))
     step.derivations = [(relative(generated), relative(used)) for generated, used in step.derivations]
-    step.parameters = {key: relative(value) for key, value in step.parameters.items()}
+    step.parameters = {key: _map_strings(value, relative) for key, value in step.parameters.items()}
 
 
 def _as_uuid(text: object) -> uuid.UUID | None:
@@ -1164,11 +1286,16 @@ class ExecutionProvenance:
         # Declared first, so that a provider's namespace with the same prefix is the one renamed
         for namespace in (
             REF,
+            PARAMETER,
+            SCHEMA,
+            DCTERMS,
             SOFTWARE,
             ESGF,
             REGISTRY,
             HANDLE,
             DIAGNOSTIC,
+            CACHE,
+            PACKAGE,
             self.namespaces.execution,
             self.namespaces.activity,
             self.namespaces.entity,
@@ -1192,20 +1319,19 @@ class ExecutionProvenance:
 
         self._environments: dict[str, dict[str, Any]] | None = None
 
-        self.execution_attributes: dict[QualifiedName, str] = {
+        self.execution_attributes: dict[QualifiedName, Any] = {
             REF["run"]: str(self.run_uuid),
             REF["output_fragment"]: self.fragment,
             REF["execution_group"]: definition.key,
-            REF["selectors"]: json.dumps(
-                {source: dict(selector) for source, selector in definition.datasets.selectors.items()},
-                sort_keys=True,
+            REF["selectors"]: json_value(
+                {source: dict(selector) for source, selector in definition.datasets.selectors.items()}
             ),
             REF["dataset_hash"]: definition.datasets.hash,
         }
         """
         Facts of this execution, which every activity added with :meth:`add_step` carries:
         the run UUID (``ref:run``), the output fragment (``ref:output_fragment``),
-        the execution group's key (``ref:execution_group``) and selectors (``ref:selectors``, as JSON),
+        the execution group's key (``ref:execution_group``) and selectors (``ref:selectors``, JSON),
         and the hash of the input datasets (``ref:dataset_hash``).
         """
 
@@ -1331,12 +1457,12 @@ class ExecutionProvenance:
         self.ran.add(name_version)
         if credit:
             self.credited.add(name_version)
-        attributes: dict[QualifiedName, Any] = {PROV_TYPE: PROV["SoftwareAgent"]}
+        attributes = software_attributes(name_version)
         if commit and commit != COMMIT_PLACEHOLDER:
             dirty = commit.endswith(DIRTY_SUFFIX)
-            attributes[REF["git_commit"]] = commit.removesuffix(DIRTY_SUFFIX)
+            attributes.append((REF["git_commit"], commit.removesuffix(DIRTY_SUFFIX)))
             if dirty:
-                attributes[REF["git_dirty"]] = True
+                attributes.append((REF["git_dirty"], True))
         agent = self.document.agent(software_identifier(name_version), attributes)
         return agent.identifier
 
@@ -1359,7 +1485,7 @@ class ExecutionProvenance:
         Add the diagnostic as the plan every step follows, and each input dataset and file.
 
         The plan is ``ref-diagnostic:<provider>/<diagnostic>@<version>`` (:func:`diagnostic_identifier`),
-        with the provider, the diagnostic's slug, version and name as attributes,
+        with the provider, the diagnostic's slug and version as attributes, and its name as ``dcterms:title``,
         so that every execution of the diagnostic version names the same plan.
         Each dataset is a ``ref:Dataset`` and a ``prov:Collection`` of its files,
         which are ``ref:InputData`` (see :func:`input_datasets` for their identifiers).
@@ -1381,7 +1507,7 @@ class ExecutionProvenance:
                 REF["provider"]: provider,
                 REF["diagnostic"]: diagnostic.slug,
                 REF["diagnostic_version"]: diagnostic.version,
-                REF["diagnostic_name"]: diagnostic.name,
+                DCTERMS["title"]: diagnostic.name,
             },
         )
         self.plan = plan.identifier
@@ -1429,13 +1555,19 @@ class ExecutionProvenance:
         Add what an activity used and generated.
 
         Each generated file is derived from the inputs named in the record's derivations,
-        or from every file it used when it names none (not from ``execution:`` settings).
+        or, when it names none, from every file it used that holds data:
+        not from ``execution:`` settings, nor from files that ship with a package (:data:`PACKAGE`),
+        such as parameter files and scripts, which configure the activity rather than feed it data.
         """
         references = dict.fromkeys([*record.used, *(u for _, u in record.derivations)])
         used = [self.reference(u) for u in references]
         for identifier in used:
             self.document.used(activity, self.document.entity(identifier))
-        files = [self.reference(u) for u in references if not u.startswith(EXECUTION_REFERENCE)]
+        files = [
+            identifier
+            for reference, identifier in zip(references, used)
+            if not reference.startswith(EXECUTION_REFERENCE) and identifier.namespace != PACKAGE
+        ]
         sources: dict[str, list[QualifiedName]] = {}
         for generated, source_path in record.derivations:
             sources.setdefault(generated, []).append(self.reference(source_path))
@@ -1453,7 +1585,7 @@ class ExecutionProvenance:
         The activity is ``ref-activity:ref/<name>``, with ``-2``, ``-3``, ... appended
         to a name already taken, so that rebuilding from the same log gives the same identifiers.
         It is labelled ``ref/<name>`` (:func:`ref_label`),
-        and carries the step's parameters and the :attr:`execution_attributes`.
+        and carries the step's parameters (:meth:`_parameters`) and the :attr:`execution_attributes`.
         It is associated with the wrapper, following the plan, climate-ref and each tool the step itself ran,
         each with its commit (:attr:`ProvenanceStep.commits`).
         Each setting the step prepared (:attr:`ProvenanceStep.settings`) is an entity ``ref-execution:<name>``
@@ -1476,7 +1608,7 @@ class ExecutionProvenance:
             key = f"{step.name}-{count}"
         attributes: dict[Any, Any] = {
             PROV_LABEL: ref_label(step.name),
-            **{REF[encode_local_name(k)]: self.relative(v) for k, v in step.parameters.items()},
+            **self._parameters(step.parameters),
             **self.execution_attributes,
         }
         activity = self.document.activity(
@@ -1494,11 +1626,7 @@ class ExecutionProvenance:
 
         for name, values in step.settings.items():
             setting = self.document.entity(
-                self.execution_id(name),
-                [
-                    (PROV_TYPE, SETTINGS),
-                    *((REF[encode_local_name(k)], self.relative(str(v))) for k, v in values.items()),
-                ],
+                self.execution_id(name), [(PROV_TYPE, SETTINGS), *self._parameters(values).items()]
             )
             self.document.wasGeneratedBy(setting, activity)
         self._add_usage(activity, step)
@@ -1506,6 +1634,18 @@ class ExecutionProvenance:
         for tool_activity_record in step.activities:
             self.add_tool_activity(tool_activity_record, activity.identifier)
         return activity.identifier
+
+    def _parameters(self, parameters: Mapping[str, Any]) -> dict[QualifiedName, Any]:
+        """
+        Return parameters or settings as ``ref-param:<name>`` attributes (:data:`PARAMETER`).
+
+        Absolute paths in them are made portable (:meth:`relative`),
+        and values other than strings are JSON (:func:`attribute_value`).
+        """
+        return {
+            PARAMETER[encode_local_name(name)]: attribute_value(_map_strings(value, self.relative))
+            for name, value in parameters.items()
+        }
 
     def environment(self, reference: str) -> QualifiedName | None:
         """
@@ -1516,7 +1656,7 @@ class ExecutionProvenance:
         the platform (``ref:platform``), the version of Python (``ref:python_version``),
         the number of installed packages (``ref:package_count``),
         the SHA-256 of their ``name==version`` list (``ref:packages_sha256``),
-        and the versions of the selected packages as ``ref:package/<name>``
+        and the versions of the selected packages by name, as JSON (``ref:packages``)
         (see [selected][climate_ref_core.software_environment.SoftwareEnvironment.selected]).
         Without a snapshot the entity has its type only.
 
@@ -1548,9 +1688,10 @@ class ExecutionProvenance:
                 (REF["package_count"], len(packages)),
                 (REF["packages_sha256"], str(snapshot.get("packages_sha256", ""))),
             ]
-            for name in snapshot.get("selected") or ():
-                if name in packages:
-                    attributes.append((REF[encode_local_name(f"package/{name}")], str(packages[name])))
+            names = snapshot.get("selected") or ()
+            selected = {name: str(packages[name]) for name in names if name in packages}
+            if selected:
+                attributes.append((REF["packages"], json_value(selected)))
         self.document.entity(identifier, attributes)
         return identifier
 
@@ -1561,7 +1702,7 @@ class ExecutionProvenance:
         Add a call into a tool as an activity.
 
         The activity is ``ref-activity:<name>``, with ``-2``, ... for a name already taken,
-        and is labelled ``<name>``.
+        is labelled ``<name>`` and carries the record's parameters (:meth:`_parameters`).
         It is associated with each tool, following the plan, with the tool's commit,
         and with each REF wrapper whose code the tool ran (:attr:`ToolActivity.callbacks`)
         in the role :data:`CALLBACK_ROLE`.
@@ -1580,10 +1721,7 @@ class ExecutionProvenance:
         :
             Identifier of the activity
         """
-        attributes: dict[Any, Any] = {
-            PROV_LABEL: record.name,
-            **{REF[encode_local_name(k)]: self.relative(v) for k, v in record.parameters.items()},
-        }
+        attributes: dict[Any, Any] = {PROV_LABEL: record.name, **self._parameters(record.parameters)}
         activity = self.document.activity(
             self._unique_activity(record.name), _time(record.started), _time(record.ended), attributes
         )

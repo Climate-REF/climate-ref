@@ -1,5 +1,6 @@
 """Provenance of executions, outputs and charts, through ``Reader(db, results=...).provenance``."""
 
+import datetime
 import json
 
 import pandas as pd
@@ -23,7 +24,6 @@ from climate_ref.models.diagnostic import Diagnostic
 from climate_ref.models.execution import ResultOutputType, execution_datasets
 from climate_ref.results import MetricValueFilter, OutlierPolicy, Reader
 from climate_ref.results.provenance import (
-    DCTERMS,
     DCTERMS_IDENTIFIER,
     QUERY_URI,
     execution_file,
@@ -40,6 +40,7 @@ from climate_ref_core.provenance import (
     ESGF,
     FIGURE,
     PROVENANCE_DOCUMENT,
+    RDF_JSON,
     REF,
     RESULT_DATA,
     ExecutionProvenance,
@@ -278,6 +279,13 @@ def _attribute(record, name):
     return value
 
 
+def _json_attribute(record, name):
+    """Return the parsed value of a JSON attribute, which is typed ``rdf:JSON``."""
+    value = _attribute(record, name)
+    assert value.datatype == RDF_JSON
+    return json.loads(value.value)
+
+
 class TestForExecution:
     def test_document_is_found(self, chart):
         document = chart["reader"].provenance.for_execution(chart["first"])
@@ -291,7 +299,7 @@ class TestForExecution:
         document = chart["reader"].provenance.for_execution(chart["first"])
 
         assert execution_run(document) == str(chart["run"])
-        assert execution_namespace(document).uri == f"https://climate-ref.org/execution/{chart['run']}/"
+        assert execution_namespace(document).uri == f"https://climate-ref.org/id/execution/{chart['run']}/"
         # The run UUID was minted when the run started, not derived from the execution
         assert chart["run"] != derived_run_uuid(chart["first_fragment"])
         assert chart["id"]("tas.png").localpart == "tas.png"
@@ -307,7 +315,7 @@ class TestForExecution:
         assert provenance.datasets_of_output(tas) is None
         document = provenance.for_values(MetricValueFilter(diagnostic_slug=older_format["slug"]))
         assert _used(document) == set()
-        unrecorded = json.loads(_attribute(_query(document), "unrecorded_executions"))
+        unrecorded = _json_attribute(_query(document), "unrecorded_executions")
         assert unrecorded == [older_format["first"], older_format["second"]]
 
     def test_retracted_execution_is_read(self, chart):
@@ -453,10 +461,12 @@ class TestForValues:
         assert [ns.prefix for ns in document.namespaces if ns.uri == chart["entity_namespace"].uri] == [
             "ref-entity"
         ]
-        assert json.loads(_attribute(activity, "unrecorded_executions")) == [chart["second"]]
-        assert json.loads(_attribute(activity, "filter")) == {"diagnostic_slug": [chart["slug"]]}
-        assert json.loads(_attribute(activity, "diagnostic_versions")) == {f"example/{chart['slug']}": [1]}
-        assert _attribute(activity, "retrieved_at").endswith("+00:00")
+        assert _json_attribute(activity, "unrecorded_executions") == [chart["second"]]
+        assert _json_attribute(activity, "filter") == {"diagnostic_slug": [chart["slug"]]}
+        assert _json_attribute(activity, "diagnostic_versions") == {f"example/{chart['slug']}": [1]}
+        # The time of the read is the activity's start, in UTC
+        assert activity.get_startTime().utcoffset() == datetime.timedelta(0)
+        assert REF["retrieved_at"] not in dict(activity.extra_attributes)
         # The executions' own documents are not copied in
         assert ESGF[TAS] not in _entities(document)
 
@@ -483,9 +493,8 @@ class TestForValues:
         activity = _query(document)
         assert REF["unrecorded_executions"] not in dict(activity.attributes)
         assert {qn.namespace.uri for qn in _used(document)} == {chart["entity_namespace"].uri}
-        assert json.loads(_attribute(activity, "outliers"))["method"] == "iqr"
-        unrecorded = _attribute(_query(with_unverified), "unrecorded_executions")
-        assert json.loads(unrecorded) == [chart["second"]]
+        assert _json_attribute(activity, "outliers")["method"] == "iqr"
+        assert _json_attribute(_query(with_unverified), "unrecorded_executions") == [chart["second"]]
 
     def test_each_execution_has_its_own_namespace(self, chart, tmp_path):
         second = _write_result(
@@ -514,7 +523,7 @@ class TestForValues:
         document = chart["reader"].provenance.for_values(MetricValueFilter(diagnostic_slug="nothing"))
 
         assert _used(document) == set()
-        assert json.loads(_attribute(_query(document), "diagnostic_versions")) == {}
+        assert _json_attribute(_query(document), "diagnostic_versions") == {}
 
 
 def _dois(document, identifier):
@@ -550,8 +559,7 @@ class TestDoiIdentifiers:
     def test_unresolved_citations_add_nothing(self, chart):
         document = chart["reader"].provenance.for_execution(chart["first"])
 
-        # Before reading attributes, which declares the namespace of their names
-        assert DCTERMS.uri not in {ns.uri for ns in document.namespaces}
+        assert "dcterms:identifier" not in to_prov_json(document)
         assert _dois(document, ESGF[TAS]) == set()
         assert _dois(document, software_identifier("tool==2.0")) == set()
 
@@ -588,7 +596,7 @@ class TestDoiIdentifiers:
         resolved["reader"].provenance.for_execution(resolved["first"])
 
         stored = resolved["results"] / resolved["first_fragment"] / "provenance.json"
-        assert "dcterms" not in stored.read_text()
+        assert "dcterms:identifier" not in stored.read_text()
 
     def test_json_round_trips(self, resolved):
         document = resolved["reader"].provenance.for_execution(resolved["first"])

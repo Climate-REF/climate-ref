@@ -44,6 +44,7 @@ from climate_ref_core.provenance import (
     STEP_LOG,
     TIME_PLACEHOLDER,
     UUID_PLACEHOLDER,
+    VERSION_PLACEHOLDER,
 )
 from climate_ref_core.software_environment import ENVIRONMENT_FILE
 
@@ -115,9 +116,6 @@ _REDACTED_STEP_LOG_FIELDS: dict[str, str] = {
     RUN_RECORD: UUID_PLACEHOLDER,
     RUN_FRAGMENT: FRAGMENT_PLACEHOLDER,
 }
-
-_VERSION_PLACEHOLDER = "<VERSION>"
-"""Written over software versions in a captured step log, so that a release does not change native digests."""
 
 # The output bundle's lowercase provenance block, the only place provenance artefact keys live.
 _OUTPUT_PROVENANCE_KEY = "provenance"
@@ -216,14 +214,14 @@ def strip_provenance_artefact_keys(bundle: object) -> bool:
 def _redact_version(name_version: str) -> str:
     """Replace the version of a ``name==version`` string with a placeholder."""
     name, separator, _ = name_version.partition("==")
-    return f"{name}=={_VERSION_PLACEHOLDER}" if separator else name_version
+    return f"{name}=={VERSION_PLACEHOLDER}" if separator else name_version
 
 
 def _redact_step_record(record: dict[str, object]) -> None:
     """Redact the run-specific fields of one step or tool activity of a step log, in place."""
     _redact_fields(record, _REDACTED_STEP_LOG_FIELDS)
     if "ref_version" in record:
-        record["ref_version"] = _VERSION_PLACEHOLDER
+        record["ref_version"] = VERSION_PLACEHOLDER
     if isinstance(record.get("agent"), str):
         record["agent"] = _redact_version(str(record["agent"]))
     for key in ("tools", "callbacks"):
@@ -244,20 +242,6 @@ def redact_step_log(path: Path) -> None:
     """
     Redact the run-specific fields of every step in a provenance step log, in place.
 
-    The step times change on every run, so they are replaced with
-    [TIME_PLACEHOLDER][climate_ref_core.provenance.TIME_PLACEHOLDER],
-    as :func:`_redact_provenance_fields` does for the dates in CMEC provenance blocks.
-    The run UUID is new on every run, so it is replaced with
-    [UUID_PLACEHOLDER][climate_ref_core.provenance.UUID_PLACEHOLDER],
-    and a document built from the redacted log derives it from the execution instead;
-    the run's output fragment is replaced with
-    [FRAGMENT_PLACEHOLDER][climate_ref_core.provenance.FRAGMENT_PLACEHOLDER].
-    The versions of climate-ref, the wrapper package (``agent``), the tools and the callbacks
-    change with every release, so they are replaced with ``<VERSION>``, the git commits with
-    [COMMIT_PLACEHOLDER][climate_ref_core.provenance.COMMIT_PLACEHOLDER],
-    and the environments of tool activities, whose names change with their lock files, with
-    [ENVIRONMENT_PLACEHOLDER][climate_ref_core.provenance.ENVIRONMENT_PLACEHOLDER].
-    Tool activities nested in a step are redacted the same way.
     A document built from the redacted log has activities without times, versions, commits or environments.
 
     Parameters

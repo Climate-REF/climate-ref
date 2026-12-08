@@ -17,7 +17,7 @@ from climate_ref_core.provenance import (
     ActivityRecord,
     ExecutionProvenance,
     ProvenanceStep,
-    encode_local_name,
+    json_value,
     read_step_log,
     software_identifier,
 )
@@ -244,8 +244,8 @@ def build_pmp_provenance(
     the version the environment's snapshot found when the command ran,
     or else the one in PMP's own provenance block (see :func:`pmp_versions`).
     A log from before tool activities were logged has PMP associated with ``metrics_step`` instead.
-    The versions of the libraries PMP reports are attributes of its software agent,
-    named ``ref:dependency/<package>``.
+    The versions of the libraries PMP reports, by name, are the attribute ``ref:dependencies``
+    of its software agent, as JSON.
     Files that an earlier activity generated and a later one used, such as the climatology
     of the annual cycle, are [INTERMEDIATE_DATA][climate_ref_core.provenance.INTERMEDIATE_DATA].
 
@@ -292,11 +292,7 @@ def build_pmp_provenance(
             for name_version in sorted(provenance.ran):
                 if name_version.partition("==")[0] == PMP_SOFTWARE:
                     provenance.document.agent(
-                        software_identifier(name_version),
-                        {
-                            REF[encode_local_name(f"dependency/{name}")]: value
-                            for name, value in dependencies.items()
-                        },
+                        software_identifier(name_version), {REF["dependencies"]: json_value(dependencies)}
                     )
     except Exception:
         logger.exception(

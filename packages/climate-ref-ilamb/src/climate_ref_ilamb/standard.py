@@ -55,9 +55,10 @@ from climate_ref_ilamb.provenance import (
     describe_preparation,
     ilamb3_version,
     input_references,
+    note_cache_used,
     note_transform,
-    note_used,
     reference_citations,
+    source_files,
     wrapper_version,
     write_cache_provenance,
 )
@@ -156,6 +157,8 @@ class _CoarsenSpatial(ILAMBTransform):
     (see [climate_ref_ilamb.provenance.write_cache_provenance]),
     and the running provenance step names it as ``cache:ilamb-coarsened/<file>``,
     whether it was computed or read, so that the execution's document shows the coarsening.
+    The cache key and the provenance cover every file of the source, not only the first one
+    that the dataset encoding names (see :meth:`_sources`).
     """
 
     # Bump when the coarsening algorithm changes so stale cache entries are ignored.
@@ -182,7 +185,7 @@ class _CoarsenSpatial(ILAMBTransform):
         cache_path = self._cache_path(ds)
         if cache_path is not None and cache_path.exists():
             logger.debug(f"Reusing cached coarsened reference {cache_path}")
-            note_used(f"cache:{self._CACHE_NAME}/{cache_path.name}")
+            note_cache_used(f"cache:{self._CACHE_NAME}/{cache_path.name}", self._sources(ds))
             return xr.open_dataset(cache_path).load()
 
         started = utc_now()
@@ -200,7 +203,7 @@ class _CoarsenSpatial(ILAMBTransform):
                 },
                 started=started,
             )
-            note_used(f"cache:{self._CACHE_NAME}/{cache_path.name}")
+            note_cache_used(f"cache:{self._CACHE_NAME}/{cache_path.name}", self._sources(ds))
         return coarse
 
     # Time steps coarsened per pass, which bounds the memory of a cold coarsen.
@@ -278,12 +281,17 @@ class _CoarsenSpatial(ILAMBTransform):
         return resolve_cache_dir(self._CACHE_NAME) / f"{self.variable_id}_{digest}.nc"
 
     def _sources(self, ds: xr.Dataset) -> list[str]:
-        """Return the on-disk source files recorded in the dataset encoding, sorted."""
+        """
+        Return the on-disk source files of the dataset, sorted.
+
+        The dataset encoding names one file, the first of a dataset ilamb3 opened from several;
+        inside an execution, [source_files][climate_ref_ilamb.provenance.source_files] gives all of them.
+        """
         sources = set()
         for candidate in (ds, ds.get(self.variable_id)):
             source = getattr(candidate, "encoding", {}).get("source")
             if isinstance(source, str):
-                sources.add(source)
+                sources.update(source_files(source))
         return sorted(sources)
 
     def _source_fingerprint(self, ds: xr.Dataset) -> str | None:

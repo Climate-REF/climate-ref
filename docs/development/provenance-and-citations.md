@@ -7,7 +7,7 @@ for recording them in a provider see
 
 | Where                                       | What                                                               |
 | ------------------------------------------- | ------------------------------------------------------------------ |
-| `climate_ref_core.provenance`               | Step log, `ExecutionProvenance`, namespaces, `lineage`             |
+| `climate_ref_core.provenance`               | Namespaces and file names (`.vocabulary`), identifiers and portable references (`.identifiers`), the step log (`.steplog`), `ExecutionProvenance` and `lineage` (`.document`) |
 | `climate_ref_core.software_environment`     | Environment snapshots (`ref_environment.json`), git commits        |
 | `climate_ref_core.citations`                | `citations.bib`: `CitationEntry`, parsing, merging, writing        |
 | `climate_ref_core.diagnostics`              | `build_from_output_bundle` writes both files                       |
@@ -19,6 +19,7 @@ for recording them in a provider see
 `climate_ref_core.provenance`, `.software_environment` and `.citations`, the providers' `provenance` modules,
 `climate_ref.citations.*` and `climate_ref.results.provenance` and `.citations` list their public names in `__all__`;
 core's are catalogued in the [API surface](../api-surface.md).
+Import `climate_ref_core.provenance`'s names from the package itself: its submodules only organise the code.
 Names with a leading underscore are internal, and appear below only to explain how the parts fit together.
 
 ```mermaid

@@ -113,7 +113,9 @@ The primary module providers interact with.
 
 ## `climate_ref_core.provenance` (Provisional)
 
-The public names are those in the module's `__all__`; the others are internal.
+The public names are those in the package's `__all__`; the others are internal.
+Import them from `climate_ref_core.provenance`: its submodules `vocabulary`, `identifiers`, `steplog` and
+`document` only organise the code, and which submodule holds a name may change.
 
 Recording steps, for a provider's `execute()` and the library code it calls:
 

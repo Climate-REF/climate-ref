@@ -56,13 +56,22 @@ such as the transforms ilamb3 runs, each a `ToolActivity` whose `tools` are the 
 With `track_outputs=True`, every file a block creates or changes counts as generated,
 except the step log and `ref_environment.json`.
 While a block runs, library code can reach the step or tool activity as `current_step`.
-A step records the git commits of its wrapper and of climate-ref (`commits`, see below);
-steps no longer carry a `uuid`, and an older log's `uuid` is ignored.
+A step records the git commits of its wrapper and of climate-ref (`commits`, see below).
+A tool activity sets its own end time when its block ends; a callback that already has one, such as a transform
+that ended before the tool call did, keeps it.
 Because steps are appended, `Diagnostic.run` removes an existing step log (`clear_step_log()`) before `execute`,
 so a rerun into an existing output directory (a test case run without `--clean`, a retry into the same folder)
 does not carry the earlier run's steps into its document.
 It then writes the run record (`start_run()`, a first line `{"run": "<uuid4>", "output_fragment": "<fragment>"}`),
-which `read_run_record()`/`read_run_uuid()` read and `read_step_log()` skips; logs without one stay readable.
+which `read_run_record()`/`read_run_uuid()` read and `read_step_log()` skips; logs without one
+(`execute` called without `run`, as some tests do) stay readable.
+A line of the log that is not JSON, such as one cut short when a worker was killed, is skipped with a warning,
+so the other steps are kept.
+Failures to record provenance or citations are logged as warnings (`log_provenance_failure()`), never raised:
+a step that cannot be logged, a step log that cannot be removed, a document or `citations.bib` that cannot be
+written, or a provider's records that cannot be read.
+If the output directory cannot be listed before a tracked block, its outputs are not tracked,
+rather than every file present afterwards counting as generated.
 Every executor and the test-case runner go through `run`; code that calls `execute` directly should clear the log first.
 Reingest and regression replay only call `build_execution_result` and keep the log, since the document is built from it.
 
@@ -85,8 +94,8 @@ a failure there is logged.
   Every execution of that version names the same plan, so documents merge on it.
   A dataset is a `ref:Dataset` and a `prov:Collection` with `ref:slug` and `ref:source_type`, holding its files;
   `input_datasets()` names datasets and files (see below), also for code outside the document such as ILAMB's cache.
-- The run UUID (`run_uuid`) is the logged one, or for logs without one (older runs, logs redacted for
-  regression baselines) `derived_run_uuid()`: `uuid5(NAMESPACE_URL, "https://climate-ref.org/id/execution/<fragment>")`.
+- The run UUID (`run_uuid`) is the logged one, or for logs without one (logs redacted for regression
+  baselines, `execute` called without `run`) `derived_run_uuid()`: `uuid5(NAMESPACE_URL, "https://climate-ref.org/id/execution/<fragment>")`.
   Output fragments are unique only per deployment, so a derived UUID is too.
 - `add_step()` adds `ref-activity:ref/<name>` labelled `ref/<name>`
   (the step log and `provenance.steps` keep the bare name), with times, `ref-param:<parameter>` attributes and the
@@ -96,7 +105,8 @@ a failure there is logged.
   (`add_tool_activity()`).
 - Parameters and settings are free-form, so they are in their own namespace, `ref-param:`, apart from the fixed
   `ref:` terms. A string is kept as it is; any other value the log holds (a mapping, a list, a number) is written as
-  JSON typed `rdf:JSON` (`attribute_value()`), as are the REF's own JSON attributes (`json_value()`).
+  JSON typed `rdf:JSON` (`attribute_value()`), as are the REF's own JSON attributes (`json_value()`), so every
+  JSON value is formatted alike, including ILAMB's cache records and the reader's chart reads.
 - A software agent (`software()`, `software_attributes()`) states its name and version as `schema:name` and
   `schema:softwareVersion`, so readers need not parse `name==version`; an unknown or redacted version is left out.
 - `add_tool_activity()` adds `ref-activity:<name>` labelled `<name>`, with `ref-param:<parameter>` attributes,
@@ -147,7 +157,7 @@ and when it differs from the fragment being built (`ExecutionProvenance.build_st
 the build step is `rebuild-result` (`ref-activity:ref/rebuild-result`) and no `ref/build-result` is added,
 so merging the original and the rebuilt document shows both builds rather than one with two sets of times.
 The REF steps' `ref:output_fragment` is the fragment being built.
-A redacted fragment (`<OUTPUT_FRAGMENT>`, regression baselines) or none (older logs) builds `build-result`.
+A redacted fragment (`<OUTPUT_FRAGMENT>`, regression baselines) or none (no run record) builds `build-result`.
 
 ### Git commits
 
@@ -181,8 +191,6 @@ the hash still tells environments apart, and the full list stays in `ref_environ
 
 ## Namespaces and portable references
 
-| Prefix            | URI                                                      | Identifies                                       |
-| ----------------- | -------------------------------------------------------- | ------------------------------------------------ |
 Terms are in two hash namespaces below `https://climate-ref.org/ns`, so that one page can define them at anchors:
 
 | Prefix            | URI                                                      | Holds                                            |
@@ -210,13 +218,11 @@ Things the REF names are below `https://climate-ref.org/id/` (`ID_URI`), so one 
 
 `execution_namespaces(run)` gives the three run namespaces; nothing depends on the deployment.
 All URIs are identifiers, not resolvers: they are not meant to be fetched.
-Documents written before these namespaces (`/execution/`, `/software/`, `/diagnostics/`, `ns/`) are not read as
-recorded; `current_identifier()` maps their identifiers, for records that outlive a run, such as a cache's.
 A chart read (`reader.provenance.for_values`) is `ref-query:activity/query-values`, labelled `ref/query-values`,
 whose digest covers the executions and the query; it uses each execution's files in that run's `ref-entity`
 namespace, so the prefixes of all but the first run are numbered (`ref-entity_1`, ...).
 Readers take the run from the declared `ref-execution` namespace (`execution_namespace()`, `execution_run()`);
-documents in the format before run namespaces are treated as not recorded.
+a document that declares none is treated as not recorded.
 
 An input file is `hdl:<handle>` when its dataset is on ESGF and its `tracking_id` (from the dataset's
 `tracking_id` column, or else from the tool's records, see ESMValTool) is a `hdl:` handle;
@@ -269,7 +275,7 @@ for a directory that is gone, as in a regression replay; and, for a staged file 
 that matches neither, the input file of the same name if that name is unique.
 Only links to input files are kept. ESMValTool's `attribute:tracking_id` of those files
 (`native_tracking_ids`) is passed to `ExecutionProvenance` for rows without one, before any identifier is made.
-It then adds the logged steps (skipping the `stage-inputs` step older logs hold) and imports ESMValTool's records.
+It then adds the logged steps and imports ESMValTool's records.
 `native_parts` finds their parts by record type and relations, not by identifier patterns:
 the run is an activity in ESMValTool's `software` namespace or one that started another (`wasStartedBy`),
 every other activity is a task, and a task whose outputs all carry `preprocessor:` settings is preprocessing;
@@ -291,10 +297,9 @@ ESMValTool's namespaces are matched by `esmvaltool_kind()` (`http` or `https`, w
 - everything else keeps its namespace. Strings pass through `relative()`.
 
 ESMValTool names its run after `esmvalcore.__version__`, so that version is ESMValCore's.
-`esmvaltool_software` takes the versions from the logged `esmvaltool/run` activity (or, in older logs,
-the `run-provider` step's tools), else the session's log,
+`esmvaltool_software` takes the versions from the logged `esmvaltool/run` activity, else the session's log,
 else ESMValTool's records (ESMValCore's from the run, ESMValTool's only from an agent that names it);
-commits only from the step log, so an older run claims none.
+commits only from the step log, so a run that logged none claims none.
 The document then has `software:esmvaltool==<v>` and `software:esmvalcore==<v>`, both credited,
 each with `ref:git_commit` when known; an unknown version gives the bare name (`software:esmvaltool`).
 The run, labelled `esmvaltool/run` (ESMValTool's own label is kept besides), is associated with both and the plan,
@@ -352,8 +357,10 @@ and one tool activity, started by it, for each call into the tool, associated wi
   with `ref-param:options`, `ref-param:configuration` and, by variable, `ref-param:unresolved_sources` and
   `ref-param:unresolved_relationships`, each JSON).
   Each `run.run_single_block` call (one per execution) is `ref-activity:ilamb3/run_single_block`,
-  associated with `ilamb3==<version>`, that used the setup, the model and reference files, the region masks and
-  `software:python/<hash>`, and generated every file in the output directory.
+  associated with `ilamb3==<version>` (named as the other providers name their tools, with the version and commit
+  from the environment's snapshot, or the installed version when no snapshot could be taken), that used the setup,
+  the model and reference files, the region masks and `software:python/<hash>`,
+  and generated every file in the output directory.
   The settings are not in the output bundle; they are the entity that carries ilamb3's configuration
   from the preparation to the call, which is how the graph shows what the preparation contributed.
   ilamb3's file names give the derivations (`output_derivations`): `Reference*` from the reference side
@@ -373,18 +380,15 @@ and one tool activity, started by it, for each call into the tool, associated wi
   it writes `<file>.prov.json` next to each file in the `ilamb-coarsened` cache, holding the file
   `ref-cache:ilamb-coarsened/<file>` and the activity `ref-cache:ilamb-coarsened/<file>/activity`
   labelled `ref/<transform>`, with sources named as in the execution (`source_identifier`);
-  the cached file has its settings as `ref-param:` attributes; the activity that made it names the wrapper,
-  so it has no attribution.
+  the cached file has its settings as `ref-param:` attributes, typed as an execution's parameters
+  (numbers as `rdf:JSON`); the activity that made it names the wrapper, so it has no attribution.
   A reference of several files is one dataset to ilamb3 (`open_mfdataset`), whose `encoding["source"]` names
   only the first file, so the preparation records which files ilamb3 opens together (`note_file_groups`), and
   the cache key and the sources cover all of them (`source_files`).
   The transform's activity and the ilamb3 call used `cache:ilamb-coarsened/<file>` (`note_cache_used`), and
-  `build_ilamb_provenance` imports the record (older records, labelled with the bare transform or with a uuid
-  activity, are imported as they are, with the label prefixed; `_upgrade_cache_document` names their records in
-  the current namespaces (`current_identifier()`), moves their `ref:` settings to `ref-param:`, drops
-  `ref:wrapper` and attributions and names their software).
-  Step logs from before these forms are converted when the document is built (`upgrade_step`),
-  including transforms recorded on the ilamb3 call, which become `ref:Callback` activities of the step's wrapper.
+  `build_ilamb_provenance` imports the record as it is.
+  A change to how the cache or its record is written bumps `_CoarsenSpatial._CACHE_VERSION`, which is part of the
+  cache key, so earlier files and their records are recomputed rather than upgraded.
   Each reference file's `references` attribute becomes `dcterms:bibliographicCitation`, cited as reference data.
 
 ## Citation keys, resolvers and tables
@@ -444,7 +448,8 @@ and stays as an alias (`canonical_citation()`).
   Datasets already ingested need a data migration, since the existing migration computes keys on its own.
 - **Unlisted reference data or software:** add an entry to `data/reference_data.yaml` or `data/software.yaml`.
 - **A new provider:** see the provider guide linked above;
-  catch failures while building the document and pass `provenance=None`, as the existing providers do.
+  catch failures while building the document, log them with `log_provenance_failure()` (a warning)
+  and pass `provenance=None`, as the existing providers do.
 - **New `ref:` attributes:** the vocabulary is provisional ([API surface](../api-surface.md)).
   Prefer an established term (`dcterms:`, `schema:`) where one fits, put free-form settings in `step.parameters`
   or `step.settings` (`ref-param:`) rather than in `ref:`, and keep variable names out of attribute names:

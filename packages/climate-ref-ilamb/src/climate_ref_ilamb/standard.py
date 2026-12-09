@@ -41,13 +41,13 @@ from climate_ref_core.metric_values.typing import MetricValueKind, SeriesMetricV
 from climate_ref_core.provenance import provenance_step, provider_agent, tool_activity, utc_now
 from climate_ref_core.pycmec.metric import CMECMetric
 from climate_ref_core.pycmec.output import CMECOutput, OutputCV
-from climate_ref_core.software_environment import SoftwareEnvironment, python_environment
 from climate_ref_core.testing import TestCase, TestDataSpecification
 from climate_ref_ilamb.datasets import (
     registry_to_collection,
 )
 from climate_ref_ilamb.provenance import (
     ILAMB_ACTIVITY,
+    ILAMB_TOOLS,
     PREPARE_STEP,
     SETUP,
     build_ilamb_provenance,
@@ -59,7 +59,6 @@ from climate_ref_ilamb.provenance import (
     reference_citations,
     source_files,
     transform_activity,
-    wrapper_version,
     write_cache_provenance,
 )
 
@@ -166,7 +165,7 @@ class _CoarsenSpatial(ILAMBTransform):
     """
 
     # Bump when the coarsening algorithm changes so stale cache entries are ignored.
-    _CACHE_VERSION = 2
+    _CACHE_VERSION = 3
     _CACHE_NAME = "ilamb-coarsened"
 
     def __init__(self, variable_id: str, resolution: float = 0.5):
@@ -1283,7 +1282,7 @@ class ILAMBStandard(Diagnostic):
         # This also keeps the REF's transforms in the thread of the provenance activity they report into.
         with (
             dask.config.set(scheduler="synchronous"),
-            provenance_step(definition, PREPARE_STEP, agent=self._agent()) as prepare,
+            provenance_step(definition, PREPARE_STEP, agent=provider_agent(self.provider)) as prepare,
             input_references(definition.datasets),
         ):
             inputs = describe_preparation(
@@ -1296,12 +1295,15 @@ class ILAMBStandard(Diagnostic):
                 if self.region_masks is not None
                 else [],
             )
+            environment = self.provider.software_environment(ILAMB_TOOLS)
             with tool_activity(
                 definition,
                 prepare,
                 ILAMB_ACTIVITY,
-                tools=[ilamb3_version()],
-                environment=self._environment(),
+                # The environment's snapshot gives ilamb3's version and commit, as for the other providers;
+                # without one, the version installed here, where ilamb3 runs
+                tools=ILAMB_TOOLS if environment is not None else [ilamb3_version()],
+                environment=environment,
                 track_outputs=True,
             ) as call:
                 call.used = [*inputs, f"execution:{SETUP}"]
@@ -1314,22 +1316,6 @@ class ILAMBStandard(Diagnostic):
                 )
             # The activity has its outputs once its block ended, and is logged with the step
             derive_outputs(call, model_datasets)
-
-    def _environment(self) -> SoftwareEnvironment | None:
-        """Return the REF's Python environment, in which ilamb3 runs."""
-        try:
-            return self.provider.software_environment(("ilamb3",))
-        except (AttributeError, ValueError):
-            # Not registered with a provider, as in tests
-            return python_environment(("ilamb3",))
-
-    def _agent(self) -> str:
-        """Return the wrapper package that runs this diagnostic, as ``name==version``."""
-        try:
-            return provider_agent(self.provider)
-        except (AttributeError, ValueError):
-            # Not registered with a provider, as in tests
-            return wrapper_version()
 
     def build_execution_result(self, definition: ExecutionDefinition) -> ExecutionResult:
         """

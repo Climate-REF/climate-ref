@@ -27,6 +27,7 @@ from climate_ref_core.provenance import (
     ActivityRecord,
     ExecutionProvenance,
     ProvenanceStep,
+    log_provenance_failure,
     provenance_step,
     provider_agent,
 )
@@ -668,7 +669,7 @@ class ESMValToolDiagnostic(CommandLineDiagnostic):
         try:
             return read_esmvaltool_citations(result_dir)
         except Exception:
-            logger.exception(f"Could not read the ESMValTool citations in {result_dir}")
+            log_provenance_failure(f"Could not read the ESMValTool citations in {result_dir}")
             return []
 
     def _build_provenance(
@@ -714,8 +715,7 @@ class ESMValToolDiagnostic(CommandLineDiagnostic):
             staged = staged_file_table(definition, native)
             tracking_ids = native_tracking_ids(definition, native, staged) if native is not None else None
             provenance = ExecutionProvenance(definition, tracking_ids=tracking_ids)
-            # Older step logs hold a "stage-inputs" step, whose derivations would say the links are new data
-            provenance.add_logged_steps(skip={"stage-inputs"})
+            provenance.add_logged_steps()
             if native is None:
                 logger.info(f"No ESMValTool provenance documents found in {result_dir}")
             else:
@@ -737,7 +737,7 @@ class ESMValToolDiagnostic(CommandLineDiagnostic):
             step.ended = step.started
             provenance.add_step(step)
         except Exception:
-            logger.exception(
+            log_provenance_failure(
                 f"Could not build the ESMValTool provenance in {definition.output_directory}, "
                 "writing the default document instead"
             )

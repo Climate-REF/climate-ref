@@ -76,12 +76,12 @@ from climate_ref_core.provenance import (
     DCTERMS,
     EXECUTION_PREFIX,
     ID_URI,
-    RDF_JSON,
     REF,
     SCHEMA,
     SOFTWARE,
     encode_local_name,
     execution_namespaces,
+    json_value,
     lineage,
     ref_label,
     ref_version,
@@ -160,7 +160,7 @@ def execution_namespace(document: ProvDocument) -> Namespace | None:
     Returns
     -------
     :
-        The namespace, or None for a document that declares none, such as one in an older format
+        The namespace, or None for a document that declares none, which is not an execution's
     """
     return next(
         (
@@ -186,7 +186,7 @@ def execution_run(document: ProvDocument) -> str | None:
     Returns
     -------
     :
-        The run UUID, or None for a document in an older format
+        The run UUID, or None for a document that declares no ``ref-execution`` namespace
     """
     namespace = execution_namespace(document)
     return run_of_namespace(namespace.uri) if namespace is not None else None
@@ -263,12 +263,13 @@ def _non_default_fields(instance: Any) -> dict[str, Any]:
 
 
 def _dumps(value: Any) -> str:
+    """Return a value as compact JSON, for the digest of a chart read."""
     return json.dumps(value, sort_keys=True, default=_json_default, separators=(",", ":"))
 
 
 def _json(value: Any) -> ProvLiteral:
-    """Return a value as a JSON attribute value, typed ``rdf:JSON``."""
-    return ProvLiteral(_dumps(value), RDF_JSON)
+    """Return a value as a JSON attribute value, as every JSON attribute of the REF is written."""
+    return json_value(value, default=_json_default)
 
 
 class ProvenanceReader:
@@ -426,7 +427,7 @@ class ProvenanceReader:
         -------
         ProvDocument | None
             The output's lineage, or None if there is no such output,
-            its execution's provenance was not recorded or is in an older format,
+            its execution's provenance was not recorded or names no run,
             or the document does not name the output
 
         Raises
@@ -447,8 +448,8 @@ class ProvenanceReader:
 
         An empty tuple means the document names the output but links it to no input dataset.
         It does not mean that the output was made without data:
-        an execution whose run logged no steps, such as one built before the REF logged an ``execute`` step
-        for diagnostics that compute in Python, records only that its result was built,
+        an execution whose run logged no steps, such as one whose ``execute`` was called without
+        [Diagnostic.run][climate_ref_core.diagnostics.Diagnostic.run], records only that its result was built,
         so its outputs' lineage reaches no dataset.
         [CitationsReader.for_output][climate_ref.results.citations.CitationsReader.for_output]
         then cites every dataset of the execution.

@@ -10,7 +10,6 @@ from collections.abc import Iterable, Sequence
 from typing import TYPE_CHECKING, Any, ClassVar, Protocol, cast, runtime_checkable
 
 from attrs import field, frozen
-from loguru import logger
 
 from climate_ref_core.citations import CitationEntry, execution_citations, write_citations
 from climate_ref_core.constraints import GroupConstraint
@@ -26,6 +25,7 @@ from climate_ref_core.provenance import (
     ProvenanceStep,
     clear_step_log,
     execute_step,
+    log_provenance_failure,
     provenance_step,
     provider_agent,
     ref_version,
@@ -527,7 +527,7 @@ def _write_provenance_artefacts(
         artefacts[OutputCV.PROV_DOCUMENT.value] = provenance.write()
     except Exception:
         # The message names the directory, since an incomplete definition may be the cause
-        logger.exception(f"Could not write the provenance document in {definition.output_directory}")
+        log_provenance_failure(f"Could not write the provenance document in {definition.output_directory}")
     try:
         # The software the provenance credits, so the two always agree
         if provenance is not None:
@@ -538,7 +538,7 @@ def _write_provenance_artefacts(
         entries = execution_citations(definition, cited, citations)
         artefacts[OutputCV.CITATIONS.value] = write_citations(definition.output_directory, entries)
     except Exception:
-        logger.exception(f"Could not write the citations in {definition.output_directory}")
+        log_provenance_failure(f"Could not write the citations in {definition.output_directory}")
     return artefacts
 
 
@@ -1017,7 +1017,7 @@ class CommandLineDiagnostic(Diagnostic):
         try:
             self.describe_run(definition, activity)
         except Exception:
-            logger.exception(f"Could not describe the run of {definition.execution_slug()!r}")
+            log_provenance_failure(f"Could not describe the run of {definition.execution_slug()!r}")
 
     def describe_run(self, definition: ExecutionDefinition, step: ActivityRecord) -> None:
         """

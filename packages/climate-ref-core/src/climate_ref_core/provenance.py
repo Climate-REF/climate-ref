@@ -10,7 +10,7 @@ import json
 import re
 import uuid
 from collections import defaultdict
-from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
 from pathlib import Path
@@ -252,16 +252,6 @@ Portable references, mapped to the namespaces of their identifiers.
 and ``package:<name>==<version>/<file>`` a file that ships with a Python package.
 """
 
-_LEGACY_REF_URIS = (REF.uri, "https://climate-ref.org/ns/")
-"""URIs of :data:`REF`, now and before it was a hash namespace, which also named cached and packaged files."""
-
-_LEGACY_URIS = {
-    "https://climate-ref.org/ns/": REF,
-    "https://climate-ref.org/software/": SOFTWARE,
-    "https://climate-ref.org/diagnostics/": DIAGNOSTIC,
-}
-"""Namespaces that documents written by earlier versions of the REF use, mapped to the current ones."""
-
 TIME_PLACEHOLDER = "<TIME>"
 """
 Value that regression capture writes over the times in a step log, so that baselines are deterministic.
@@ -313,6 +303,21 @@ def encode_local_name(text: str) -> str:
     which are not valid in a qualified name or an IRI.
     """
     return quote(text, safe="/.=+-_~")
+
+
+def log_provenance_failure(message: str) -> None:
+    """
+    Log a failure to record provenance or citations, with the exception being handled, as a warning.
+
+    Provenance and citations never fail an execution, so a failure to record them is a warning, not an error.
+    Call it from an ``except`` block.
+
+    Parameters
+    ----------
+    message
+        What could not be done
+    """
+    logger.opt(exception=True, depth=1).warning(message)
 
 
 def utc_now() -> str:
@@ -373,19 +378,22 @@ def software_attributes(name_version: str) -> list[tuple[QualifiedName, Any]]:
     return attributes
 
 
-def json_value(value: Any) -> Literal:
+def json_value(value: Any, *, default: Callable[[Any], Any] = str) -> Literal:
     """
     Return a value as a JSON attribute value, typed ``rdf:JSON`` (:data:`RDF_JSON`).
 
     Keys are sorted, so the same value always gives the same text.
-    Values JSON cannot hold are written as their ``str()``.
+    Every JSON attribute value of the REF is written this way, so they are all formatted alike.
 
     Parameters
     ----------
     value
         The value, such as a mapping or a list
+    default
+        Converts values JSON cannot hold, as in :func:`json.dumps`;
+        by default they are written as their ``str()``
     """
-    return Literal(json.dumps(value, sort_keys=True, default=str), RDF_JSON)
+    return Literal(json.dumps(value, sort_keys=True, default=default), RDF_JSON)
 
 
 def attribute_value(value: Any) -> Any:
@@ -427,7 +435,8 @@ def derived_run_uuid(output_fragment: str) -> uuid.UUID:
     """
     Return the UUID of a run that logged none, derived from its output fragment.
 
-    Runs logged before run UUIDs were, and step logs redacted for regression baselines,
+    Step logs without a run record, such as those redacted for regression baselines
+    or written by calling ``execute`` without [Diagnostic.run][climate_ref_core.diagnostics.Diagnostic.run],
     get ``uuid5(NAMESPACE_URL, "https://climate-ref.org/id/execution/<output fragment>")``,
     so that building the same execution again gives the same identifiers.
     Output fragments are unique only within a deployment,
@@ -520,37 +529,6 @@ def portable_identifier(reference: str) -> QualifiedName | None:
         if reference.startswith(prefix):
             return namespace[encode_local_name(reference.removeprefix(prefix))]
     return None
-
-
-def current_identifier(value: Any) -> Any:
-    """
-    Return an identifier that an earlier version of the REF wrote, as the current version names it.
-
-    Documents written before the namespaces of the things the REF names moved below :data:`ID_URI`,
-    and before :data:`REF` was a hash namespace, are read this way,
-    such as the provenance of a file cached by an earlier version.
-    Cached and packaged files, which were ``ref:cache/…`` and ``ref:package/…``,
-    are in :data:`CACHE` and :data:`PACKAGE`.
-
-    Parameters
-    ----------
-    value
-        A qualified name, or any other value, which is returned as it is
-
-    Returns
-    -------
-    :
-        The identifier in the current namespaces
-    """
-    if not isinstance(value, QualifiedName):
-        return value
-    uri, local = value.namespace.uri, value.localpart
-    if uri in _LEGACY_REF_URIS:
-        for prefix, namespace in (("cache/", CACHE), ("package/", PACKAGE)):
-            if local.startswith(prefix):
-                return namespace[local.removeprefix(prefix)]
-    current = _LEGACY_URIS.get(uri)
-    return current[local] if current is not None else value
 
 
 def dataset_reference(source_type: str, slug: str, instance_id: str | None = None) -> str:
@@ -783,7 +761,7 @@ class ActivityRecord:
     @classmethod
     def from_record(cls, record: Mapping[str, Any]) -> Any:
         """
-        Read a logged record, ignoring fields a newer or older version may have written.
+        Read a logged record, ignoring fields this version does not know.
 
         Parameters
         ----------
@@ -897,14 +875,21 @@ def _file_states(directory: Path) -> dict[str, tuple[int, int]]:
 
 
 def _states_before(output: Path, name: str, track_outputs: bool) -> dict[str, tuple[int, int]] | None:
-    """Return the file states before a tracked block, or None if outputs are not tracked."""
+    """
+    Return the file states before a tracked block, or None if outputs are not tracked.
+
+    If the files cannot be listed, outputs are not tracked either,
+    rather than every file present afterwards counting as generated.
+    """
     if not track_outputs:
         return None
     try:
         return _file_states(output)
     except OSError:
-        logger.opt(exception=True).warning(f"Could not list the files in {output} before {name!r}")
-        return {}
+        log_provenance_failure(
+            f"Could not list the files in {output} before {name!r}, so its outputs are not tracked"
+        )
+        return None
 
 
 def _ref_distribution() -> str:
@@ -945,7 +930,7 @@ def provenance_step(
     The step records the git commits of its wrapper and of climate-ref
     when they are installed from git (:attr:`ProvenanceStep.commits`).
     The step is appended to :data:`STEP_LOG` in the output directory.
-    A failure to record the step is logged and does not fail the block.
+    A failure to record the step is logged as a warning and does not fail the block.
 
     Parameters
     ----------
@@ -969,7 +954,7 @@ def provenance_step(
     try:
         step.commits = _step_commits(agent)
     except Exception:
-        logger.opt(exception=True).warning(f"Could not read the git commits for the {name!r} step")
+        log_provenance_failure(f"Could not read the git commits for the {name!r} step")
     token = current_step.set(step)
     try:
         yield step
@@ -979,7 +964,7 @@ def provenance_step(
         _finish_step(step, output, before)
         _append_step(output, step)
     except Exception:
-        logger.exception(f"Could not record the provenance of the {name!r} step")
+        log_provenance_failure(f"Could not record the provenance of the {name!r} step")
 
 
 def _append_step(output: Path, step: ProvenanceStep) -> None:
@@ -1030,7 +1015,7 @@ def execute_step(definition: ExecutionDefinition) -> Iterator[None]:
         _finish_step(step, output, before)
         _append_step(output, step)
     except Exception:
-        logger.exception(f"Could not record the provenance of the {EXECUTE_STEP!r} step")
+        log_provenance_failure(f"Could not record the provenance of the {EXECUTE_STEP!r} step")
 
 
 def _tool_versions(
@@ -1071,14 +1056,15 @@ def tool_activity(  # noqa: PLR0913
     The environment, if given, is written to the output directory's
     [ENVIRONMENT_FILE][climate_ref_core.software_environment.ENVIRONMENT_FILE]
     and named by the activity, so a document built elsewhere can still describe it.
-    A failure to record any of this is logged and does not fail the block.
+    A failure to record any of this is logged as a warning and does not fail the block.
 
     Parameters
     ----------
     definition
         The execution
     step
-        The REF step that makes the call, which informs the activity
+        The REF step that makes the call, which starts the activity
+        (``wasStartedBy``, with the step as the starter)
     name
         Name of the activity, such as ``pmp/mean_climate_driver`` or ``ilamb3/run_single_block``
     tools
@@ -1102,7 +1088,7 @@ def tool_activity(  # noqa: PLR0913
             record_environment(output, environment)
             activity.environment = environment.reference
     except Exception:
-        logger.opt(exception=True).warning(f"Could not record the environment of {name!r}")
+        log_provenance_failure(f"Could not record the environment of {name!r}")
     before = _states_before(output, name, track_outputs)
     token = current_step.set(activity)
     try:
@@ -1115,7 +1101,7 @@ def tool_activity(  # noqa: PLR0913
             _finish_step(callback, output, None)
         step.activities.append(activity)
     except Exception:
-        logger.exception(f"Could not record the provenance of {name!r}")
+        log_provenance_failure(f"Could not record the provenance of {name!r}")
 
 
 _UNTRACKED = frozenset({STEP_LOG, ENVIRONMENT_FILE})
@@ -1137,10 +1123,11 @@ def _finish_step(step: ActivityRecord, output: Path, before: dict[str, tuple[int
     """
     Complete a step or tool activity after its block ran.
 
-    Sets its end time, adds the files that changed since ``before`` when that is given,
+    Sets its end time, unless it already has one, as a callback that ended before the call did,
+    adds the files that changed since ``before`` when that is given,
     and makes paths under ``output`` relative to it.
     """
-    step.ended = utc_now()
+    step.ended = step.ended or utc_now()
     if before is not None:
         after = _file_states(output)
         changed = [
@@ -1197,7 +1184,7 @@ def start_run(output_directory: Path, output_fragment: str | None = None) -> uui
         with (output_directory / STEP_LOG).open("a", encoding="utf-8") as stream:
             stream.write(json.dumps(record, sort_keys=True) + "\n")
     except Exception:
-        logger.exception(f"Could not record the run UUID in {output_directory}")
+        log_provenance_failure(f"Could not record the run UUID in {output_directory}")
     return run
 
 
@@ -1207,12 +1194,24 @@ def _is_run_record(record: object) -> bool:
 
 
 def _read_records(output_directory: Path) -> list[Any]:
-    """Parse the lines of an output directory's :data:`STEP_LOG`, or return none if there is no log."""
+    """
+    Parse the lines of an output directory's :data:`STEP_LOG`, or return none if there is no log.
+
+    A line that is not JSON, such as one cut short when a worker was killed while writing it,
+    is skipped with a warning, so that the other steps are kept.
+    """
     log = output_directory / STEP_LOG
     if not log.exists():
         return []
-    lines = log.read_text(encoding="utf-8").splitlines()
-    return [json.loads(line) for line in lines if line.strip()]
+    records = []
+    for number, line in enumerate(log.read_text(encoding="utf-8").splitlines(), start=1):
+        if not line.strip():
+            continue
+        try:
+            records.append(json.loads(line))
+        except ValueError:
+            logger.warning(f"Skipping line {number} of {log}, which is not JSON")
+    return records
 
 
 def read_run_record(output_directory: Path) -> dict[str, Any]:
@@ -1227,7 +1226,9 @@ def read_run_record(output_directory: Path) -> dict[str, Any]:
     Returns
     -------
     :
-        The record, or an empty one for a log without one, such as an older log
+        The record, or an empty one for a log without one,
+        such as one written by calling ``execute`` without
+        [Diagnostic.run][climate_ref_core.diagnostics.Diagnostic.run]
     """
     return next((dict(record) for record in _read_records(output_directory) if _is_run_record(record)), {})
 
@@ -1244,7 +1245,7 @@ def read_run_uuid(output_directory: Path) -> uuid.UUID | None:
     Returns
     -------
     :
-        The run UUID, or None for a log without one, such as an older or redacted log
+        The run UUID, or None for a log without one (see :func:`read_run_record`) or a redacted one
     """
     return _as_uuid(read_run_record(output_directory).get(RUN_RECORD))
 
@@ -1260,13 +1261,17 @@ def clear_step_log(output_directory: Path) -> None:
     code that calls ``execute`` directly should call it first too.
     Building a result from an existing directory (reingest, regression replay) must not call it,
     because the log is what the document is built from.
+    A failure to remove the log is logged as a warning and does not fail the run.
 
     Parameters
     ----------
     output_directory
         The execution's output directory
     """
-    (output_directory / STEP_LOG).unlink(missing_ok=True)
+    try:
+        (output_directory / STEP_LOG).unlink(missing_ok=True)
+    except Exception:
+        log_provenance_failure(f"Could not remove the provenance step log in {output_directory}")
 
 
 def read_step_log(output_directory: Path) -> list[ProvenanceStep]:
@@ -1815,19 +1820,10 @@ class ExecutionProvenance:
             self.document.wasInformedBy(activity, callback_id)
         return activity.identifier
 
-    def add_logged_steps(self, skip: Collection[str] = ()) -> None:
-        """
-        Add every step in the output directory's :data:`STEP_LOG`, if there is one.
-
-        Parameters
-        ----------
-        skip
-            Names of logged steps to leave out, such as steps that older versions logged
-            but that are now recorded differently
-        """
+    def add_logged_steps(self) -> None:
+        """Add every step in the output directory's :data:`STEP_LOG`, if there is one."""
         for step in read_step_log(self.output_directory):
-            if step.name not in skip:
-                self.add_step(step)
+            self.add_step(step)
 
     def import_native(self, native: ProvDocument, rename: Callable[[Any], Any]) -> None:
         """

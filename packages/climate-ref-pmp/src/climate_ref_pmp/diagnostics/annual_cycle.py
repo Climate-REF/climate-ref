@@ -803,7 +803,7 @@ class AnnualCycle(CommandLineDiagnostic):
             cmec_output_bundle=cmec_output_bundle,
             cmec_metric_bundle=cmec_metric_bundle,
             series=series,
-            provenance=build_pmp_provenance(definition, cmec_output_bundle, METRICS_STEP),
+            provenance=build_pmp_provenance(definition, cmec_output_bundle),
         )
 
     def execute(self, definition: ExecutionDefinition) -> None:

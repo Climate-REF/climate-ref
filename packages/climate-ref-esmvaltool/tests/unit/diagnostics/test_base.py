@@ -33,7 +33,6 @@ from climate_ref_core.provenance import (
     SOFTWARE,
     STEP_LOG,
     ExecutionProvenance,
-    ProvenanceStep,
     encode_local_name,
     lineage,
     read_step_log,
@@ -1042,16 +1041,11 @@ def _types(document: dict, identifier: str) -> set[str]:
 
 
 def _assert_staged_renamed(definition: ExecutionDefinition, document: dict, staged: str, source) -> None:
-    """The staged file is renamed to the dataset's file, with ESMValTool's attributes, and no alias or step"""
+    """The staged file is renamed to the dataset's file, with ESMValTool's attributes, and no alias"""
     provenance = ExecutionProvenance(definition)
     assert str(provenance.id(staged)) not in document["entity"]
     assert not [name for name in document["entity"] if "climate_data" in name]
     assert "specializationOf" not in document
-    assert not [
-        activity
-        for activity in document["activity"].values()
-        if activity["prov:label"] in ("stage-inputs", "ref/stage-inputs")
-    ]
     assert document["entity"][str(source)]["attribute:filename"] == staged
 
 
@@ -1106,26 +1100,15 @@ def _assert_run_follows_the_plan(
     return records
 
 
-@pytest.mark.parametrize("step_log", ["none", "with-stage-inputs"])
-def test_provenance_document_from_an_older_execution(metric_definition, series_diagnostic, step_log):
+def test_provenance_document_without_a_step_log(metric_definition, series_diagnostic):
     """
-    An execution run before steps were logged, or one that logged a ``stage-inputs`` step,
+    An execution without a step log, as in a regression replay that holds none,
     still has its staged files as the datasets' files, and not derived from them.
     """
     definition = _definition_with_two_activities(metric_definition)
     paths = _write_esmvaltool_run(definition)
     rows = definition.datasets[SourceDatasetType.CMIP6].datasets
     tas_path = rows[rows["variable_id"] == "tas"].iloc[0]["path"]
-    if step_log == "with-stage-inputs":
-        old_step = ProvenanceStep(
-            name="stage-inputs",
-            agent="climate-ref-esmvaltool==0.1.0",
-            derivations=[(str(definition.to_output_path(paths["staged"])), tas_path)],
-            parameters={"method": "symlink"},
-        )
-        definition.to_output_path(STEP_LOG).write_text(
-            json.dumps(attrs.asdict(old_step)) + "\n", encoding="utf-8"
-        )
 
     series_diagnostic.build_execution_result(definition)
 
@@ -1251,16 +1234,17 @@ def test_provenance_document_staged_where_staging_no_longer_links(metric_definit
     _assert_staged_renamed(definition, document, paths["staged"], tas_file)
 
 
-def test_provenance_document_with_a_broken_esmvaltool_document(metric_definition, series_diagnostic, mocker):
+def test_provenance_document_with_a_broken_esmvaltool_document(metric_definition, series_diagnostic, caplog):
     """A PROV document that cannot be read gives the default document, and the execution still succeeds."""
     definition = _definition_with_two_activities(metric_definition)
     _write_esmvaltool_run(definition, broken=True)
-    log_spy = mocker.spy(climate_ref_esmvaltool.diagnostics.base.logger, "exception")
 
     result = series_diagnostic.build_execution_result(definition)
 
     assert result.successful
-    assert log_spy.call_count == 1
+    # Logged as a warning, since it does not fail the execution
+    (failure,) = [r for r in caplog.records if "Could not build the ESMValTool provenance" in r.getMessage()]
+    assert failure.levelname == "WARNING"
     output_bundle = json.loads(result.to_output_path(result.output_bundle_filename).read_text())
     assert output_bundle[OutputCV.PROVENANCE.value]["prov_document"] == PROVENANCE_DOCUMENT
     document = json.loads(definition.to_output_path(PROVENANCE_DOCUMENT).read_text(encoding="utf-8"))

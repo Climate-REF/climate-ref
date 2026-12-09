@@ -55,7 +55,6 @@ from climate_ref_core.provenance import (
     HANDLE,
     INTERMEDIATE_DATA,
     RUN_PROVIDER_STEP,
-    ActivityRecord,
     ExecutionProvenance,
     encode_local_name,
     read_step_log,
@@ -607,14 +606,13 @@ def esmvaltool_software(
 
     - The ``run-provider`` step logs the ``esmvaltool/run`` tool activity with the tools it ran
       and their pinned commits
-      (see [describe_run][climate_ref_esmvaltool.diagnostics.base.ESMValToolDiagnostic.describe_run]);
-      older logs record them on the step itself.
+      (see [describe_run][climate_ref_esmvaltool.diagnostics.base.ESMValToolDiagnostic.describe_run]).
     - Otherwise the versions are those the run's log states (:func:`read_esmvaltool_versions`),
     - or else those ESMValTool's records state (:func:`native_parts`):
       ESMValCore's from the run, and ESMValTool's only if the records name it,
       since ESMValTool names its run after ESMValCore's version.
 
-    Commits come only from the step log: an older run that logged none claims none.
+    Commits come only from the step log: a run that logged none claims none.
 
     Parameters
     ----------
@@ -635,10 +633,9 @@ def esmvaltool_software(
     for step in read_step_log(provenance.output_directory):
         if step.name != RUN_PROVIDER_STEP:
             continue
-        records: list[ActivityRecord] = [
-            activity for activity in step.activities if activity.name == ESMVALTOOL_RUN
-        ] or [step]
-        for record in records:
+        for record in step.activities:
+            if record.name != ESMVALTOOL_RUN:
+                continue
             for tool in record.tools:
                 tool_name, _, tool_version = tool.partition("==")
                 if tool_name in (ESMVALTOOL, ESMVALCORE):

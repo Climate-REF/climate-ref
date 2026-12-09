@@ -14,10 +14,12 @@ from climate_ref_core.diagnostics import ExecutionDefinition
 from climate_ref_core.provenance import (
     INTERMEDIATE_DATA,
     REF,
+    VERSION_PLACEHOLDER,
     ActivityRecord,
     ExecutionProvenance,
     ProvenanceStep,
     json_value,
+    log_provenance_failure,
     read_step_log,
     software_identifier,
 )
@@ -227,13 +229,13 @@ def _add_intermediate_data(provenance: ExecutionProvenance, steps: Sequence[Prov
 def _has_version(tools: Sequence[str]) -> bool:
     """Whether the tools name a version of PMP, which regression capture may have redacted."""
     return any(
-        name == PMP_SOFTWARE and version and not version.startswith("<")
+        name == PMP_SOFTWARE and version and version != VERSION_PLACEHOLDER
         for name, _, version in (tool.partition("==") for tool in tools)
     )
 
 
 def build_pmp_provenance(
-    definition: ExecutionDefinition, cmec_output: CMECOutput, metrics_step: str
+    definition: ExecutionDefinition, cmec_output: CMECOutput
 ) -> ExecutionProvenance | None:
     """
     Build the provenance of a PMP execution, crediting the version of PMP that ran.
@@ -243,7 +245,6 @@ def build_pmp_provenance(
     (see :func:`pmp_activity_name`), associated with ``pcmdi_metrics==<version>``:
     the version the environment's snapshot found when the command ran,
     or else the one in PMP's own provenance block (see :func:`pmp_versions`).
-    A log from before tool activities were logged has PMP associated with ``metrics_step`` instead.
     The versions of the libraries PMP reports, by name, are the attribute ``ref:dependencies``
     of its software agent, as JSON.
     Files that an earlier activity generated and a later one used, such as the climatology
@@ -255,8 +256,6 @@ def build_pmp_provenance(
         The execution definition
     cmec_output
         The output bundle built from PMP's CMEC JSON (see :func:`process_json_result`)
-    metrics_step
-        Name of the logged step that ran PMP's metrics driver, for logs without tool activities
 
     Returns
     -------
@@ -281,13 +280,6 @@ def build_pmp_provenance(
         for step in steps:
             provenance.add_step(step)
         _add_intermediate_data(provenance, steps)
-
-        if version is not None and not activities:
-            agent = provenance.software(f"{PMP_SOFTWARE}=={version}", credit=True)
-            if metrics_step in provenance.steps:
-                provenance.document.wasAssociatedWith(provenance.steps[metrics_step], agent)
-            else:
-                logger.debug(f"No {metrics_step!r} step was logged to associate {PMP_SOFTWARE} with")
         if dependencies:
             for name_version in sorted(provenance.ran):
                 if name_version.partition("==")[0] == PMP_SOFTWARE:
@@ -295,7 +287,7 @@ def build_pmp_provenance(
                         software_identifier(name_version), {REF["dependencies"]: json_value(dependencies)}
                     )
     except Exception:
-        logger.exception(
+        log_provenance_failure(
             f"Could not build the PMP provenance in {definition.output_directory}, "
             "writing the default document instead"
         )

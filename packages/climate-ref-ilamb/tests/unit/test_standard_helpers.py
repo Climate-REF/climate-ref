@@ -677,7 +677,7 @@ class TestObs4MIPsSourceRewrite:
     """
 
     def _diagnostic(self) -> ILAMBStandard:
-        return ILAMBStandard(
+        diagnostic = ILAMBStandard(
             realm="ocean",
             metric_name="test-amoc-sources",
             sources={
@@ -690,6 +690,8 @@ class TestObs4MIPsSourceRewrite:
             analysis_variable="amoc",
             related_vars=["msftmz"],
         )
+        diagnostic.provider = provider
+        return diagnostic
 
     def _definition(self, tmp_path, *refs: tuple[str, str, int]):
         """Build a definition from `(instance_id, variable_id, n_files)` reference datasets."""

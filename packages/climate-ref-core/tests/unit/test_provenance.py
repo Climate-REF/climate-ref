@@ -11,7 +11,6 @@ import attrs
 import pandas as pd
 import pytest
 from prov.constants import PROV, PROV_ATTR_ACTIVITY, PROV_ATTR_ENTITY, PROV_LABEL, PROV_TYPE
-from prov.identifier import Namespace
 from prov.model import (
     Literal,
     ProvActivity,
@@ -69,7 +68,6 @@ from climate_ref_core.provenance import (
     ProvenanceStep,
     ToolActivity,
     clear_step_log,
-    current_identifier,
     current_step,
     derived_run_uuid,
     diagnostic_identifier,
@@ -96,6 +94,9 @@ from climate_ref_core.pycmec.output import CMECOutput, OutputCV
 from climate_ref_core.software_environment import ENVIRONMENT_FILE, SoftwareEnvironment
 
 AGENT = "climate-ref-example==1.0"
+
+TIME_A = "2026-01-01T00:00:00+00:00"
+TIME_B = "2026-01-01T00:00:05+00:00"
 
 PACKAGE_DIRECTORY = Path(email.__file__).parent
 """Directory of the package the test diagnostic claims to be defined in."""
@@ -269,8 +270,6 @@ class TestProvenanceStep:
             "ended": "2026-11-30T10:01:00+00:00",
             "derivations": [["out.nc", "in.nc"]],
             "added_in_a_later_version": {"anything": 1},
-            # Logged by earlier versions
-            "uuid": "0b0a3d4e-5f1f-4c3a-9d6e-2f6b1e8c7a90",
             "activities": [{"name": "tool/run", "tools": ["tool==1"], "unknown": True}],
         }
 
@@ -280,7 +279,6 @@ class TestProvenanceStep:
         assert step.started == "2026-11-30T10:00:00+00:00"
         assert step.derivations == [("out.nc", "in.nc")]
         assert not hasattr(step, "added_in_a_later_version")
-        assert not hasattr(step, "uuid")
         assert step.activities == [
             ToolActivity(name="tool/run", started=step.activities[0].started, tools=["tool==1"])
         ]
@@ -309,12 +307,31 @@ class TestProvenanceStep:
         assert sorted(logged.generated[1:]) == ["changed.txt", "sub/new.png"]
         assert STEP_LOG not in logged.generated
 
+    def test_unlistable_output_directory_tracks_nothing(self, definition, mocker, caplog):
+        definition.output_directory.mkdir(parents=True)
+        (definition.output_directory / "earlier.nc").write_text("earlier")
+        mocker.patch("climate_ref_core.provenance._file_states", side_effect=[OSError("unreadable"), {}])
+
+        with provenance_step(definition, "run-provider", agent=AGENT, track_outputs=True) as step:
+            step.generated = ["declared.nc"]
+
+        # Without the files before the block, none present after it counts as generated
+        assert _logged_steps(definition)[0].generated == ["declared.nc"]
+        _assert_warned(caplog, "Could not list the files")
+
     def test_track_outputs_creates_output_directory(self, definition):
         with provenance_step(definition, "run-provider", agent=AGENT, track_outputs=True):
             definition.output_directory.mkdir(parents=True)
             (definition.output_directory / "out.nc").write_text("out")
 
         assert _logged_steps(definition)[0].generated == ["out.nc"]
+
+
+def _assert_warned(caplog, message):
+    """A failure to record provenance is logged as a warning, never as an error."""
+    records = [record for record in caplog.records if message in record.getMessage()]
+    assert records
+    assert {record.levelname for record in records} == {"WARNING"}
 
 
 def _identifiers(document, cls):
@@ -656,18 +673,6 @@ class TestExecutionProvenance:
             "first": provenance.activity_id("ref/first"),
             "second": provenance.activity_id("ref/second"),
         }
-
-    def test_add_logged_steps_skips(self, definition):
-        with provenance_step(definition, "first", agent=AGENT) as step:
-            step.generated = ["a.nc"]
-        with provenance_step(definition, "second", agent=AGENT) as step:
-            step.used = ["a.nc"]
-
-        provenance = ExecutionProvenance(definition)
-        provenance.add_logged_steps(skip={"first"})
-
-        assert set(provenance.steps) == {"second"}
-        assert set(_activities_by_label(provenance.document)) == {"ref/second"}
 
     def test_rebuilding_gives_the_same_identifiers(self, definition):
         run = start_run(definition.output_directory)
@@ -1240,14 +1245,13 @@ class TestStepLogPerRun:
         # The run record is not a step
         assert [step.name for step in read_step_log(definition.output_directory)] == ["run-provider"]
 
-    def test_failure_to_start_the_run_is_logged(self, definition, mocker):
+    def test_failure_to_start_the_run_is_logged(self, definition, mocker, caplog):
         mocker.patch("pathlib.Path.open", side_effect=OSError("read-only"))
-        logged = mocker.patch("climate_ref_core.provenance.logger.exception")
 
         run = start_run(definition.output_directory)
 
         assert run.version == 4
-        logged.assert_called_once()
+        _assert_warned(caplog, "Could not record the run UUID")
 
     def test_clear_step_log(self, definition):
         clear_step_log(definition.output_directory)  # nothing to remove, not even the directory
@@ -1258,6 +1262,28 @@ class TestStepLogPerRun:
 
         assert not (definition.output_directory / STEP_LOG).exists()
         assert definition.output_directory.is_dir()
+
+    def test_failure_to_clear_the_step_log_does_not_fail_the_run(self, stepping, mocker, caplog):
+        mocker.patch("pathlib.Path.unlink", side_effect=PermissionError("read-only"))
+
+        result = stepping.diagnostic.run(stepping)
+
+        assert result.successful
+        _assert_warned(caplog, "Could not remove the provenance step log")
+
+    def test_corrupt_line_loses_only_itself(self, definition, caplog):
+        start_run(definition.output_directory)
+        with provenance_step(definition, "first", agent=AGENT):
+            pass
+        # A worker killed while writing a step leaves a line cut short
+        with (definition.output_directory / STEP_LOG).open("a", encoding="utf-8") as stream:
+            stream.write('{"name": "second", "agent": \n')
+        with provenance_step(definition, "third", agent=AGENT):
+            pass
+
+        assert [step.name for step in read_step_log(definition.output_directory)] == ["first", "third"]
+        assert read_run_uuid(definition.output_directory) is not None
+        _assert_warned(caplog, "Skipping line 3")
 
 
 ENVIRONMENT = SoftwareEnvironment(
@@ -1313,6 +1339,22 @@ class TestToolActivity:
 
         assert _logged_steps(definition) == []
         assert current_step.get() is None
+
+    def test_callbacks_keep_their_end_times(self, definition):
+        with provenance_step(definition, "run-provider", agent=AGENT) as step:
+            with tool_activity(definition, step, "tool/run") as call:
+                call.activities.append(
+                    ToolActivity(name="ref/transform", started=TIME_A, ended=TIME_B, tools=[AGENT])
+                )
+                # A callback still running when the call ends gets the call's end time
+                call.activities.append(ToolActivity(name="ref/unfinished", started=TIME_A, tools=[AGENT]))
+
+        (logged,) = _logged_steps(definition)
+        (call,) = logged.activities
+        finished, unfinished = call.activities
+        assert (finished.started, finished.ended) == (TIME_A, TIME_B)
+        assert call.ended > TIME_B
+        assert unfinished.ended == call.ended
 
     def test_failure_to_record_the_environment_does_not_fail(self, definition, mocker):
         mocker.patch("climate_ref_core.provenance.record_environment", side_effect=OSError("read-only"))
@@ -1486,31 +1528,10 @@ def test_package_files_configure_rather_than_feed_an_activity(definition, input_
     assert derivations == {(provenance.id("out.nc"), ESGF["CMIP6.tas/tas.nc"])}
 
 
-@pytest.mark.parametrize(
-    ("uri", "local", "expected"),
-    [
-        ("https://climate-ref.org/ns/", "cache/c/x.nc", CACHE["c/x.nc"]),
-        ("https://climate-ref.org/ns#", "cache/c/x.nc/activity", CACHE["c/x.nc/activity"]),
-        ("https://climate-ref.org/ns/", "package/pmp==1.0/p.py", PACKAGE["pmp==1.0/p.py"]),
-        ("https://climate-ref.org/ns/", "CachedFile", REF["CachedFile"]),
-        ("https://climate-ref.org/software/", "ilamb3==1.0", SOFTWARE["ilamb3==1.0"]),
-        ("https://climate-ref.org/diagnostics/", "ilamb/lai@1", DIAGNOSTIC["ilamb/lai@1"]),
-        (REF.uri, "Dataset", REF["Dataset"]),
-        (ESGF.uri, "CMIP6.x", ESGF["CMIP6.x"]),
-    ],
-)
-def test_current_identifier(uri, local, expected):
-    identifier = current_identifier(Namespace("old", uri)[local])
-
-    assert identifier == expected
-    assert identifier.uri == expected.uri
-
-
 def test_identifiers_are_below_one_path():
     for namespace in (SOFTWARE, ESGF, REGISTRY, DIAGNOSTIC, CACHE, PACKAGE):
         assert namespace.uri.startswith("https://climate-ref.org/id/")
     assert EXECUTION_URI.startswith("https://climate-ref.org/id/")
-    assert current_identifier("not an identifier") == "not an identifier"
 
 
 class ComputingDiagnostic(Diagnostic):

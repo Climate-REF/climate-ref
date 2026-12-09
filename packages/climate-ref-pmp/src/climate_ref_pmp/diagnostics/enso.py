@@ -15,7 +15,6 @@ from climate_ref_core.diagnostics import (
     ExecutionResult,
 )
 from climate_ref_core.esgf import CMIP6Request, CMIP7Request, RegistryRequest
-from climate_ref_core.provenance import RUN_PROVIDER_STEP
 from climate_ref_core.testing import TestCase, TestDataSpecification
 from climate_ref_pmp.pmp_driver import (
     PMP_RECONSTRUCTION_INPUTS,
@@ -435,5 +434,5 @@ class ENSO(CommandLineDiagnostic):
             definition,
             cmec_output_bundle=cmec_output,
             cmec_metric_bundle=cmec_metric_bundle,
-            provenance=build_pmp_provenance(definition, cmec_output, RUN_PROVIDER_STEP),
+            provenance=build_pmp_provenance(definition, cmec_output),
         )

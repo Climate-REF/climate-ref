@@ -376,18 +376,12 @@ def test_import_labels_activities_and_associates_the_run_with_the_plan(metric_de
     assert prefixes["preprocessor"] == f"{ESMVALTOOL_URI}preprocessor"
 
 
-@pytest.mark.parametrize("nested", [True, False], ids=["tool-activity", "older-log"])
-def test_import_credits_the_logged_tools_and_commits(metric_definition, tmp_path, nested):
+def test_import_credits_the_logged_tools_and_commits(metric_definition, tmp_path):
     """The logged versions win over the log and the records, and only the step log gives commits."""
     with provenance_step(metric_definition, "run-provider", agent="climate-ref-esmvaltool==1.0") as step:
-        if nested:
-            with tool_activity(metric_definition, step, ESMVALTOOL_RUN) as run:
-                run.tools = ["esmvaltool==2.16.0"]
-                run.commits = {ESMVALTOOL: "edddf5f", ESMVALCORE: "3e9a372"}
-        else:
-            # Logs from before tool activities record the tools on the step
-            step.tools = ["esmvaltool==2.16.0"]
-            step.commits = {ESMVALTOOL: "edddf5f", ESMVALCORE: "3e9a372"}
+        with tool_activity(metric_definition, step, ESMVALTOOL_RUN) as run:
+            run.tools = ["esmvaltool==2.16.0"]
+            run.commits = {ESMVALTOOL: "edddf5f", ESMVALCORE: "3e9a372"}
     session = tmp_path / "session"
     (session / "run").mkdir(parents=True)
     (session / "run" / "main_log.txt").write_text("Package versions\nESMValCore: 2.16.1\nESMValTool: 2.0\n")

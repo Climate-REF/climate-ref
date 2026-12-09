@@ -1,5 +1,6 @@
 import ilamb3
 import pandas as pd
+from climate_ref_ilamb import provider
 from climate_ref_ilamb.standard import ILAMBStandard, _set_ilamb3_options
 from climate_ref_pmp import provider as ilamb_provider
 
@@ -15,6 +16,7 @@ def test_standard_site(cmip6_data_catalog, definition_factory):
         sources={"tas": "ilamb/test/Site/tas.nc"},
         ilamb_registry="ilamb-test",
     )
+    diagnostic.provider = provider
     _, ds = next(
         iter(
             cmip6_data_catalog[
@@ -66,6 +68,7 @@ def test_standard_grid(cmip6_data_catalog, definition_factory):
         relationships={"pr": "ilamb/test/Grid/pr.nc"},
         ilamb_registry="ilamb-test",
     )
+    diagnostic.provider = provider
     _, ds = next(
         iter(
             cmip6_data_catalog[

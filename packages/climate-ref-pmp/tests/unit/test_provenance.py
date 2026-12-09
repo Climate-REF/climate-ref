@@ -446,7 +446,7 @@ def test_pmp_version_falls_back_to_its_own_record(solved_definition_factory, log
     cmec_output = CMECOutput.create_template()
     cmec_output["provenance"] = {**cmec_output["provenance"], **PMP_PROVENANCE}
 
-    provenance = build_pmp_provenance(definition, CMECOutput(**cmec_output), "compute-metrics")
+    provenance = build_pmp_provenance(definition, CMECOutput(**cmec_output))
 
     assert provenance is not None
     version = "3.9.2" if logged == ["pcmdi_metrics==3.9.2"] else "4.2.1"

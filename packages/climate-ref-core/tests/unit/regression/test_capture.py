@@ -424,15 +424,22 @@ def test_redact_step_log(tmp_path):
 def test_redact_step_log_tool_activities(tmp_path):
     # Tool activities nested in a step change from run to run like the step itself
     log = tmp_path / STEP_LOG
+    # A call the tool made back into the REF is redacted like the call itself
+    callback = {
+        "name": "ref/coarsen",
+        "started": "2026-11-30T10:00:10+00:00",
+        "ended": "2026-11-30T10:00:20+00:00",
+        "tools": ["climate-ref-ilamb==0.20.5"],
+    }
     activity = {
         "name": "pmp/mean_climate_driver",
         "started": "2026-11-30T10:00:00+00:00",
         "ended": "2026-11-30T10:01:00+00:00",
         "tools": ["pcmdi_metrics==3.9.2"],
         "commits": {"pcmdi_metrics": "abc"},
-        "callbacks": ["climate-ref-ilamb==0.20.5"],
         "environment": "software:conda/pmp-a0cd98ec",
         "generated": ["out.nc"],
+        "activities": [callback],
     }
     log.write_text(json.dumps(_step_record("", "") | {"activities": [activity]}) + "\n")
 
@@ -446,8 +453,15 @@ def test_redact_step_log_tool_activities(tmp_path):
             "ended": TIME_PLACEHOLDER,
             "tools": ["pcmdi_metrics==<VERSION>"],
             "commits": {"pcmdi_metrics": COMMIT_PLACEHOLDER},
-            "callbacks": ["climate-ref-ilamb==<VERSION>"],
             "environment": ENVIRONMENT_PLACEHOLDER,
+            "activities": [
+                callback
+                | {
+                    "started": TIME_PLACEHOLDER,
+                    "ended": TIME_PLACEHOLDER,
+                    "tools": ["climate-ref-ilamb==<VERSION>"],
+                }
+            ],
         }
     ]
 

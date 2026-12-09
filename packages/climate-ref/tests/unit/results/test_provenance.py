@@ -45,12 +45,11 @@ from climate_ref_core.provenance import (
     RESULT_DATA,
     ExecutionProvenance,
     ProvenanceStep,
-    _derived_run_uuid,
-    _diagnostic_identifier,
     ref_agent,
     software_identifier,
     start_run,
 )
+from climate_ref_core.provenance.identifiers import _derived_run_uuid, _diagnostic_identifier
 from climate_ref_core.providers import DiagnosticProvider
 from climate_ref_core.pycmec.output import CMECOutput, OutputCV
 

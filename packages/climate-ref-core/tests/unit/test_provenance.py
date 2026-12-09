@@ -33,15 +33,6 @@ from climate_ref_core.datasets import DatasetCollection, ExecutionDatasetCollect
 from climate_ref_core.diagnostics import DataRequirement, Diagnostic, ExecutionDefinition
 from climate_ref_core.diagnostics import ExecutionResult as Result
 from climate_ref_core.provenance import (
-    _BUILD_RESULT_STEP,
-    _COMMIT_PLACEHOLDER,
-    _ENVIRONMENT_PLACEHOLDER,
-    _EXECUTE_STEP,
-    _EXECUTION_URI,
-    _FRAGMENT_PLACEHOLDER,
-    _REBUILD_RESULT_STEP,
-    _TIME_PLACEHOLDER,
-    _UUID_PLACEHOLDER,
     CACHE,
     CALLBACK,
     DATASET_TYPE,
@@ -68,11 +59,6 @@ from climate_ref_core.provenance import (
     ExecutionProvenance,
     ProvenanceStep,
     ToolActivity,
-    _derived_run_uuid,
-    _diagnostic_identifier,
-    _iter_files,
-    _read_run_record,
-    _ref_distribution,
     build_provenance,
     cache_reference,
     callback_activity,
@@ -103,6 +89,23 @@ from climate_ref_core.provenance import (
     software_name,
     start_run,
     tool_activity,
+)
+from climate_ref_core.provenance.identifiers import (
+    _derived_run_uuid,
+    _diagnostic_identifier,
+    _ref_distribution,
+)
+from climate_ref_core.provenance.steplog import _iter_files, _read_run_record
+from climate_ref_core.provenance.vocabulary import (
+    _BUILD_RESULT_STEP,
+    _COMMIT_PLACEHOLDER,
+    _ENVIRONMENT_PLACEHOLDER,
+    _EXECUTE_STEP,
+    _EXECUTION_URI,
+    _FRAGMENT_PLACEHOLDER,
+    _REBUILD_RESULT_STEP,
+    _TIME_PLACEHOLDER,
+    _UUID_PLACEHOLDER,
 )
 from climate_ref_core.providers import CondaDiagnosticProvider, DiagnosticProvider
 from climate_ref_core.pycmec.metric import CMECMetric
@@ -271,7 +274,7 @@ class TestProvenanceStep:
         assert not (definition.output_directory / STEP_LOG).exists()
 
     def test_failure_to_log_does_not_fail_the_block(self, definition, mocker):
-        mocker.patch("climate_ref_core.provenance._finish_step", side_effect=OSError("disk full"))
+        mocker.patch("climate_ref_core.provenance.steplog._finish_step", side_effect=OSError("disk full"))
 
         with provenance_step(definition, "run-provider", agent=AGENT):
             pass
@@ -326,7 +329,9 @@ class TestProvenanceStep:
     def test_unlistable_output_directory_tracks_nothing(self, definition, mocker, caplog):
         definition.output_directory.mkdir(parents=True)
         (definition.output_directory / "earlier.nc").write_text("earlier")
-        mocker.patch("climate_ref_core.provenance._file_states", side_effect=[OSError("unreadable"), {}])
+        mocker.patch(
+            "climate_ref_core.provenance.steplog._file_states", side_effect=[OSError("unreadable"), {}]
+        )
 
         with provenance_step(definition, "run-provider", agent=AGENT, track_outputs=True) as step:
             step.generated = ["declared.nc"]
@@ -1381,7 +1386,9 @@ class TestToolActivity:
         assert unfinished.ended == call.ended
 
     def test_failure_to_record_the_environment_does_not_fail(self, definition, mocker):
-        mocker.patch("climate_ref_core.provenance._record_environment", side_effect=OSError("read-only"))
+        mocker.patch(
+            "climate_ref_core.provenance.steplog._record_environment", side_effect=OSError("read-only")
+        )
 
         with provenance_step(definition, "run-provider", agent=AGENT) as step:
             with tool_activity(definition, step, "tool/run", tools=["tool"], environment=ENVIRONMENT):

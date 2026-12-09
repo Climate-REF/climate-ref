@@ -35,7 +35,8 @@ from climate_ref_core.output_files import (
     referenced_output_files,
 )
 from climate_ref_core.paths import safe_path
-from climate_ref_core.provenance import (
+from climate_ref_core.provenance import PROVENANCE_DOCUMENT, STEP_LOG, VERSION_PLACEHOLDER
+from climate_ref_core.provenance.vocabulary import (
     _COMMIT_PLACEHOLDER,
     _ENVIRONMENT_PLACEHOLDER,
     _FRAGMENT_PLACEHOLDER,
@@ -43,9 +44,6 @@ from climate_ref_core.provenance import (
     _RUN_RECORD,
     _TIME_PLACEHOLDER,
     _UUID_PLACEHOLDER,
-    PROVENANCE_DOCUMENT,
-    STEP_LOG,
-    VERSION_PLACEHOLDER,
 )
 from climate_ref_core.software_environment import ENVIRONMENT_FILE
 

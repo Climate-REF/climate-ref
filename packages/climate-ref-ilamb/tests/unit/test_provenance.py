@@ -47,12 +47,12 @@ from climate_ref_core.provenance import (
     STEP_LOG,
     ProvenanceStep,
     ToolActivity,
-    _read_run_record,
     current_step,
     provenance_step,
     read_step_log,
     tool_activity,
 )
+from climate_ref_core.provenance.steplog import _read_run_record
 
 ILAMB3 = f"ilamb3=={importlib.metadata.version('ilamb3')}"
 WRAPPER = f"climate-ref-ilamb=={importlib.metadata.version('climate-ref-ilamb')}"

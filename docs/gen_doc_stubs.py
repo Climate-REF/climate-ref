@@ -16,6 +16,7 @@ import importlib
 import pkgutil
 from collections.abc import Iterable
 from pathlib import Path
+from types import ModuleType
 
 import mkdocs_gen_files
 from attrs import define
@@ -88,6 +89,23 @@ def create_sub_packages_table(sub_packages: Iterable[PackageInfo]) -> str:
     return sub_packages_table
 
 
+def is_reexported(module: ModuleType) -> bool:
+    """
+    Whether every public name of a module is re-exported by its parent package
+
+    The parent lists the names in its ``__all__``, as ``climate_ref_core.provenance`` does for its submodules.
+    """
+    exported = getattr(module, "__all__", None)
+    parent_name, _, _ = module.__name__.rpartition(".")
+    if not exported or not parent_name:
+        return False
+    parent = importlib.import_module(parent_name)
+    parent_exported = set(getattr(parent, "__all__", ()))
+    return all(
+        name in parent_exported and getattr(parent, name, None) is getattr(module, name) for name in exported
+    )
+
+
 def write_module_page(
     package_full_name: str,
 ) -> PackageInfo:
@@ -110,6 +128,9 @@ def write_module_page(
 
     with mkdocs_gen_files.open(write_file, "w") as fh:
         fh.write(f"# ::: {package_full_name}\n")
+        if is_reexported(package):
+            # Its names are documented once, where they are imported from
+            fh.write("    options:\n      members: false\n")
 
         if sub_packages:
             fh.write("\n")

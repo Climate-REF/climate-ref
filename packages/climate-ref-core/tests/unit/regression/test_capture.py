@@ -13,14 +13,13 @@ from climate_ref_core.output_files import (
     PLACEHOLDER_TEST_DATA_DIR,
     PlaceholderMap,
 )
-from climate_ref_core.provenance import (
+from climate_ref_core.provenance import PROVENANCE_DOCUMENT, STEP_LOG
+from climate_ref_core.provenance.vocabulary import (
     _COMMIT_PLACEHOLDER,
     _ENVIRONMENT_PLACEHOLDER,
     _FRAGMENT_PLACEHOLDER,
     _TIME_PLACEHOLDER,
     _UUID_PLACEHOLDER,
-    PROVENANCE_DOCUMENT,
-    STEP_LOG,
 )
 from climate_ref_core.pycmec.output import CMECOutput, OutputCV
 from climate_ref_core.regression.capture import (

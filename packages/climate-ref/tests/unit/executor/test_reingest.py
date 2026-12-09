@@ -30,12 +30,9 @@ from climate_ref.provider_registry import ProviderRegistry, _register_provider
 from climate_ref_core.datasets import SourceDatasetType
 from climate_ref_core.diagnostics import ExecutionResult
 from climate_ref_core.metric_values import SeriesMetricValue as TSeries
-from climate_ref_core.provenance import (
-    _REBUILD_RESULT_STEP,
-    ExecutionProvenance,
-    _read_run_record,
-    start_run,
-)
+from climate_ref_core.provenance import ExecutionProvenance, start_run
+from climate_ref_core.provenance.steplog import _read_run_record
+from climate_ref_core.provenance.vocabulary import _REBUILD_RESULT_STEP
 from climate_ref_core.pycmec.controlled_vocabulary import CV
 from climate_ref_core.pycmec.metric import CMECMetric
 from climate_ref_core.pycmec.output import CMECOutput

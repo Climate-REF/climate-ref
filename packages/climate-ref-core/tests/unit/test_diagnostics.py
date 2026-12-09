@@ -325,6 +325,56 @@ class TestCommandLineDiagnostic:
         assert activity.generated == ["plot.png"]
         assert activity.parameters == {"described": "yes"}
 
+    @pytest.mark.parametrize("named", [True, False])
+    def test_run_command(self, mocker, tmp_path, named):
+        """A command runs as a named step, which records what the REF wrote for it."""
+        output = tmp_path / "out"
+        provider = CommandLineDiagnosticProvider("provider_name", "v0.23")
+        provider.run = mocker.Mock(side_effect=lambda cmd: (output / "result.nc").write_text("result"))
+        provider.software_environment = mocker.Mock(return_value=None)
+
+        class TwoCommands(CommandLineDiagnostic):
+            name = "Two commands"
+            slug = "two-commands"
+            data_requirements = mocker.Mock()
+
+            def tool_activity_name(self, definition, cmd):
+                return "tool/run" if named else None
+
+        diagnostic = TwoCommands()
+        provider.register(diagnostic)
+        definition = ExecutionDefinition(
+            diagnostic=diagnostic,
+            key="key",
+            datasets=ExecutionDatasetCollection({}),
+            root_directory=tmp_path,
+            output_directory=output,
+        )
+        output.mkdir()
+        (output / "settings.json").write_text("{}")
+
+        record = diagnostic._run_command(
+            definition,
+            ["tool", str(output / "settings.json")],
+            step_name="compute",
+            used=["settings.json"],
+            generated=["settings.json"],
+        )
+
+        (step,) = read_step_log(output)
+        assert step.name == "compute"
+        assert step.parameters == {"command": "tool settings.json"}
+        # The returned record is finished, with paths relative to the output directory
+        assert record.used == ["settings.json"]
+        if named:
+            (activity,) = step.activities
+            assert activity == record
+            assert step.generated == ["settings.json"]
+            assert activity.generated == ["result.nc"]
+        else:
+            assert step.activities == []
+            assert step.generated == record.generated == ["settings.json", "result.nc"]
+
 
 class TestDiagnosticRun:
     """Tests for ``Diagnostic.run`` and its ``capture_regression`` hook."""

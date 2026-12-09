@@ -22,13 +22,13 @@ from climate_ref_core.provenance import (
     RUN_PROVIDER_STEP,
     ActivityRecord,
     ExecutionProvenance,
-    ProvenanceStep,
     clear_step_log,
     execute_step,
+    input_paths,
     log_provenance_failure,
     provenance_step,
     provider_agent,
-    ref_version,
+    ref_agent,
     start_run,
     tool_activity,
 )
@@ -41,6 +41,22 @@ if TYPE_CHECKING:
 
     from climate_ref_core.providers import CommandLineDiagnosticProvider, DiagnosticProvider
     from climate_ref_core.testing import TestDataSpecification
+
+
+OUTPUT_BUNDLE_FILENAME = "output.json"
+"""The output bundle, in an execution's output directory."""
+
+METRIC_BUNDLE_FILENAME = "diagnostic.json"
+"""The metric bundle, in an execution's output directory."""
+
+SERIES_FILENAME = "series.json"
+"""The series values, in an execution's output directory."""
+
+BUNDLE_FILENAMES: tuple[str, ...] = (OUTPUT_BUNDLE_FILENAME, METRIC_BUNDLE_FILENAME, SERIES_FILENAME)
+"""
+The bundles [build_from_output_bundle][climate_ref_core.diagnostics.ExecutionResult.build_from_output_bundle]
+writes, which its build step generates.
+"""
 
 
 def ensure_relative_path(path: pathlib.Path | str, root_directory: pathlib.Path) -> pathlib.Path:
@@ -361,15 +377,15 @@ class ExecutionResult:
 
         definition.to_output_path(filename=None).mkdir(parents=True, exist_ok=True)
 
-        output_filename = "output.json"
-        metric_filename = "diagnostic.json"
-        series_filename = "series.json"
+        output_filename = OUTPUT_BUNDLE_FILENAME
+        metric_filename = METRIC_BUNDLE_FILENAME
+        series_filename = SERIES_FILENAME
 
         artefacts = _write_provenance_artefacts(
             definition,
             cmec_output,
             provenance,
-            bundles=(output_filename, metric_filename, series_filename),
+            bundles=BUNDLE_FILENAMES,
             citations=citations,
         )
         if artefacts:
@@ -461,13 +477,10 @@ def _add_output_roles(
     [RESULT_DATA][climate_ref_core.provenance.RESULT_DATA],
     and ``data``, ``html`` and the bundles are [RESULT_DATA][climate_ref_core.provenance.RESULT_DATA].
     """
-    for info in (cmec_output.plots or {}).values():
-        provenance.add_types(info.filename, RESULT_DATA, FIGURE)
-    for attr in ("data", "html"):
-        for info in (getattr(cmec_output, attr) or {}).values():
-            provenance.add_types(info.filename, RESULT_DATA)
-    for bundle in bundles:
-        provenance.add_types(bundle, RESULT_DATA)
+    for filename in cmec_output.output_filenames((OutputCV.PLOTS.value,)):
+        provenance.add_types(filename, RESULT_DATA, FIGURE)
+    for filename in [*cmec_output.output_filenames((OutputCV.DATA.value, OutputCV.HTML.value)), *bundles]:
+        provenance.add_types(filename, RESULT_DATA)
 
 
 def _write_provenance_artefacts(
@@ -509,20 +522,7 @@ def _write_provenance_artefacts(
             provenance = ExecutionProvenance(definition)
             provenance.add_logged_steps()
         if provenance.build_step not in provenance.steps:
-            outputs = [
-                info.filename
-                for attr in ("plots", "data", "html")
-                for info in (getattr(cmec_output, attr) or {}).values()
-            ]
-            step = ProvenanceStep(
-                name=provenance.build_step,
-                agent=provider_agent(definition.diagnostic.provider),
-                produces_data=False,
-                used=list(dict.fromkeys(outputs)),
-                generated=list(bundles),
-            )
-            step.ended = step.started
-            provenance.add_step(step)
+            provenance.add_build_step(cmec_output, bundles)
         _add_output_roles(provenance, cmec_output, bundles)
         artefacts[OutputCV.PROV_DOCUMENT.value] = provenance.write()
     except Exception:
@@ -534,7 +534,7 @@ def _write_provenance_artefacts(
             cited = provenance.cited
         else:
             # No document could be built; the wrapper and climate-ref still built the result
-            cited = {provider_agent(definition.diagnostic.provider), f"climate-ref=={ref_version()}"}
+            cited = {provider_agent(definition.diagnostic.provider), ref_agent()}
         entries = execution_citations(definition, cited, citations)
         artefacts[OutputCV.CITATIONS.value] = write_citations(definition.output_directory, entries)
     except Exception:
@@ -983,24 +983,62 @@ class CommandLineDiagnostic(Diagnostic):
             The configuration to run the diagnostic on.
         """
         cmd = list(self.build_cmd(definition))
-        inputs = [
-            str(path)
-            for collection in definition.datasets.values()
-            for path in collection.datasets.get("path", ())
-        ]
+        self._run_command(definition, cmd, step_name=RUN_PROVIDER_STEP, used=input_paths(definition))
+
+    def _run_command(
+        self,
+        definition: ExecutionDefinition,
+        cmd: Sequence[str],
+        *,
+        step_name: str,
+        used: Sequence[str],
+        generated: Sequence[str] = (),
+    ) -> ActivityRecord:
+        """
+        Run a command as a REF step, with its run as the tool activity :meth:`tool_activity_name` names.
+
+        The step (see [climate_ref_core.provenance.provenance_step]) records the command
+        as its ``command`` parameter and generated ``generated``, such as files the REF wrote for the command.
+        The tool activity used ``used`` and the environment the provider runs commands in,
+        with the versions and commits of :attr:`tool_packages`,
+        and generated every file the command wrote, unless :attr:`provenance_tracks_outputs` is False.
+        Without a name the step itself used ``used`` and generated what the command wrote.
+        :meth:`describe_run` is then called with the activity, or the step.
+
+        Parameters
+        ----------
+        definition
+            The configuration the command runs on.
+        cmd
+            The command.
+        step_name
+            Name of the step, such as ``run-provider``.
+        used
+            Files the command reads, as for
+            [ActivityRecord.used][climate_ref_core.provenance.ActivityRecord.used].
+        generated
+            Files the step wrote for the command, relative to the output directory.
+
+        Returns
+        -------
+        :
+            The tool activity, or the step without one, once its block ended,
+            so that its paths are relative to the output directory.
+        """
         name = self.tool_activity_name(definition, cmd)
         with provenance_step(
             definition,
-            RUN_PROVIDER_STEP,
+            step_name,
             agent=provider_agent(self.provider),
             track_outputs=self.provenance_tracks_outputs and name is None,
         ) as step:
             step.parameters["command"] = shlex.join(cmd)
+            step.generated = list(generated)
             if name is None:
-                step.used = inputs
+                step.used = list(used)
                 self.provider.run(cmd)
                 self._describe_run(definition, step)
-                return
+                return step
             with tool_activity(
                 definition,
                 step,
@@ -1009,9 +1047,10 @@ class CommandLineDiagnostic(Diagnostic):
                 environment=self.provider.software_environment(self.tool_packages),
                 track_outputs=self.provenance_tracks_outputs,
             ) as activity:
-                activity.used = inputs
+                activity.used = list(used)
                 self.provider.run(cmd)
                 self._describe_run(definition, activity)
+        return activity
 
     def _describe_run(self, definition: ExecutionDefinition, activity: ActivityRecord) -> None:
         try:

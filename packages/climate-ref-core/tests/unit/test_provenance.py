@@ -59,6 +59,7 @@ from climate_ref_core.provenance import (
     RESULT_DATA,
     SCHEMA,
     SETTINGS,
+    SHARED_NAMESPACES,
     SOFTWARE,
     SOFTWARE_ENVIRONMENT,
     STEP_LOG,
@@ -67,24 +68,41 @@ from climate_ref_core.provenance import (
     ExecutionProvenance,
     ProvenanceStep,
     ToolActivity,
+    build_provenance,
+    cache_reference,
+    callback_activity,
+    calling_activity,
     clear_step_log,
+    copy_records,
     current_step,
+    deduplicated,
     derived_run_uuid,
     diagnostic_identifier,
     encode_local_name,
     execution_namespaces,
     input_file_identifiers,
+    input_paths,
+    iter_activity_records,
+    iter_files,
+    json_compatible,
     lineage,
+    note_used,
+    package_reference,
     portable_identifier,
+    portable_path,
     provenance_step,
     provider_agent,
     read_run_record,
     read_run_uuid,
     read_step_log,
+    ref_agent,
+    ref_distribution,
     ref_label,
     ref_version,
+    registry_reference,
     run_of_namespace,
     software_identifier,
+    software_name,
     start_run,
     tool_activity,
 )
@@ -616,6 +634,16 @@ class TestExecutionProvenance:
         assert set(provenance.steps) == {"run", "run-2", "run-3"}
         assert _label(provenance.document, second) == "ref/run"
 
+    def test_step_keys_follow_their_identifiers(self, definition):
+        provenance = ExecutionProvenance(definition)
+        # An activity that is not a REF step, such as a callback, already has the step's name
+        provenance.add_tool_activity(ToolActivity(name="ref/run"))
+
+        step = provenance.add_step(ProvenanceStep(name="run", agent=AGENT))
+
+        assert step == provenance.activity_id("ref/run-2")
+        assert provenance.steps == {"run-2": step}
+
     def test_redacted_times_are_left_out(self, definition):
         provenance = ExecutionProvenance(definition)
 
@@ -667,8 +695,9 @@ class TestExecutionProvenance:
             step.used = ["a.nc"]
 
         provenance = ExecutionProvenance(definition)
-        provenance.add_logged_steps()
+        steps = provenance.add_logged_steps()
 
+        assert [step.name for step in steps] == ["first", "second"]
         assert provenance.steps == {
             "first": provenance.activity_id("ref/first"),
             "second": provenance.activity_id("ref/second"),
@@ -1587,3 +1616,250 @@ class TestExecuteStep:
             computing.diagnostic.run(computing)
 
         assert _logged_steps(computing) == []
+
+
+class TestReferences:
+    def test_software_name(self):
+        assert software_name("ilamb3==2026.6.15") == "ilamb3"
+        assert software_name("ilamb3") == "ilamb3"
+
+    def test_ref_agent(self):
+        name, version = ref_distribution()
+        assert name in {"climate-ref", "climate-ref-core"}
+        assert version == ref_version()
+        assert ref_agent() == f"climate-ref=={version}"
+        assert ref_agent("0.20.5") == "climate-ref==0.20.5"
+
+    def test_reference_builders(self):
+        assert registry_reference("ilamb", "a/b.nc") == "registry:ilamb/a/b.nc"
+        assert cache_reference("ilamb-coarsened", "x.nc") == "cache:ilamb-coarsened/x.nc"
+        assert package_reference("pmp==1.0", "params/p.py") == "package:pmp==1.0/params/p.py"
+        # Without a file, the root, as provenance roots map directories to
+        assert registry_reference("ilamb") == "registry:ilamb/"
+        assert portable_identifier(cache_reference("c", "x.nc")) == CACHE["c/x.nc"]
+        assert portable_identifier(package_reference("p==1", "f")) == PACKAGE["p==1/f"]
+        assert portable_identifier(registry_reference("r", "k")) == REGISTRY["r/k"]
+
+    def test_portable_path_uses_the_longest_root(self):
+        roots = {"/data/": "registry:a/", "/data/nested/": "registry:b/"}
+
+        assert portable_path("/data/nested/x.nc", roots) == "registry:b/x.nc"
+        assert portable_path("/data/x.nc", roots) == "registry:a/x.nc"
+        assert portable_path("/elsewhere/data/x.nc", roots) is None
+
+    def test_shared_namespaces_are_declared_by_every_document(self, definition):
+        provenance = ExecutionProvenance(definition)
+
+        declared = {namespace.prefix for namespace in provenance.document.get_registered_namespaces()}
+        assert {namespace.prefix for namespace in SHARED_NAMESPACES} <= declared
+
+
+def test_input_paths(tmp_path, provider):
+    frames = {
+        SourceDatasetType.CMIP6: DatasetCollection(
+            pd.DataFrame([{"instance_id": "m", "path": "/m/a.nc"}, {"instance_id": "m", "path": "/m/b.nc"}]),
+            "instance_id",
+        ),
+        SourceDatasetType.obs4MIPs: DatasetCollection(
+            pd.DataFrame([{"instance_id": "o", "path": "/o/c.nc"}]), "instance_id"
+        ),
+    }
+    definition = ExecutionDefinition(
+        diagnostic=provider.get("provenance-test"),
+        key="key",
+        datasets=ExecutionDatasetCollection(frames),
+        root_directory=tmp_path,
+        output_directory=tmp_path / "out",
+    )
+
+    assert input_paths(definition) == ["/m/a.nc", "/m/b.nc", "/o/c.nc"]
+    assert input_paths(definition, [SourceDatasetType.obs4MIPs]) == ["/o/c.nc"]
+    # A source type the execution has no datasets of gives no files
+    assert input_paths(definition, [SourceDatasetType.CMIP7]) == []
+
+
+def test_iter_files_lists_links_without_following_linked_directories(tmp_path):
+    (tmp_path / "sub").mkdir()
+    (tmp_path / "sub" / "a.nc").write_text("a")
+    (tmp_path / "link.nc").symlink_to(tmp_path / "sub" / "a.nc")
+    (tmp_path / "dangling.nc").symlink_to(tmp_path / "missing.nc")
+    (tmp_path / "linked").symlink_to(tmp_path / "sub", target_is_directory=True)
+
+    files = {path.relative_to(tmp_path).as_posix() for path in iter_files(tmp_path)}
+
+    assert files == {"sub/a.nc", "link.nc", "dangling.nc", "linked"}
+
+
+class TestCallbackActivity:
+    def test_runs_of_one_name_are_one_callback(self, definition):
+        with provenance_step(definition, "run", agent=AGENT) as step:
+            with tool_activity(definition, step, "tool/run") as call:
+                for settings in ({"b": 1, "a": Path("/x")}, {"a": Path("/x"), "b": 1}, {"b": 2}):
+                    with callback_activity("transform", tools=[AGENT], settings=settings) as callback:
+                        assert current_step.get() is callback
+                        assert calling_activity() is call
+                assert current_step.get() is call
+                assert calling_activity() is None
+
+        (logged,) = _logged_steps(definition)
+        (call,) = logged.activities
+        (callback,) = call.activities
+        assert callback.name == "ref/transform"
+        assert callback.tools == [AGENT]
+        # Settings are kept as JSON holds them, once each
+        assert callback.parameters == {"settings": [{"a": "/x", "b": 1}, {"b": 2}]}
+        assert callback.started <= callback.ended <= call.ended
+
+    def test_outside_a_tool_activity_nothing_is_recorded(self, definition):
+        with callback_activity("transform", tools=[AGENT]) as callback:
+            assert callback is None
+            assert current_step.get() is None
+        with provenance_step(definition, "run", agent=AGENT) as step:
+            with callback_activity("transform", tools=[AGENT]) as callback:
+                assert callback is None
+                assert current_step.get() is step
+        assert step.activities == []
+
+    def test_a_failure_does_not_fail_the_callback(self, definition, caplog):
+        ran = False
+        with provenance_step(definition, "run", agent=AGENT) as step:
+            with tool_activity(definition, step, "tool/run") as call:
+                call.activities.append(ToolActivity(name="ref/transform", parameters={"settings": 1}))
+                with callback_activity("transform", tools=[AGENT], settings={"a": 1}) as callback:
+                    ran = True
+        assert ran
+        assert callback is None
+        _assert_warned(caplog, "Could not record the 'transform' callback")
+
+    def test_note_used_records_on_the_caller_too(self, definition):
+        note_used("cache:c/outside.nc")
+        with provenance_step(definition, "run", agent=AGENT) as step:
+            with tool_activity(definition, step, "tool/run") as call:
+                with callback_activity("transform", tools=[AGENT]) as callback:
+                    note_used("cache:c/x.nc", caller=True)
+                    note_used("cache:c/x.nc", caller=True)
+                    note_used("cache:c/own.nc")
+
+        assert callback is not None
+        assert callback.used == ["cache:c/x.nc", "cache:c/own.nc"]
+        assert call.used == ["cache:c/x.nc"]
+
+    def test_json_compatible(self):
+        class Unknown:
+            def __str__(self):
+                return "unknown"
+
+        assert json_compatible({"b": (1, 2), "a": Unknown()}) == {"a": "unknown", "b": [1, 2]}
+        assert json_compatible([1, "x"]) == [1, "x"]
+
+
+def test_iter_activity_records_yields_callbacks_after_their_call():
+    callback = ToolActivity(name="ref/transform")
+    call = ToolActivity(name="tool/run", activities=[callback])
+    other = ToolActivity(name="tool/other")
+    first = ProvenanceStep(name="first", agent=AGENT, activities=[call, other])
+    second = ProvenanceStep(name="second", agent=AGENT)
+
+    assert list(iter_activity_records([first, second])) == [first, call, callback, other, second]
+
+
+class TestBuildProvenance:
+    def test_prepare_and_extend(self, definition):
+        with provenance_step(definition, "run", agent=AGENT) as step:
+            step.tools = ["tool"]
+        seen = []
+
+        def prepare(steps):
+            steps[0].tools = ["tool==2.0"]
+
+        def extend(provenance, steps):
+            seen.extend(steps)
+            provenance.add_types("extra.nc", RESULT_DATA)
+
+        provenance = build_provenance(definition, prepare=prepare, extend=extend)
+
+        assert provenance is not None
+        assert [step.name for step in seen] == ["run"]
+        assert set(provenance.steps) == {"run"}
+        assert "tool==2.0" in provenance.ran
+        assert _types(provenance.document, provenance.id("extra.nc")) == {RESULT_DATA}
+
+    def test_tracking_ids_name_the_input_files(self, definition, input_dir):
+        path = str(input_dir / "CMIP6.tas" / "tas.nc")
+
+        provenance = build_provenance(definition, tracking_ids={path: "hdl:21.14100/abc"})
+
+        assert provenance is not None
+        assert provenance.input_files[path] == HANDLE["21.14100/abc"]
+
+    def test_failure_gives_none(self, definition, caplog):
+        def extend(provenance, steps):
+            raise ValueError("unreadable")
+
+        assert build_provenance(definition, extend=extend) is None
+        _assert_warned(caplog, "Could not build the Example provenance")
+
+
+def test_add_build_step(definition):
+    output, _ = _bundles(definition.output_directory, plots=("a.png", "b.png"))
+    output["data"] = {"a": {"filename": "a.png", "long_name": "", "description": ""}}
+    provenance = ExecutionProvenance(definition)
+
+    activity = provenance.add_build_step(
+        CMECOutput.model_validate(output), ["output.json", "series.json"], [("series.json", "b.png")]
+    )
+
+    assert activity == provenance.activity_id("ref/build-result")
+    assert set(provenance.steps) == {BUILD_RESULT_STEP}
+    assert provenance.credited == set()
+    (record,) = provenance.document.get_record(activity)
+    assert record.get_startTime() == record.get_endTime()
+    assert {used for _, used in _relations(provenance.document, ProvUsage)} == {
+        provenance.id("a.png"),
+        provenance.id("b.png"),
+    }
+    # A bundle derives from every output unless its sources are named
+    assert _relations(provenance.document, ProvDerivation) == {
+        (provenance.id("output.json"), provenance.id("a.png")),
+        (provenance.id("output.json"), provenance.id("b.png")),
+        (provenance.id("series.json"), provenance.id("b.png")),
+    }
+
+
+class TestRecords:
+    def test_copy_records_renames_formal_and_extra_values(self):
+        source = ProvDocument()
+        ns = source.add_namespace("ex", "https://example.org/")
+        source.entity(ns["a"], {PROV_LABEL: "a"})
+        source.wasDerivedFrom(ns["a"], ns["b"])
+
+        def rename(value):
+            return ns[f"{value.localpart}2"] if hasattr(value, "localpart") else f"{value}!"
+
+        renamed = ProvDocument()
+        copy_records(source, renamed, rename)
+        kept = ProvDocument()
+        copy_records(source, kept, rename, rename_extra=False)
+
+        assert _label(renamed, ns["a2"]) == "a!"
+        assert _label(kept, ns["a2"]) == "a"
+        assert _relations(renamed, ProvDerivation) == {(ns["a2"], ns["b2"])}
+
+    def test_deduplicated(self):
+        document = ProvDocument()
+        ns = document.add_namespace("ex", "https://example.org/")
+        document.entity(ns["b"], {PROV_LABEL: "b"})
+        document.entity(ns["a"])
+        document.entity(ns["b"], {PROV_TYPE: RESULT_DATA})
+        document.wasDerivedFrom(ns["b"], ns["a"])
+        document.wasDerivedFrom(ns["b"], ns["a"])
+
+        result = deduplicated(document)
+
+        assert len(result.get_records(ProvDerivation)) == 1
+        (entity,) = result.get_record(ns["b"])
+        assert dict(entity.extra_attributes) == {PROV_LABEL: "b", PROV_TYPE: RESULT_DATA}
+        records = [str(record) for record in result.get_records()]
+        assert records == sorted(records)
+        # The document itself is not changed
+        assert len(document.get_records(ProvDerivation)) == 2

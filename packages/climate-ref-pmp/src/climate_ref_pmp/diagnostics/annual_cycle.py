@@ -1,5 +1,5 @@
 import json
-import shlex
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -14,7 +14,7 @@ from climate_ref_core.diagnostics import (
 )
 from climate_ref_core.esgf import CMIP6Request, CMIP7Request, RegistryRequest
 from climate_ref_core.metric_values import SeriesMetricValue
-from climate_ref_core.provenance import provenance_step, provider_agent, tool_activity
+from climate_ref_core.provenance import input_paths, log_provenance_failure, package_reference, provider_agent
 from climate_ref_core.pycmec.metric import remove_dimensions
 from climate_ref_core.pycmec.output import CMECOutput, OutputCV
 from climate_ref_core.testing import TestCase, TestDataSpecification
@@ -348,11 +348,9 @@ def _input_paths(definition: ExecutionDefinition, source_type: SourceDatasetType
     A failure is logged and gives no paths, so that provenance never fails the execution.
     """
     try:
-        if source_type is None:
-            source_type = get_model_source_type(definition)
-        return [str(path) for path in definition.datasets[source_type].datasets["path"]]
+        return input_paths(definition, [source_type or get_model_source_type(definition)])
     except Exception:
-        logger.opt(exception=True).warning(f"Could not list the {source_type} input files for provenance")
+        log_provenance_failure(f"Could not list the {source_type} input files for provenance")
         return []
 
 
@@ -421,6 +419,7 @@ class AnnualCycle(CommandLineDiagnostic):
     """
 
     reconstruction_inputs = PMP_RECONSTRUCTION_INPUTS
+    tool_packages = PMP_TOOL_PACKAGES
 
     name = "Annual Cycle"
     slug = "annual-cycle"
@@ -806,9 +805,19 @@ class AnnualCycle(CommandLineDiagnostic):
             provenance=build_pmp_provenance(definition, cmec_output_bundle),
         )
 
+    def tool_activity_name(self, definition: ExecutionDefinition, cmd: Sequence[str]) -> str | None:
+        """Name the run of the PMP driver ``pmp/<driver>`` (see :func:`pmp_activity_name`)."""
+        return pmp_activity_name(cmd)
+
     def execute(self, definition: ExecutionDefinition) -> None:
         """
         Run the diagnostic on the given configuration.
+
+        The climatology and the metrics are computed by two commands, each logged as a REF step
+        with the run of its PMP driver as a tool activity
+        (see ``CommandLineDiagnostic._run_command``).
+        The metrics driver used the climatology files the first driver wrote,
+        and ``obs_dict.json``, which the REF writes for it.
 
         Parameters
         ----------
@@ -817,40 +826,24 @@ class AnnualCycle(CommandLineDiagnostic):
         """
         climatology_cmd, metrics_cmd = self.build_cmds(definition)
         agent = provider_agent(self.provider)
-        parameters = f"package:{agent}/params"
-        environment = self.provider.software_environment(PMP_TOOL_PACKAGES)
 
-        with provenance_step(definition, CLIMATOLOGY_STEP, agent=agent) as step:
-            step.parameters["command"] = shlex.join(climatology_cmd)
-            with tool_activity(
-                definition,
-                step,
-                pmp_activity_name(climatology_cmd),
-                tools=PMP_TOOL_PACKAGES,
-                environment=environment,
-                track_outputs=True,
-            ) as climatology:
-                climatology.used = [*_input_paths(definition), f"{parameters}/{self.parameter_file_1}"]
-                runs = [self.provider.run(climatology_cmd)]
-
-        with provenance_step(definition, METRICS_STEP, agent=agent) as step:
-            step.parameters["command"] = shlex.join(metrics_cmd)
-            step.generated = [OBS_DICT_FILENAME]
-            with tool_activity(
-                definition,
-                step,
-                pmp_activity_name(metrics_cmd),
-                tools=PMP_TOOL_PACKAGES,
-                environment=environment,
-                track_outputs=True,
-            ) as metrics:
-                metrics.used = [
-                    # The climatology files, relative to the output directory once the first activity's
-                    # block has ended; the driver reads the netCDF files, not the figure written with them
-                    *(path for path in climatology.generated if path.endswith(".nc")),
-                    *_input_paths(definition, SourceDatasetType.PMPClimatology),
-                    OBS_DICT_FILENAME,
-                    f"{parameters}/{self.parameter_file_2}",
-                ]
-                runs.append(self.provider.run(metrics_cmd))
-        logger.debug(f"runs: {runs}")
+        climatology = self._run_command(
+            definition,
+            climatology_cmd,
+            step_name=CLIMATOLOGY_STEP,
+            used=[*_input_paths(definition), package_reference(agent, f"params/{self.parameter_file_1}")],
+        )
+        self._run_command(
+            definition,
+            metrics_cmd,
+            step_name=METRICS_STEP,
+            used=[
+                # The climatology files, relative to the output directory once the first command's
+                # step has ended; the driver reads the netCDF files, not the figure written with them
+                *(path for path in climatology.generated if path.endswith(".nc")),
+                *_input_paths(definition, SourceDatasetType.PMPClimatology),
+                OBS_DICT_FILENAME,
+                package_reference(agent, f"params/{self.parameter_file_2}"),
+            ],
+            generated=[OBS_DICT_FILENAME],
+        )

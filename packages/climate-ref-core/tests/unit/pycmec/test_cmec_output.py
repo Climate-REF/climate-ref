@@ -110,3 +110,16 @@ def test_output_json_schema(data_regression):
     cmec_model_schema = CMECOutput.model_json_schema(schema_generator=CMECGenerateJsonSchema)
 
     data_regression.check(cmec_model_schema)
+
+
+def test_output_filenames(cmec_right_output_dict):
+    cmec_output = CMECOutput(**cmec_right_output_dict)
+    for kind, name in (("plots", "a.png"), ("html", "index.html"), ("plots", "b.png"), ("html", "a.png")):
+        cmec_output.update(
+            kind, short_name=name, dict_content={"filename": name, "long_name": "", "description": ""}
+        )
+
+    # Figures, then data, then HTML files, each once
+    assert cmec_output.output_filenames() == ["a.png", "b.png", "gpp_bias.nc", "index.html"]
+    assert cmec_output.output_filenames(("html",)) == ["index.html", "a.png"]
+    assert CMECOutput(provenance=cmec_output.provenance).output_filenames() == []

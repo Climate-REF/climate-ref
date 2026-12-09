@@ -40,7 +40,7 @@ from climate_ref_core.exceptions import (
     InvalidProviderException,
 )
 from climate_ref_core.logging import execution_log_only
-from climate_ref_core.provenance import provider_agent
+from climate_ref_core.provenance import package_reference, provider_agent
 from climate_ref_core.software_environment import SoftwareEnvironment, conda_environment, python_environment
 
 
@@ -426,7 +426,7 @@ class DiagnosticProvider:
         directory = self._package_directory()
         if directory is None:
             return {}
-        return {f"{directory}/": f"package:{provider_agent(self)}/"}
+        return {f"{directory}/": package_reference(provider_agent(self))}
 
     def software_environment(self, tools: Sequence[str] = ()) -> SoftwareEnvironment | None:
         """

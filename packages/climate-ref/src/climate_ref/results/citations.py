@@ -48,6 +48,7 @@ from climate_ref.results.outliers import OutlierPolicy
 from climate_ref.results.provenance import ProvenanceReader
 from climate_ref.results.values import select_value_execution_ids
 from climate_ref_core.citations import KIND_FIELD, SOFTWARE, set_bibtex_field
+from climate_ref_core.provenance import software_name
 
 
 @attrs.frozen(kw_only=True)
@@ -121,7 +122,7 @@ class CitationItem:
         if self.kind != SOFTWARE:
             return None
         if self.key.startswith("software:"):
-            return self.key.removeprefix("software:").partition("==")[0]
+            return software_name(self.key.removeprefix("software:"))
         return self.title or self.key
 
     def to_bibtex(self) -> str:

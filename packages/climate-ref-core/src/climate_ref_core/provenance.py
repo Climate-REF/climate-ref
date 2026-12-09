@@ -49,8 +49,10 @@ from climate_ref_core.software_environment import (
 )
 
 if TYPE_CHECKING:
+    from climate_ref_core.datasets import SourceDatasetType
     from climate_ref_core.diagnostics import ExecutionDefinition
     from climate_ref_core.providers import DiagnosticProvider
+    from climate_ref_core.pycmec.output import CMECOutput
 
 REF = Namespace("ref", "https://climate-ref.org/ns#")
 """
@@ -137,6 +139,24 @@ They outlive the execution that made them, so they are not in its namespaces.
 
 PACKAGE = Namespace("ref-package", f"{ID_URI}package/")
 """Files that ship with a Python package, as ``ref-package:<name>==<version>/<file>``."""
+
+SHARED_NAMESPACES: tuple[Namespace, ...] = (
+    REF,
+    PARAMETER,
+    SCHEMA,
+    DCTERMS,
+    SOFTWARE,
+    ESGF,
+    REGISTRY,
+    HANDLE,
+    DIAGNOSTIC,
+    CACHE,
+    PACKAGE,
+)
+"""
+The namespaces that do not depend on the run, which every document the REF writes declares,
+before a provider's namespaces, so that a provider's namespace with the same prefix is the one renamed.
+"""
 
 EXECUTION_URI = f"{ID_URI}execution/"
 """
@@ -234,12 +254,15 @@ Type of an activity of REF code that a tool called back into, such as a transfor
 ENVIRONMENT_ROLE = REF["Environment"]
 """Role of the software environment in the usage of the tool activity that ran in it."""
 
+CACHE_REFERENCE = "cache:"
+"""Prefix of the portable reference of a file the REF derived and cached (see :func:`cache_reference`)."""
+
 _NAMESPACE_REFERENCES: dict[str, Namespace] = {
     "registry:": REGISTRY,
     "esgf:": ESGF,
     "hdl:": HANDLE,
     "software:": SOFTWARE,
-    "cache:": CACHE,
+    CACHE_REFERENCE: CACHE,
     "package:": PACKAGE,
 }
 """
@@ -294,6 +317,9 @@ Value that regression capture writes over the output fragment of the run record.
 A run with this value is built as if it wrote to the fragment it is built in.
 """
 
+CALLBACK_SETTINGS = "settings"
+"""Parameter of a callback that lists the distinct settings of its runs (see :func:`callback_activity`)."""
+
 
 def encode_local_name(text: str) -> str:
     """
@@ -333,17 +359,48 @@ def _time(text: str) -> datetime.datetime | None:
         return None
 
 
+def ref_distribution() -> tuple[str, str]:
+    """
+    Return the distribution of the REF that is installed, and its version.
+
+    It is climate-ref, or climate-ref-core on a worker without climate-ref.
+    """
+    try:
+        return "climate-ref", importlib.metadata.version("climate-ref")
+    except importlib.metadata.PackageNotFoundError:
+        return "climate-ref-core", importlib.metadata.version("climate-ref-core")
+
+
 def ref_version() -> str:
     """Return the installed version of climate-ref, or of climate-ref-core on a worker without it."""
-    try:
-        return importlib.metadata.version("climate-ref")
-    except importlib.metadata.PackageNotFoundError:
-        return importlib.metadata.version("climate-ref-core")
+    return ref_distribution()[1]
+
+
+def ref_agent(version: str | None = None) -> str:
+    """
+    Return the REF's software agent, ``climate-ref==<version>``.
+
+    Parameters
+    ----------
+    version
+        The version that ran, such as a step's :attr:`ProvenanceStep.ref_version`,
+        or None for the installed one (:func:`ref_version`)
+    """
+    return f"climate-ref=={ref_version() if version is None else version}"
 
 
 def provider_agent(provider: DiagnosticProvider) -> str:
     """Return the REF wrapper package of a provider, as ``name==version``."""
     return f"climate-ref-{provider.slug}=={provider.version}"
+
+
+def software_name(name_version: str) -> str:
+    """
+    Return the name of software given as ``name==version``, or as its name alone.
+
+    It is the key of the software's commit in :attr:`ActivityRecord.commits`.
+    """
+    return name_version.partition("==")[0]
 
 
 def software_identifier(name_version: str) -> QualifiedName:
@@ -502,7 +559,8 @@ def run_of_namespace(uri: str) -> str | None:
     if not uri.startswith(EXECUTION_URI):
         return None
     local = uri.removeprefix(EXECUTION_URI).rstrip("/")
-    return str(_as_uuid(local)) if _as_uuid(local) is not None and "/" not in local else None
+    run = _as_uuid(local) if "/" not in local else None
+    return str(run) if run is not None else None
 
 
 def portable_identifier(reference: str) -> QualifiedName | None:
@@ -558,7 +616,92 @@ def dataset_reference(source_type: str, slug: str, instance_id: str | None = Non
         source_type = "obs4ref"
     if source_type in ESGF_SOURCE_TYPES:
         return f"esgf:{instance_id or slug}"
-    return f"registry:{source_type}/{slug}"
+    return registry_reference(source_type, slug)
+
+
+def registry_reference(registry: str, key: str = "") -> str:
+    """
+    Return the portable reference of a file the REF reads from a data registry.
+
+    Parameters
+    ----------
+    registry
+        Name of the registry, or the source type of a dataset that is not on ESGF
+    key
+        The file's key in the registry, or empty for the registry's root, ``registry:<registry>/``
+
+    Returns
+    -------
+    :
+        ``registry:<registry>/<key>``, which :func:`portable_identifier` turns into an identifier
+        in :data:`REGISTRY`
+    """
+    return f"registry:{registry}/{key}"
+
+
+def cache_reference(cache: str, file: str = "") -> str:
+    """
+    Return the portable reference of a file the REF derived and cached for other executions.
+
+    Parameters
+    ----------
+    cache
+        Name of the cache directory (see [climate_ref_core.data.resolve_cache_dir])
+    file
+        The file's path in the cache, or empty for the cache's root, ``cache:<cache>/``
+
+    Returns
+    -------
+    :
+        ``cache:<cache>/<file>``, which :func:`portable_identifier` turns into an identifier in :data:`CACHE`
+    """
+    return f"{CACHE_REFERENCE}{cache}/{file}"
+
+
+def package_reference(name_version: str, file: str = "") -> str:
+    """
+    Return the portable reference of a file that ships with a Python package, such as a parameter file.
+
+    Parameters
+    ----------
+    name_version
+        The package, as ``name==version`` (see :func:`provider_agent`)
+    file
+        The file's path in the package, or empty for the package's root, ``package:<name>==<version>/``
+
+    Returns
+    -------
+    :
+        ``package:<name>==<version>/<file>``, which :func:`portable_identifier` turns into an identifier
+        in :data:`PACKAGE`
+    """
+    return f"package:{name_version}/{file}"
+
+
+def portable_path(path: str, roots: Mapping[str, str]) -> str | None:
+    """
+    Return the portable reference of a path below one of ``roots``.
+
+    The longest root the path starts with is replaced,
+    so that a directory nested in another is matched as itself.
+
+    Parameters
+    ----------
+    path
+        An absolute path
+    roots
+        Absolute directories, ending with ``/``, mapped to the references that replace them,
+        such as those of [provenance_roots][climate_ref_core.providers.DiagnosticProvider.provenance_roots]
+
+    Returns
+    -------
+    :
+        The reference, or None if the path is below none of ``roots``
+    """
+    for root, reference in sorted(roots.items(), key=lambda item: len(item[0]), reverse=True):
+        if path.startswith(root):
+            return reference + path.removeprefix(root)
+    return None
 
 
 def file_handle(tracking_id: object) -> str | None:
@@ -670,6 +813,33 @@ def input_file_identifiers(datasets: Any) -> dict[str, QualifiedName]:
     return {
         path: identifier for dataset in input_datasets(datasets) for path, identifier in dataset.files.items()
     }
+
+
+def input_paths(
+    definition: ExecutionDefinition, source_types: Iterable[SourceDatasetType] | None = None
+) -> list[str]:
+    """
+    Return the paths of an execution's input files, as the dataset catalog names them.
+
+    Parameters
+    ----------
+    definition
+        The execution
+    source_types
+        The source types whose files to return, or None for every source type
+
+    Returns
+    -------
+    :
+        The paths, in the order of the execution's datasets
+    """
+    selected = None if source_types is None else set(source_types)
+    return [
+        str(path)
+        for source_type, collection in definition.datasets.items()
+        if selected is None or source_type in selected
+        for path in collection.datasets.get("path", ())
+    ]
 
 
 def _without_directory(text: str, directory: Path) -> str:
@@ -804,7 +974,8 @@ class ToolActivity(ActivityRecord):
 
     activities: list[ToolActivity] = attrs.field(factory=list, converter=_tool_activities)
     """
-    The calls the tool made back into the REF, such as the transforms ilamb3 runs.
+    The calls the tool made back into the REF, such as the transforms ilamb3 runs
+    (see :func:`callback_activity`).
 
     Each is an activity of type ``ref:Callback`` (:data:`CALLBACK`), started by this one,
     whose ``tools`` are the REF wrappers whose code ran.
@@ -844,13 +1015,29 @@ class ProvenanceStep(ActivityRecord):
 
 current_step: ContextVar[ActivityRecord | None] = ContextVar("current_step", default=None)
 """
-The step or tool activity whose block is running in this context,
-set by :func:`provenance_step` and :func:`tool_activity`.
+The step, tool activity or callback whose block is running in this context,
+set by :func:`provenance_step`, :func:`tool_activity` and :func:`callback_activity`.
 
 Code that the activity calls, such as a transform run inside a provider's library,
 can add what it used or how it was configured to it,
 without being passed the activity.
 """
+
+
+def iter_files(directory: Path) -> Iterator[Path]:
+    """
+    Yield every file below a directory, symlinks to files included, without following symlinked directories.
+
+    A symlink is listed as a file even if it dangles.
+
+    Parameters
+    ----------
+    directory
+        The directory
+    """
+    for parent, _, filenames in directory.walk():
+        for filename in filenames:
+            yield parent / filename
 
 
 def _file_states(directory: Path) -> dict[str, tuple[int, int]]:
@@ -864,13 +1051,11 @@ def _file_states(directory: Path) -> dict[str, tuple[int, int]]:
     if not directory.is_dir():
         return {}
     states = {}
-    for parent, _, filenames in directory.walk():
-        for filename in filenames:
-            path = parent / filename
-            if path.is_symlink():
-                continue
-            stat = path.stat()
-            states[path.relative_to(directory).as_posix()] = (stat.st_size, stat.st_mtime_ns)
+    for path in iter_files(directory):
+        if path.is_symlink():
+            continue
+        stat = path.stat()
+        states[path.relative_to(directory).as_posix()] = (stat.st_size, stat.st_mtime_ns)
     return states
 
 
@@ -892,20 +1077,10 @@ def _states_before(output: Path, name: str, track_outputs: bool) -> dict[str, tu
         return None
 
 
-def _ref_distribution() -> str:
-    """Return the distribution whose version :func:`ref_version` reports."""
-    try:
-        importlib.metadata.version("climate-ref")
-    except importlib.metadata.PackageNotFoundError:
-        return "climate-ref-core"
-    return "climate-ref"
-
-
 def _step_commits(agent: str) -> dict[str, str]:
     """Return the git commits of a step's wrapper and of climate-ref, by the names their agents have."""
-    wrapper = agent.partition("==")[0]
-    commits = ref_commits([wrapper])
-    commit = ref_commits([_ref_distribution()])
+    commits = ref_commits([software_name(agent)])
+    commit = ref_commits([ref_distribution()[0]])
     if commit:
         commits["climate-ref"] = next(iter(commit.values()))
     return commits
@@ -962,16 +1137,16 @@ def provenance_step(
         current_step.reset(token)
     try:
         _finish_step(step, output, before)
-        _append_step(output, step)
+        _append_record(output, attrs.asdict(step))
     except Exception:
         log_provenance_failure(f"Could not record the provenance of the {name!r} step")
 
 
-def _append_step(output: Path, step: ProvenanceStep) -> None:
-    """Append a finished step to the output directory's :data:`STEP_LOG`."""
+def _append_record(output: Path, record: Mapping[str, Any]) -> None:
+    """Append a record, a finished step or the run record, to the output directory's :data:`STEP_LOG`."""
     output.mkdir(parents=True, exist_ok=True)
     with (output / STEP_LOG).open("a", encoding="utf-8") as stream:
-        stream.write(json.dumps(attrs.asdict(step), sort_keys=True) + "\n")
+        stream.write(json.dumps(record, sort_keys=True) + "\n")
 
 
 @contextmanager
@@ -1001,19 +1176,10 @@ def execute_step(definition: ExecutionDefinition) -> Iterator[None]:
         if read_step_log(output):
             return
         agent = provider_agent(definition.diagnostic.provider)
-        step = ProvenanceStep(
-            name=EXECUTE_STEP,
-            agent=agent,
-            started=started,
-            used=[
-                str(path)
-                for collection in definition.datasets.values()
-                for path in collection.datasets.get("path", ())
-            ],
-        )
+        step = ProvenanceStep(name=EXECUTE_STEP, agent=agent, started=started, used=input_paths(definition))
         step.commits = _step_commits(agent)
         _finish_step(step, output, before)
-        _append_step(output, step)
+        _append_record(output, attrs.asdict(step))
     except Exception:
         log_provenance_failure(f"Could not record the provenance of the {EXECUTE_STEP!r} step")
 
@@ -1104,6 +1270,121 @@ def tool_activity(  # noqa: PLR0913
         log_provenance_failure(f"Could not record the provenance of {name!r}")
 
 
+_calling_activity: ContextVar[ToolActivity | None] = ContextVar("_calling_activity", default=None)
+"""The tool activity that called the running callback back (see :func:`callback_activity`)."""
+
+
+def json_compatible(value: Any) -> Any:
+    """
+    Return a value as JSON holds it, such as a mapping of settings to record.
+
+    A mapping becomes a dict with sorted keys, and values JSON cannot hold are their ``str()``,
+    so the result compares equal to the same value read back from the step log.
+
+    Parameters
+    ----------
+    value
+        The value
+    """
+    return json.loads(
+        json.dumps(dict(value) if isinstance(value, Mapping) else value, default=str, sort_keys=True)
+    )
+
+
+def _callback_record(
+    call: ToolActivity, name: str, tools: Sequence[str], settings: Mapping[str, Any] | None
+) -> ToolActivity:
+    """Return the callback of a tool activity, adding it on its first run, with ``settings`` added."""
+    label = ref_label(name)
+    record = next((activity for activity in call.activities if activity.name == label), None)
+    if record is None:
+        record = ToolActivity(name=label, tools=list(tools))
+        call.activities.append(record)
+    if settings is not None:
+        entries = record.parameters.setdefault(CALLBACK_SETTINGS, [])
+        entry = json_compatible(settings)
+        if entry not in entries:
+            entries.append(entry)
+    return record
+
+
+@contextmanager
+def callback_activity(
+    name: str, *, tools: Sequence[str], settings: Mapping[str, Any] | None = None
+) -> Iterator[ToolActivity | None]:
+    """
+    Log a call that a running tool made back into the REF, such as a transform ilamb3 runs.
+
+    The callback is ``ref/<name>`` (:func:`ref_label`) in the running tool activity's
+    :attr:`ToolActivity.activities`, an activity of type ``ref:Callback`` (:data:`CALLBACK`)
+    associated with ``tools`` and started by the tool activity.
+    A tool may call the same code many times, such as a transform on the reference and on every model,
+    so the runs of a name are one activity, whose :data:`CALLBACK_SETTINGS` parameter lists the distinct
+    ``settings`` it ran with, and which ends when its last run ends.
+    While the block runs, the callback is :data:`current_step`, so what it reads is recorded on it,
+    and the tool activity is :func:`calling_activity`, so it can be told what it gets back
+    (see :func:`note_used`).
+    Outside a tool activity nothing is recorded,
+    and a failure to record is logged as a warning and does not fail the block.
+
+    Parameters
+    ----------
+    name
+        Name of the REF code that was called, such as a transform's name
+    tools
+        The REF wrappers whose code runs, as ``name==version``
+    settings
+        Settings of this run, held as JSON (:func:`json_compatible`), or None to record none
+
+    Yields
+    ------
+    :
+        The callback, or None if nothing is recorded
+    """
+    running = current_step.get()
+    call = running if isinstance(running, ToolActivity) else None
+    record = None
+    if call is not None:
+        try:
+            record = _callback_record(call, name, tools, settings)
+        except Exception:
+            log_provenance_failure(f"Could not record the {name!r} callback in the provenance")
+    if record is None:
+        yield None
+        return
+    step_token, call_token = current_step.set(record), _calling_activity.set(call)
+    try:
+        yield record
+    finally:
+        current_step.reset(step_token)
+        _calling_activity.reset(call_token)
+        record.ended = utc_now()
+
+
+def calling_activity() -> ToolActivity | None:
+    """Return the tool activity that called the running callback back, or None outside a callback."""
+    return _calling_activity.get()
+
+
+def note_used(reference: str, *, caller: bool = False) -> None:
+    """
+    Record that the running step or activity (:data:`current_step`) used a file.
+
+    Outside a step or activity this does nothing.
+
+    Parameters
+    ----------
+    reference
+        The file, such as a portable reference (``cache:<cache>/<file>``)
+    caller
+        Whether the tool activity that called the running callback (:func:`calling_activity`) used it too,
+        as when the callback returns the file's data to the tool
+    """
+    for record in (current_step.get(), calling_activity() if caller else None):
+        if record is not None and reference not in record.used:
+            record.used.append(reference)
+
+
 _UNTRACKED = frozenset({STEP_LOG, ENVIRONMENT_FILE})
 """Files the REF writes into the output directory to record provenance, which no step generated."""
 
@@ -1180,9 +1461,7 @@ def start_run(output_directory: Path, output_fragment: str | None = None) -> uui
     if output_fragment is not None:
         record[RUN_FRAGMENT] = output_fragment
     try:
-        output_directory.mkdir(parents=True, exist_ok=True)
-        with (output_directory / STEP_LOG).open("a", encoding="utf-8") as stream:
-            stream.write(json.dumps(record, sort_keys=True) + "\n")
+        _append_record(output_directory, record)
     except Exception:
         log_provenance_failure(f"Could not record the run UUID in {output_directory}")
     return run
@@ -1295,6 +1574,29 @@ def read_step_log(output_directory: Path) -> list[ProvenanceStep]:
     ]
 
 
+def iter_activity_records(steps: Iterable[ProvenanceStep]) -> Iterator[ActivityRecord]:
+    """
+    Yield logged steps with their tool activities and callbacks, in the order they started.
+
+    Each step is followed by its tool activities, and each tool activity by its callbacks.
+
+    Parameters
+    ----------
+    steps
+        The steps, such as those :func:`read_step_log` read
+    """
+
+    def tool_records(activity: ToolActivity) -> Iterator[ActivityRecord]:
+        yield activity
+        for callback in activity.activities:
+            yield from tool_records(callback)
+
+    for step in steps:
+        yield step
+        for activity in step.activities:
+            yield from tool_records(activity)
+
+
 class ExecutionProvenance:
     """
     Builds the PROV document of one execution.
@@ -1351,17 +1653,7 @@ class ExecutionProvenance:
         """The document being built."""
         # Declared first, so that a provider's namespace with the same prefix is the one renamed
         for namespace in (
-            REF,
-            PARAMETER,
-            SCHEMA,
-            DCTERMS,
-            SOFTWARE,
-            ESGF,
-            REGISTRY,
-            HANDLE,
-            DIAGNOSTIC,
-            CACHE,
-            PACKAGE,
+            *SHARED_NAMESPACES,
             self.namespaces.execution,
             self.namespaces.activity,
             self.namespaces.entity,
@@ -1460,14 +1752,13 @@ class ExecutionProvenance:
         """
         return self.namespaces.activity[encode_local_name(name)]
 
-    def _unique_activity(self, name: str) -> QualifiedName:
-        """Return the identifier of a new activity, suffixed ``-2``, ``-3``, ... if the name was taken."""
-        identifier = self.activity_id(name)
-        count = 1
-        while self.document.get_record(identifier):
+    def _unique_activity_name(self, name: str) -> str:
+        """Return the name of a new activity, suffixed ``-2``, ``-3``, ... if an activity has the name."""
+        unique, count = name, 1
+        while self.document.get_record(self.activity_id(unique)):
             count += 1
-            identifier = self.activity_id(f"{name}-{count}")
-        return identifier
+            unique = f"{name}-{count}"
+        return unique
 
     def relative(self, text: str) -> str:
         """
@@ -1668,28 +1959,21 @@ class ExecutionProvenance:
         :
             Identifier of the activity
         """
-        key = step.name
-        count = 1
-        while key in self.steps:
-            count += 1
-            key = f"{step.name}-{count}"
+        label = ref_label(step.name)
+        unique = self._unique_activity_name(label)
+        # The step keeps its bare name, with the identifier's suffix
+        key = step.name + unique.removeprefix(label)
         attributes: dict[Any, Any] = {
-            PROV_LABEL: ref_label(step.name),
+            PROV_LABEL: label,
             **self._parameters(step.parameters),
             **self.execution_attributes,
         }
         activity = self.document.activity(
-            self._unique_activity(ref_label(step.name)), _time(step.started), _time(step.ended), attributes
+            self.activity_id(unique), _time(step.started), _time(step.ended), attributes
         )
         credit = step.produces_data
-        ref = f"climate-ref=={step.ref_version}"
-        for name_version, plan in ((step.agent, self.plan), (ref, None)):
-            commit = step.commits.get(name_version.partition("==")[0])
-            agent = self.software(name_version, credit=credit, commit=commit)
-            self.document.wasAssociatedWith(activity, agent, plan)
-        for tool in step.tools:
-            commit = step.commits.get(tool.partition("==")[0])
-            self.document.wasAssociatedWith(activity, self.software(tool, credit=credit, commit=commit))
+        self._associate(activity, [step.agent], step.commits, credit=credit, plan=self.plan)
+        self._associate(activity, [ref_agent(step.ref_version), *step.tools], step.commits, credit=credit)
 
         for name, values in step.settings.items():
             setting = self.document.entity(
@@ -1701,6 +1985,22 @@ class ExecutionProvenance:
         for tool_activity_record in step.activities:
             self.add_tool_activity(tool_activity_record, activity.identifier)
         return activity.identifier
+
+    def _associate(
+        self,
+        activity: Any,
+        software: Iterable[str],
+        commits: Mapping[str, str],
+        *,
+        credit: bool,
+        plan: QualifiedName | None = None,
+    ) -> None:
+        """Associate an activity with software, as ``name==version``, each with its commit in ``commits``."""
+        for name_version in software:
+            agent = self.software(
+                name_version, credit=credit, commit=commits.get(software_name(name_version))
+            )
+            self.document.wasAssociatedWith(activity, agent, plan)
 
     def _parameters(self, parameters: Mapping[str, Any]) -> dict[QualifiedName, Any]:
         """
@@ -1802,12 +2102,12 @@ class ExecutionProvenance:
         if callback:
             attributes[PROV_TYPE] = CALLBACK
         activity = self.document.activity(
-            self._unique_activity(record.name), _time(record.started), _time(record.ended), attributes
+            self.activity_id(self._unique_activity_name(record.name)),
+            _time(record.started),
+            _time(record.ended),
+            attributes,
         )
-        for tool in record.tools:
-            commit = record.commits.get(tool.partition("==")[0])
-            agent = self.software(tool, credit=True, commit=commit)
-            self.document.wasAssociatedWith(activity, agent, self.plan)
+        self._associate(activity, record.tools, record.commits, credit=True, plan=self.plan)
         environment = self.environment(record.environment)
         if environment is not None:
             self.document.used(activity, environment, other_attributes={PROV_ROLE: ENVIRONMENT_ROLE})
@@ -1820,10 +2120,60 @@ class ExecutionProvenance:
             self.document.wasInformedBy(activity, callback_id)
         return activity.identifier
 
-    def add_logged_steps(self) -> None:
-        """Add every step in the output directory's :data:`STEP_LOG`, if there is one."""
-        for step in read_step_log(self.output_directory):
+    def add_logged_steps(self) -> list[ProvenanceStep]:
+        """
+        Add every step in the output directory's :data:`STEP_LOG`, if there is one.
+
+        Returns
+        -------
+        :
+            The steps added, in the order they were logged
+        """
+        steps = read_step_log(self.output_directory)
+        for step in steps:
             self.add_step(step)
+        return steps
+
+    def add_build_step(
+        self,
+        cmec_output: CMECOutput,
+        bundles: Iterable[str],
+        derivations: Iterable[tuple[str, str]] = (),
+    ) -> QualifiedName:
+        """
+        Add the step that builds the bundles from the outputs, named :attr:`build_step`.
+
+        It used every output the output bundle names
+        ([output_filenames][climate_ref_core.pycmec.output.CMECOutput.output_filenames])
+        and generated the bundles, each derived from every output unless ``derivations`` name its sources.
+        It only repackages results (``produces_data`` is false), is performed by the wrapper,
+        and is made when the result is built, so it ends when it starts and records no commits.
+
+        Parameters
+        ----------
+        cmec_output
+            The output bundle
+        bundles
+            The bundles the step generated, relative to the output directory
+        derivations
+            ``(generated, used)`` pairs, for bundles that come from specific outputs
+            (see :attr:`ActivityRecord.derivations`)
+
+        Returns
+        -------
+        :
+            Identifier of the activity
+        """
+        step = ProvenanceStep(
+            name=self.build_step,
+            agent=provider_agent(self.definition.diagnostic.provider),
+            produces_data=False,
+            used=cmec_output.output_filenames(),
+            generated=list(bundles),
+            derivations=list(derivations),
+        )
+        step.ended = step.started
+        return self.add_step(step)
 
     def import_native(self, native: ProvDocument, rename: Callable[[Any], Any]) -> None:
         """
@@ -1840,13 +2190,7 @@ class ExecutionProvenance:
         """
         # Only the namespaces the copied records still use are declared, as they are used,
         # so a provider's namespace whose identifiers are all renamed is left out
-        for record in native.get_records():
-            self.document.new_record(
-                record.get_type(),
-                rename(record.identifier) if record.identifier else None,
-                [(k, rename(v)) for k, v in record.formal_attributes if v is not None],
-                [(k, rename(v)) for k, v in record.extra_attributes],
-            )
+        copy_records(native, self.document, rename)
 
     def write(self) -> str:
         """
@@ -1860,15 +2204,112 @@ class ExecutionProvenance:
         :
             Path of the document relative to the output directory
         """
-        unified = self.document.unified()
-        # unified() merges records by identifier only, so repeated relations need a set
-        records = sorted(set(unified.get_records()), key=str)
-        document = ProvDocument(records=records, namespaces=unified.namespaces)
         self.output_directory.mkdir(parents=True, exist_ok=True)
         (self.output_directory / PROVENANCE_DOCUMENT).write_text(
-            document.serialize(format="json", indent=2), encoding="utf-8"
+            deduplicated(self.document).serialize(format="json", indent=2), encoding="utf-8"
         )
         return PROVENANCE_DOCUMENT
+
+
+def build_provenance(
+    definition: ExecutionDefinition,
+    *,
+    tracking_ids: Mapping[str, str] | None = None,
+    prepare: Callable[[list[ProvenanceStep]], None] | None = None,
+    extend: Callable[[ExecutionProvenance, list[ProvenanceStep]], None] | None = None,
+) -> ExecutionProvenance | None:
+    """
+    Build the provenance of an execution from its step log, with a provider's additions.
+
+    The document holds the execution (:class:`ExecutionProvenance`) and the logged steps
+    with their tool activities and callbacks (:meth:`ExecutionProvenance.add_step`).
+    A failure is logged as a warning (:func:`log_provenance_failure`) and gives None,
+    so that the default document is written and the execution does not fail.
+
+    Parameters
+    ----------
+    definition
+        The execution
+    tracking_ids
+        Tracking ids of input files whose dataset row has none, by path (see :class:`ExecutionProvenance`)
+    prepare
+        Called with the logged steps before they are added, to adjust them,
+        such as to complete the versions of the tools that ran
+    extend
+        Called with the provenance and the steps once they are added, to add the provider's records,
+        such as the tool's own records or the types of intermediate files
+
+    Returns
+    -------
+    :
+        The provenance, or None if it could not be built
+    """
+    try:
+        provenance = ExecutionProvenance(definition, tracking_ids=tracking_ids)
+        steps = read_step_log(definition.output_directory)
+        if prepare is not None:
+            prepare(steps)
+        for step in steps:
+            provenance.add_step(step)
+        if extend is not None:
+            extend(provenance, steps)
+    except Exception:
+        log_provenance_failure(
+            f"Could not build the {definition.diagnostic.provider.name} provenance "
+            f"in {definition.output_directory}, writing the default document instead"
+        )
+        return None
+    return provenance
+
+
+def copy_records(
+    source: ProvDocument,
+    target: ProvDocument,
+    rename: Callable[[Any], Any],
+    *,
+    rename_extra: bool = True,
+) -> None:
+    """
+    Copy every record of a document into another, passing identifiers and values through ``rename``.
+
+    Attribute names are kept.
+    Namespaces are not copied: ``target`` declares those the copied records use, as they are added.
+
+    Parameters
+    ----------
+    source
+        The document to copy from
+    target
+        The document to copy into
+    rename
+        Called with every identifier and attribute value, such as to scope identifiers to an execution
+    rename_extra
+        Whether the values of attributes other than the formal ones, such as ``prov:label``, are renamed too
+    """
+    for record in source.get_records():
+        target.new_record(
+            record.get_type(),
+            rename(record.identifier) if record.identifier else None,
+            [(key, rename(value)) for key, value in record.formal_attributes if value is not None],
+            [(key, rename(value) if rename_extra else value) for key, value in record.extra_attributes],
+        )
+
+
+def deduplicated(document: ProvDocument) -> ProvDocument:
+    """
+    Return a document with its records merged by identifier, repeated relations removed, and sorted.
+
+    The same records then always give the same file, in whatever order they were added.
+
+    Parameters
+    ----------
+    document
+        The document, which is not changed
+    """
+    unified = document.unified()
+    # unified() merges records by identifier only, so repeated relations need a set
+    records = sorted(set(unified.get_records()), key=str)
+    return ProvDocument(records=records, namespaces=unified.namespaces)
 
 
 # For each relation: which formal argument is the subject,

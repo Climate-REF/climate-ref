@@ -21,6 +21,7 @@ from climate_ref_core.dataset_registry import (
     fetch_all_files,
     validate_registry_cache,
 )
+from climate_ref_core.provenance import cache_reference
 from climate_ref_core.providers import DiagnosticProvider
 from climate_ref_ilamb.provenance import registry_roots
 from climate_ref_ilamb.standard import ILAMBStandard, _CoarsenSpatial
@@ -75,7 +76,7 @@ class ILAMBProvider(DiagnosticProvider):
         roots = super().provenance_roots()
         roots.update(registry_roots())
         cache = _CoarsenSpatial._CACHE_NAME
-        roots[f"{resolve_cache_dir(cache)}/"] = f"cache:{cache}/"
+        roots[f"{resolve_cache_dir(cache)}/"] = cache_reference(cache)
         return roots
 
     def get_data_path(self) -> Path | None:

@@ -15,13 +15,13 @@ from climate_ref_core.provenance import (
     INTERMEDIATE_DATA,
     REF,
     VERSION_PLACEHOLDER,
-    ActivityRecord,
     ExecutionProvenance,
     ProvenanceStep,
+    build_provenance,
+    iter_activity_records,
     json_value,
-    log_provenance_failure,
-    read_step_log,
     software_identifier,
+    software_name,
 )
 from climate_ref_core.pycmec.metric import CMECMetric
 from climate_ref_core.pycmec.output import CMECOutput
@@ -211,15 +211,10 @@ def pmp_activity_name(cmd: Sequence[str]) -> str:
     return f"{PMP_ACTIVITY_PREFIX}{pathlib.PurePath(driver).stem}"
 
 
-def _records(steps: Sequence[ProvenanceStep]) -> list[ActivityRecord]:
-    """Return the steps and their tool activities in the order they ran."""
-    return [record for step in steps for record in (step, *step.activities)]
-
-
 def _add_intermediate_data(provenance: ExecutionProvenance, steps: Sequence[ProvenanceStep]) -> None:
     """Type the files that one step or tool activity generated and a later one used as intermediate data."""
     generated: set[str] = set()
-    for record in _records(steps):
+    for record in iter_activity_records(steps):
         for path in record.used:
             if path in generated:
                 provenance.add_types(path, INTERMEDIATE_DATA)
@@ -263,36 +258,31 @@ def build_pmp_provenance(
         The provenance, or None if it could not be built,
         so that the default document is written and the execution does not fail
     """
-    try:
-        provenance = ExecutionProvenance(definition)
-        steps = read_step_log(definition.output_directory)
+    dependencies: dict[str, str] = {}
+
+    def credit_version(steps: list[ProvenanceStep]) -> None:
+        # The version PMP reports, for driver runs whose environment gave none
+        nonlocal dependencies
         version, dependencies = pmp_versions(cmec_output.provenance.model_dump())
-        activities = [
-            activity
-            for step in steps
-            for activity in step.activities
-            if activity.name.startswith(PMP_ACTIVITY_PREFIX)
-        ]
-        for activity in activities:
-            if version is not None and not _has_version(activity.tools):
-                tools = [tool for tool in activity.tools if tool.partition("==")[0] != PMP_SOFTWARE]
-                activity.tools = [*tools, f"{PMP_SOFTWARE}=={version}"]
+        if version is None:
+            return
         for step in steps:
-            provenance.add_step(step)
+            for activity in step.activities:
+                if activity.name.startswith(PMP_ACTIVITY_PREFIX) and not _has_version(activity.tools):
+                    tools = [tool for tool in activity.tools if software_name(tool) != PMP_SOFTWARE]
+                    activity.tools = [*tools, f"{PMP_SOFTWARE}=={version}"]
+
+    def extend(provenance: ExecutionProvenance, steps: list[ProvenanceStep]) -> None:
         _add_intermediate_data(provenance, steps)
-        if dependencies:
-            for name_version in sorted(provenance.ran):
-                if name_version.partition("==")[0] == PMP_SOFTWARE:
-                    provenance.document.agent(
-                        software_identifier(name_version), {REF["dependencies"]: json_value(dependencies)}
-                    )
-    except Exception:
-        log_provenance_failure(
-            f"Could not build the PMP provenance in {definition.output_directory}, "
-            "writing the default document instead"
-        )
-        return None
-    return provenance
+        if not dependencies:
+            return
+        for name_version in sorted(provenance.ran):
+            if software_name(name_version) == PMP_SOFTWARE:
+                provenance.document.agent(
+                    software_identifier(name_version), {REF["dependencies"]: json_value(dependencies)}
+                )
+
+    return build_provenance(definition, prepare=credit_version, extend=extend)
 
 
 def _get_resource(package: str, resource_name: str | pathlib.Path, use_resources: bool) -> str:

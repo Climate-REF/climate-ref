@@ -15,6 +15,7 @@ Both ways will create the CMECOutput instance (cmec)
 """
 
 import pathlib
+from collections.abc import Sequence
 from enum import Enum
 from typing import Any, Literal, Self
 
@@ -153,6 +154,27 @@ class CMECOutput(BaseModel):
 
     def __setitem__(self, key: str, value: Any) -> None:
         return setattr(self, key, value)
+
+    def output_filenames(
+        self,
+        kinds: Sequence[str] = (OutputCV.PLOTS.value, OutputCV.DATA.value, OutputCV.HTML.value),
+    ) -> list[str]:
+        """
+        Return the files the bundle names as outputs, relative to the output directory.
+
+        Parameters
+        ----------
+        kinds
+            The sections whose files to return, by default the figures, data and HTML files
+
+        Returns
+        -------
+        :
+            The filenames, in the order of ``kinds`` and then of each section, without repeats
+        """
+        return list(
+            dict.fromkeys(info.filename for kind in kinds for info in (getattr(self, kind) or {}).values())
+        )
 
     @validate_call
     def dump_to_json(self, json_path: str | pathlib.Path = "./cmec_output.json") -> None:

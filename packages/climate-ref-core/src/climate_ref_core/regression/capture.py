@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from climate_ref_core.citations import CITATIONS_FILE
+from climate_ref_core.diagnostics import OUTPUT_BUNDLE_FILENAME
 from climate_ref_core.output_files import (
     PROVENANCE_ARTEFACT_KEYS,
     PlaceholderMap,
@@ -119,8 +120,6 @@ _REDACTED_STEP_LOG_FIELDS: dict[str, str] = {
 
 # The output bundle's lowercase provenance block, the only place provenance artefact keys live.
 _OUTPUT_PROVENANCE_KEY = "provenance"
-OUTPUT_BUNDLE_FILENAME = "output.json"
-"""Committed bundle file whose provenance block may hold REF provenance artefact keys."""
 
 _SOURCE_DIR_PLACEHOLDER = "<SOURCE_DIR>"
 

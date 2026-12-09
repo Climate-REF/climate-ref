@@ -17,6 +17,9 @@ from climate_ref_core.citations import CitationEntry
 from climate_ref_core.dataset_registry import dataset_registry_manager
 from climate_ref_core.datasets import ExecutionDatasetCollection, SourceDatasetType
 from climate_ref_core.diagnostics import (
+    METRIC_BUNDLE_FILENAME,
+    OUTPUT_BUNDLE_FILENAME,
+    SERIES_FILENAME,
     CommandLineDiagnostic,
     ExecutionDefinition,
     ExecutionResult,
@@ -27,9 +30,12 @@ from climate_ref_core.provenance import (
     ActivityRecord,
     ExecutionProvenance,
     ProvenanceStep,
+    build_provenance,
     log_provenance_failure,
     provenance_step,
     provider_agent,
+    registry_reference,
+    software_name,
 )
 from climate_ref_core.pycmec.metric import CMECMetric, MetricCV
 from climate_ref_core.pycmec.output import CMECOutput, OutputCV
@@ -310,7 +316,7 @@ class ESMValToolDiagnostic(CommandLineDiagnostic):
             The path to the written recipe.
         """
         with provenance_step(definition, "write-recipe", agent=provider_agent(self.provider)) as step:
-            step.used.append(f"registry:{_RECIPES_REGISTRY_NAME}/{self.base_recipe}")
+            step.used.append(registry_reference(_RECIPES_REGISTRY_NAME, self.base_recipe))
             digest = recipe_hash(self.base_recipe)
             if digest is not None:
                 step.parameters["base_recipe_hash"] = digest
@@ -380,7 +386,7 @@ class ESMValToolDiagnostic(CommandLineDiagnostic):
         sessions = sorted(path for path in definition.to_output_path("executions").glob("*") if path.is_dir())
         versions = read_esmvaltool_versions(sessions[-1]) if sessions else {}
         step.commits = {**step.commits, ESMVALTOOL: _ESMVALTOOL_COMMIT, ESMVALCORE: _ESMVALCORE_COMMIT}
-        tools = {tool.partition("==")[0]: tool for tool in step.tools if "==" in tool}
+        tools = {software_name(tool): tool for tool in step.tools if "==" in tool}
         tools.update(
             {name: f"{name}=={versions[name]}" for name in (ESMVALTOOL, ESMVALCORE) if name in versions}
         )
@@ -709,40 +715,31 @@ class ESMValToolDiagnostic(CommandLineDiagnostic):
             so that the default document is written and the execution does not fail
         """
         try:
-            agent = provider_agent(self.provider)
-            # Read first, so that the input files' identifiers can use the tracking ids ESMValTool recorded
+            # Read before the document is made, so that the input files' identifiers can use
+            # the tracking ids ESMValTool recorded
             native = read_esmvaltool_provenance(result_dir)
             staged = staged_file_table(definition, native)
             tracking_ids = native_tracking_ids(definition, native, staged) if native is not None else None
-            provenance = ExecutionProvenance(definition, tracking_ids=tracking_ids)
-            provenance.add_logged_steps()
-            if native is None:
-                logger.info(f"No ESMValTool provenance documents found in {result_dir}")
-            else:
-                import_esmvaltool_provenance(provenance, native, staged, session_dir=result_dir)
-
-            outputs = [
-                info.filename
-                for attr in ("plots", "data", "html")
-                for info in (getattr(output_bundle, attr) or {}).values()
-            ]
-            step = ProvenanceStep(
-                name=provenance.build_step,
-                agent=agent,
-                produces_data=False,
-                used=list(dict.fromkeys(outputs)),
-                generated=["output.json", "diagnostic.json"],
-                derivations=[("series.json", source) for source in dict.fromkeys(series_sources)],
-            )
-            step.ended = step.started
-            provenance.add_step(step)
         except Exception:
             log_provenance_failure(
                 f"Could not build the ESMValTool provenance in {definition.output_directory}, "
                 "writing the default document instead"
             )
             return None
-        return provenance
+
+        def extend(provenance: ExecutionProvenance, steps: list[ProvenanceStep]) -> None:
+            if native is None:
+                logger.info(f"No ESMValTool provenance documents found in {result_dir}")
+            else:
+                import_esmvaltool_provenance(provenance, native, staged, session_dir=result_dir)
+            provenance.add_build_step(
+                output_bundle,
+                # The series bundle derives from the files the series were extracted from only
+                (OUTPUT_BUNDLE_FILENAME, METRIC_BUNDLE_FILENAME),
+                [(SERIES_FILENAME, source) for source in dict.fromkeys(series_sources)],
+            )
+
+        return build_provenance(definition, tracking_ids=tracking_ids, extend=extend)
 
     def _extract_series_from_file(
         self,

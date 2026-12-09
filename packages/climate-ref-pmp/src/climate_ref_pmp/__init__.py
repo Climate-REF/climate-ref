@@ -17,6 +17,7 @@ from climate_ref_core.dataset_registry import (
     fetch_all_files,
     validate_registry_cache,
 )
+from climate_ref_core.provenance import registry_reference
 from climate_ref_core.providers import CondaDiagnosticProvider, DataIngestRequest
 from climate_ref_core.source_types import SourceDatasetType
 from climate_ref_pmp.diagnostics import ENSO, AnnualCycle, ExtratropicalModesOfVariability
@@ -113,7 +114,7 @@ class PMPDiagnosticProvider(CondaDiagnosticProvider):
         """
         roots = super().provenance_roots()
         registry = dataset_registry_manager[_REGISTRY_NAME]
-        roots[f"{registry.abspath}/"] = f"registry:{_REGISTRY_NAME}/"  # type: ignore[attr-defined]
+        roots[f"{registry.abspath}/"] = registry_reference(_REGISTRY_NAME)  # type: ignore[attr-defined]
         return roots
 
     def get_data_path(self) -> Path | None:

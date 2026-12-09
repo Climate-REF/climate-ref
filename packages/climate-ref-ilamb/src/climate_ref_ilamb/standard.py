@@ -38,7 +38,14 @@ from climate_ref_core.diagnostics import (
 from climate_ref_core.esgf import CMIP6Request, CMIP7Request, RegistryRequest
 from climate_ref_core.esgf.obs4mips import Obs4MIPsRequest
 from climate_ref_core.metric_values.typing import MetricValueKind, SeriesMetricValue
-from climate_ref_core.provenance import provenance_step, provider_agent, tool_activity, utc_now
+from climate_ref_core.provenance import (
+    cache_reference,
+    provenance_step,
+    provider_agent,
+    registry_reference,
+    tool_activity,
+    utc_now,
+)
 from climate_ref_core.pycmec.metric import CMECMetric
 from climate_ref_core.pycmec.output import CMECOutput, OutputCV
 from climate_ref_core.testing import TestCase, TestDataSpecification
@@ -191,7 +198,7 @@ class _CoarsenSpatial(ILAMBTransform):
         cache_path = self._cache_path(ds)
         if cache_path is not None and cache_path.exists():
             logger.debug(f"Reusing cached coarsened reference {cache_path}")
-            note_cache_used(f"cache:{self._CACHE_NAME}/{cache_path.name}", self._sources(ds))
+            note_cache_used(cache_reference(self._CACHE_NAME, cache_path.name), self._sources(ds))
             return xr.open_dataset(cache_path).load()
 
         started = utc_now()
@@ -209,7 +216,7 @@ class _CoarsenSpatial(ILAMBTransform):
                 },
                 started=started,
             )
-            note_cache_used(f"cache:{self._CACHE_NAME}/{cache_path.name}", self._sources(ds))
+            note_cache_used(cache_reference(self._CACHE_NAME, cache_path.name), self._sources(ds))
         return coarse
 
     # Time steps coarsened per pass, which bounds the memory of a cold coarsen.
@@ -1291,7 +1298,7 @@ class ILAMBStandard(Diagnostic):
                 reference_data=ref_datasets,
                 options=ilamb_kwargs,
                 configuration=ilamb3.conf,
-                region_masks=[f"registry:{self.region_masks}/{key}" for key in REGION_MASK_FILES]
+                region_masks=[registry_reference(self.region_masks, key) for key in REGION_MASK_FILES]
                 if self.region_masks is not None
                 else [],
             )

@@ -9,8 +9,9 @@ from typing import Any
 
 from attrs import frozen
 
+from climate_ref_core.diagnostics import OUTPUT_BUNDLE_FILENAME
 from climate_ref_core.output_files import ordered_replacements
-from climate_ref_core.regression.capture import OUTPUT_BUNDLE_FILENAME, strip_provenance_artefact_keys
+from climate_ref_core.regression.capture import strip_provenance_artefact_keys
 
 
 @frozen

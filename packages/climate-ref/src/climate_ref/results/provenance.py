@@ -71,6 +71,7 @@ from climate_ref.results.artifacts import ArtifactsReader
 from climate_ref.results.outliers import OutlierPolicy
 from climate_ref.results.values import select_value_execution_ids
 from climate_ref_core.citations import software_key
+from climate_ref_core.diagnostics import METRIC_BUNDLE_FILENAME, OUTPUT_BUNDLE_FILENAME, SERIES_FILENAME
 from climate_ref_core.provenance import (
     DATASET_TYPE,
     DCTERMS,
@@ -83,24 +84,13 @@ from climate_ref_core.provenance import (
     execution_namespaces,
     json_value,
     lineage,
+    ref_agent,
     ref_label,
-    ref_version,
     run_of_namespace,
     software_attributes,
     software_identifier,
 )
 from climate_ref_core.pycmec.output import OutputCV
-
-OUTPUT_BUNDLE = "output.json"
-"""
-The output bundle, in an execution's output folder.
-
-Its provenance block names the PROV document under ``prov_document``
-(see [build_from_output_bundle][climate_ref_core.diagnostics.ExecutionResult.build_from_output_bundle]).
-"""
-
-SERIES_BUNDLE = "series.json"
-"""The series values of an execution, in its output folder."""
 
 QUERY_VALUES = "query-values"
 """
@@ -295,7 +285,8 @@ class ProvenanceReader:
 
     def _document(self, execution: Execution) -> ProvDocument | None:
         """Load an execution's document, or return None if it has none."""
-        bundle = self._artifacts.bundle(execution.output_fragment, OUTPUT_BUNDLE)
+        # Its provenance block names the PROV document under ``prov_document``
+        bundle = self._artifacts.bundle(execution.output_fragment, OUTPUT_BUNDLE_FILENAME)
         if bundle is None or not bundle.is_file():
             return None
         try:
@@ -568,13 +559,13 @@ class ProvenanceReader:
             if run is None:
                 unrecorded.append(execution.id)
                 continue
-            for filename in (execution.path or "diagnostic.json", SERIES_BUNDLE):
+            for filename in (execution.path or METRIC_BUNDLE_FILENAME, SERIES_FILENAME):
                 used.append(execution_file(run, filename))
         if unrecorded:
             attributes[REF["unrecorded_executions"]] = _json(unrecorded)
 
         activity = document.activity(query_ns[f"activity/{QUERY_VALUES}"], retrieved_at, None, attributes)
-        software = f"climate-ref=={ref_version()}"
+        software = ref_agent()
         agent = document.agent(software_identifier(software), software_attributes(software))
         document.wasAssociatedWith(activity, agent)
         for identifier in used:

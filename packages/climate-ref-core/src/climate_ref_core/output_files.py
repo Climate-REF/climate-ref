@@ -296,10 +296,7 @@ def referenced_output_files(output_directory: Path, result: ExecutionResult) -> 
         if not output_bundle.is_file():
             raise FileNotFoundError(f"Could not find the output bundle {output_bundle}")
         cmec_output_bundle = CMECOutput.load_from_json(output_bundle)
-        for attr in ("plots", "data", "html"):
-            filenames.extend(
-                output_info.filename for output_info in (getattr(cmec_output_bundle, attr) or {}).values()
-            )
+        filenames.extend(cmec_output_bundle.output_filenames())
         provenance_extras = cmec_output_bundle.provenance.model_extra or {}
         filenames.extend(
             provenance_extras[key]

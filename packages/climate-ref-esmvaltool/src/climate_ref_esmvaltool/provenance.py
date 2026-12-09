@@ -56,7 +56,10 @@ from climate_ref_core.provenance import (
     INTERMEDIATE_DATA,
     RUN_PROVIDER_STEP,
     ExecutionProvenance,
+    copy_records,
+    deduplicated,
     encode_local_name,
+    iter_files,
     read_step_log,
     software_identifier,
 )
@@ -113,11 +116,9 @@ Name of the tool activity that stands for ESMValTool's run of the recipe, ``ref-
 The ``run-provider`` step logs it (see
 [tool_activity_name][climate_ref_esmvaltool.diagnostics.base.ESMValToolDiagnostic.tool_activity_name]),
 and ESMValTool's own run is renamed to it on import, so the two are one activity.
+It is also the activity's label.
 Tasks are ``ref-activity:esmvaltool/task/<task name>``.
 """
-
-ESMVALTOOL_RUN_LABEL = "esmvaltool/run"
-"""Label of the activity that stands for ESMValTool's run of the recipe."""
 
 _TRACKING_ID = "tracking_id"
 """ESMValTool's ``attribute:`` name of a file's netCDF ``tracking_id``."""
@@ -220,13 +221,7 @@ def _map_identifiers(document: ProvDocument, mapping: Callable[[Any], Any]) -> P
     mapped = ProvDocument()
     for namespace in document.namespaces:
         mapped.add_namespace(namespace)
-    for record in document.get_records():
-        mapped.new_record(
-            record.get_type(),
-            mapping(record.identifier) if record.identifier else None,
-            [(key, mapping(value)) for key, value in record.formal_attributes if value is not None],
-            list(record.extra_attributes),
-        )
+    copy_records(document, mapped, mapping, rename_extra=False)
     return mapped
 
 
@@ -298,9 +293,7 @@ def read_esmvaltool_provenance(session_dir: Path) -> ProvDocument | None:
     for file in files:
         content = _encode_identifiers(file.read_text(encoding="utf-8"))
         merged.update(ProvDocument.deserialize(content=content, format="xml"))
-    unified = _absolute_file_identifiers(merged, session_dir).unified()
-    # unified() merges records by identifier only, so repeated relations need a set
-    return ProvDocument(records=list(set(unified.get_records())), namespaces=unified.namespaces)
+    return deduplicated(_absolute_file_identifiers(merged, session_dir))
 
 
 def read_esmvaltool_citations(session_dir: Path) -> list[CitationEntry]:
@@ -707,7 +700,7 @@ def import_esmvaltool_provenance(
     each with its ``ref:git_commit`` when the step log records one (see :func:`esmvaltool_software`).
     ESMValTool's run, ``ref-activity:esmvaltool/run``, is the tool activity the ``run-provider`` step logged,
     which used the conda environment; it is associated with both and the plan,
-    labelled :data:`ESMVALTOOL_RUN_LABEL` unless ESMValTool labelled it,
+    labelled :data:`ESMVALTOOL_RUN` unless ESMValTool labelled it,
     and was started by the ``run-provider`` step when the step log holds one.
     Each task is labelled with ESMValTool's name of it, such as ``tcre/calculate``,
     unless ESMValTool labelled it,
@@ -759,7 +752,7 @@ def import_esmvaltool_provenance(
         if relative is not None and _is_preprocessed(relative):
             provenance.add_types(relative, INTERMEDIATE_DATA)
     for run in sorted({rename(run) for run in parts.runs}, key=str):
-        _add_label(provenance, run, ESMVALTOOL_RUN_LABEL)
+        _add_label(provenance, run, ESMVALTOOL_RUN)
         for agent in agents.values():
             provenance.document.wasAssociatedWith(run, agent, provenance.plan)
         if RUN_PROVIDER_STEP in provenance.steps:
@@ -789,12 +782,10 @@ def read_staged_links(output_directory: Path) -> dict[str, dict[str, str]]:
             continue
         links = trees[tree] = {}
         # Links are not followed, so a link to a file, even a dangling one, is listed as a file
-        for parent, _, filenames in directory.walk():
-            for filename in filenames:
-                link = parent / filename
-                if link.is_symlink():
-                    target = os.path.normpath(parent / link.readlink())
-                    links[link.relative_to(output_directory).as_posix()] = target
+        for link in iter_files(directory):
+            if link.is_symlink():
+                target = os.path.normpath(link.parent / link.readlink())
+                links[link.relative_to(output_directory).as_posix()] = target
     return trees
 
 

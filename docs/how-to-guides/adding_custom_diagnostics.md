@@ -348,6 +348,8 @@ with provenance_step(definition, "prepare-inputs", agent=provider_agent(self.pro
 With `track_outputs=True`, every file the block creates or changes is recorded as generated.
 Outputs derive from every file the activity used, unless you name the inputs of each in `derivations`.
 A `CommandLineDiagnostic` does this; set `provenance_tracks_outputs = False` if your tool describes its outputs itself.
+If the tool calls code of your wrapper back, such as a transform, wrap that code in
+[callback_activity][climate_ref_core.provenance.callback_activity], so it is recorded as a call back into the REF.
 
 If your tool reads files outside the output directory, such as a data registry, override
 [provenance_roots][climate_ref_core.providers.DiagnosticProvider.provenance_roots]
@@ -356,17 +358,18 @@ so their paths become portable references:
 ```python
 def provenance_roots(self) -> dict[str, str]:
     roots = super().provenance_roots()
-    roots[f"{my_registry_directory()}/"] = "registry:my-registry/"
+    roots[f"{my_registry_directory()}/"] = registry_reference("my-registry")
     return roots
 ```
 
-To add your tool's own records or references, build an
-[ExecutionProvenance][climate_ref_core.provenance.ExecutionProvenance] in `build_execution_result()`
-and pass it with `provenance=`, and pass extra BibTeX entries with `citations=`.
+To add your tool's own records or references, build the document in `build_execution_result()` with
+[build_provenance][climate_ref_core.provenance.build_provenance], whose `extend` adds them
+to the [ExecutionProvenance][climate_ref_core.provenance.ExecutionProvenance],
+pass it with `provenance=`, and pass extra BibTeX entries with `citations=`.
 If your tool reads input files through links and its own records name the links,
 rename each link to the input file's identifier (`provenance.input_files[path]`) when importing them,
 rather than recording linking as a step, since linking makes no new data.
-If building fails, log the error and pass `provenance=None`.
+If building fails, `build_provenance` logs the error and returns None, which you pass as `provenance=`.
 Add `STEP_LOG` and any files the document is built from to `reconstruction_inputs`,
 so a regression replay rebuilds the same document.
 

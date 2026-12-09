@@ -53,9 +53,16 @@ Inside it, `tool_activity(definition, step, name, tools=..., environment=...)` l
 as a `ToolActivity` nested in the step (`activities`), with its own `used`, `generated`, `derivations`,
 `parameters`, `tools`, `commits`, `environment` and `activities`: the calls the tool made back into the REF,
 such as the transforms ilamb3 runs, each a `ToolActivity` whose `tools` are the REF wrappers that ran.
+REF code that a tool calls back into logs itself with `callback_activity(name, tools=..., settings=...)`:
+inside a tool activity it finds or adds the callback `ref/<name>`, so the runs of one name are one callback
+whose `settings` parameter (`CALLBACK_SETTINGS`) lists their distinct settings and which ends when its last run
+ends; outside one it records nothing.
+While a callback runs, `calling_activity()` is the tool activity that called it, and
+`note_used(reference, caller=True)` records a file on both, as ILAMB does for a cached file whose data the
+transform returns to ilamb3.
 With `track_outputs=True`, every file a block creates or changes counts as generated,
 except the step log and `ref_environment.json`.
-While a block runs, library code can reach the step or tool activity as `current_step`.
+While a block runs, library code can reach the step, tool activity or callback as `current_step`.
 A step records the git commits of its wrapper and of climate-ref (`commits`, see below).
 A tool activity sets its own end time when its block ends; a callback that already has one, such as a transform
 that ended before the tool call did, keeps it.
@@ -80,9 +87,10 @@ computes in Python (the example provider) does not, it logs `execute` (`ref/exec
 which used every input file and generated every file `execute` created or changed, so the outputs derive from
 the inputs. A diagnostic that logs its own steps keeps only those. Nothing is logged if `execute` raises.
 
-`CommandLineDiagnostic.execute` logs `run-provider` with the command.
+`CommandLineDiagnostic.execute` logs `run-provider` with the command (`_run_command`, which PMP's annual cycle
+calls once for each of its two commands).
 When `tool_activity_name(definition, cmd)` names one, the command's run is a tool activity of that step that
-used every input file and the environment (`provider.software_environment(tool_packages)`),
+used every input file (`input_paths()`) and the environment (`provider.software_environment(tool_packages)`),
 with the versions and commits of `tool_packages` read from it; otherwise the step itself used the inputs.
 `describe_run(definition, activity)` is then called for what only the finished command tells;
 a failure there is logged.
@@ -108,7 +116,8 @@ a failure there is logged.
   JSON typed `rdf:JSON` (`attribute_value()`), as are the REF's own JSON attributes (`json_value()`), so every
   JSON value is formatted alike, including ILAMB's cache records and the reader's chart reads.
 - A software agent (`software()`, `software_attributes()`) states its name and version as `schema:name` and
-  `schema:softwareVersion`, so readers need not parse `name==version`; an unknown or redacted version is left out.
+  `schema:softwareVersion`, so readers need not parse `name==version` (`software_name()` does where code must);
+  an unknown or redacted version is left out. The REF itself is `ref_agent()`, `climate-ref==<version>`.
 - `add_tool_activity()` adds `ref-activity:<name>` labelled `<name>`, with `ref-param:<parameter>` attributes,
   associated with each tool following the plan, credited.
   It used its environment (`environment()`) in the role `ref:Environment`,
@@ -127,14 +136,22 @@ a failure there is logged.
 - The execution's facts are on every REF step, rather than on one main step:
   `ref:run`, `ref:output_fragment`, `ref:execution_group` (the group key), `ref:selectors` (`rdf:JSON`) and
   `ref:dataset_hash`.
-- `add_logged_steps()` reads the step log (`read_step_log()`); `import_native()` copies another document's records
-  through a rename function, declaring only the namespaces the renamed records still use.
+- `add_logged_steps()` reads the step log (`read_step_log()`) and returns the steps it added;
+  `import_native()` copies another document's records through a rename function (`copy_records()`),
+  declaring only the namespaces the renamed records still use.
 - `add_types(path, *types)` adds types, such as roles, to a file.
-- `build_from_output_bundle` adds the build step (used every output in the bundle, generated the bundles,
-  `produces_data=False`) unless the caller already did, and types the outputs by role.
+- `add_build_step(cmec_output, bundles, derivations)` adds the build step: it used every output the bundle names
+  (`CMECOutput.output_filenames()`), generated the bundles (`BUNDLE_FILENAMES` in `climate_ref_core.diagnostics`),
+  each derived from every output unless `derivations` name its sources, with `produces_data=False`.
+  `build_from_output_bundle` adds it unless the caller already did, and types the outputs by role.
 - `relative()` replaces the output directory, the input dataset directories and the provider's
   `provenance_roots()` in every path and parameter, longest first, so no worker path leaks.
-- `write()` merges, deduplicates and sorts records, so the same steps give the same file.
+- `write()` merges, deduplicates and sorts records (`deduplicated()`), so the same steps give the same file.
+
+Providers build their document with `build_provenance(definition, tracking_ids=..., prepare=..., extend=...)`:
+it makes the `ExecutionProvenance`, reads the step log, lets `prepare` adjust the steps (PMP completes the version
+of PMP), adds them, lets `extend` add the provider's records, and on a failure logs it and returns None.
+`iter_activity_records(steps)` gives each step followed by its tool activities and their callbacks.
 
 `credited` is the software of steps with `produces_data` set and of every tool activity; `ran` is every software agent.
 `cited` is `credited`, or `ran` when nothing produced data (a run that logged no steps, such as a replay),
@@ -217,6 +234,7 @@ Things the REF names are below `https://climate-ref.org/id/` (`ID_URI`), so one 
 | `hdl:`            | `https://hdl.handle.net/`                                   | Input files with a `tracking_id` handle, without `hdl:` |
 
 `execution_namespaces(run)` gives the three run namespaces; nothing depends on the deployment.
+The others are `SHARED_NAMESPACES`, which every document the REF writes declares, ILAMB's cache records included.
 All URIs are identifiers, not resolvers: they are not meant to be fetched.
 A chart read (`reader.provenance.for_values`) is `ref-query:activity/query-values`, labelled `ref/query-values`,
 whose digest covers the executions and the query; it uses each execution's files in that run's `ref-entity`
@@ -234,13 +252,16 @@ The CMIP6 DRS parser leaves it empty until finalisation; rows ingested before ar
 Test-case catalogs (`catalog.yaml`) carry the column once `ref test-cases fetch` rewrites them.
 obs4REF datasets are `registry:obs4ref/<slug>` even under the obs4MIPs source type.
 
-Steps name files outside the output directory by portable references, which `portable_identifier()` maps:
+Steps name files outside the output directory by portable references (`dataset_reference()`,
+`registry_reference()`, `cache_reference()`, `package_reference()`), which `portable_identifier()` maps:
 `registry:`, `esgf:`, `hdl:` and `software:` references are the qualified names as written,
 `cache:<cache>/<file>` and `package:<name>==<version>/<file>` become `ref-cache:…` and `ref-package:…`,
 and `execution:<name>` is `ref-execution:<name>`.
 `relative()` turns input dataset directories into their dataset's reference, such as `esgf:<instance_id>/`.
 `DiagnosticProvider.provenance_roots()` maps the provider's package directory to `package:`;
 `CondaDiagnosticProvider` adds `software:conda/`, and providers add their registries and caches.
+`portable_path(path, roots)` maps a single path by the longest root it starts with, for records written outside
+a document, such as ILAMB's cache records.
 Local names are percent-encoded (`encode_local_name`), since CMIP activity ids and ESMValTool author names contain spaces.
 
 ### Roles of files
@@ -274,8 +295,10 @@ since staging paths change with the code; links recomputed from the definition (
 for a directory that is gone, as in a regression replay; and, for a staged file in ESMValTool's records
 that matches neither, the input file of the same name if that name is unique.
 Only links to input files are kept. ESMValTool's `attribute:tracking_id` of those files
-(`native_tracking_ids`) is passed to `ExecutionProvenance` for rows without one, before any identifier is made.
-It then adds the logged steps and imports ESMValTool's records.
+(`native_tracking_ids`) is passed to `ExecutionProvenance` for rows without one, before any identifier is made,
+so this reading comes before `build_provenance`, and a failure in it is logged the same way.
+`build_provenance` then adds the logged steps, and its `extend` imports ESMValTool's records and adds the build
+step, whose `series.json` derives only from the files the series were extracted from.
 `native_parts` finds their parts by record type and relations, not by identifier patterns:
 the run is an activity in ESMValTool's `software` namespace or one that started another (`wasStartedBy`),
 every other activity is a task, and a task whose outputs all carry `preprocessor:` settings is preprocessing;
@@ -371,7 +394,8 @@ and one tool activity, started by it, for each call into the tool, associated wi
   and through its record from those files.
 - **REF transforms inside ilamb3** (`_CoarsenSpatial`, `_RelationshipTimeTransform`, `_MsftmzToRapid`) run during the
   ilamb3 call, on data ilamb3 loaded, so each is a call back into the REF from the ilamb3 call
-  (`transform_activity`), not part of the preparation, which ran before any data was read:
+  (`transform_activity`, a `callback_activity` with the wrapper as its tool), not part of the preparation,
+  which ran before any data was read:
   `ref-activity:ref/<transform>`, a `ref:Callback` associated with `climate-ref-ilamb==<version>`,
   started by the ilamb3 call, which it informed, with the distinct settings of its runs (ilamb3 runs a transform on the reference
   and on every model) in `ref-param:settings`.
@@ -448,8 +472,8 @@ and stays as an alias (`canonical_citation()`).
   Datasets already ingested need a data migration, since the existing migration computes keys on its own.
 - **Unlisted reference data or software:** add an entry to `data/reference_data.yaml` or `data/software.yaml`.
 - **A new provider:** see the provider guide linked above;
-  catch failures while building the document, log them with `log_provenance_failure()` (a warning)
-  and pass `provenance=None`, as the existing providers do.
+  build the document with `build_provenance()`, which logs a failure with `log_provenance_failure()` (a warning)
+  and returns None to pass as `provenance=`, as the existing providers do.
 - **New `ref:` attributes:** the vocabulary is provisional ([API surface](../api-surface.md)).
   Prefer an established term (`dcterms:`, `schema:`) where one fits, put free-form settings in `step.parameters`
   or `step.settings` (`ref-param:`) rather than in `ref:`, and keep variable names out of attribute names:

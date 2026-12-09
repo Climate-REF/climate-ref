@@ -2,7 +2,6 @@ import ilamb3
 import pandas as pd
 from climate_ref_ilamb import provider
 from climate_ref_ilamb.standard import ILAMBStandard, _set_ilamb3_options
-from climate_ref_pmp import provider as ilamb_provider
 
 from climate_ref.solver import solve_executions
 from climate_ref_core.dataset_registry import dataset_registry_manager
@@ -130,8 +129,9 @@ def test_expected_executions():
         sources={"lai": "ilamb/lai/AVH15C1/lai.nc"},
         region_masks="ilamb-regions",
     )
+    diagnostic.provider = provider
 
-    # No Obs4MIPs datasets are used yet
+    # Only CMIP6 model data: the reference data comes from the ILAMB registry
     data_catalog = {
         SourceDatasetType.CMIP6: pd.DataFrame(
             [
@@ -153,8 +153,15 @@ def test_expected_executions():
             ),
         ),
     }
-    executions = list(solve_executions(data_catalog, diagnostic, provider=ilamb_provider))
+    executions = list(solve_executions(data_catalog, diagnostic, provider=provider))
+
+    # One execution per historical member, each with its cell areas
     assert len(executions) == 2
+    assert all(execution.provider is provider for execution in executions)
+    assert [execution.execution_slug() for execution in executions] == [
+        "ilamb/lai-avh15c1/cmip6_historical_gn_r1i1p1f1_ACCESS-ESM1-5",
+        "ilamb/lai-avh15c1/cmip6_historical_gn_r2i1p1f1_ACCESS-ESM1-5",
+    ]
     assert executions[0].datasets[SourceDatasetType.CMIP6].selector == (
         ("experiment_id", "historical"),
         ("grid_label", "gn"),
@@ -168,4 +175,10 @@ def test_expected_executions():
     assert executions[0].datasets[SourceDatasetType.CMIP6].datasets["member_id"].tolist() == [
         "r1i1p1f1",
         "r1i1p1f1",
+    ]
+    # member_id is an optional facet to match, so the r2i1p1f1 member gets the cell areas of r1i1p1f1
+    second = executions[1].datasets[SourceDatasetType.CMIP6].datasets
+    assert second[["variable_id", "member_id"]].values.tolist() == [
+        ["lai", "r2i1p1f1"],
+        ["areacella", "r1i1p1f1"],
     ]

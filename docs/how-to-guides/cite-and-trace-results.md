@@ -28,14 +28,25 @@ ref citations resolve
 Run it after ingesting datasets and after executions finish.
 A citation that has not been looked up yet is shown as *pending*, and is still exported from what is known locally.
 A failed lookup is reported and tried again on the next run.
-Reference data and software that the REF has no entry for stay pending.
+Reference data that the REF has no entry for is cited by the DOI its files give
+(their `doi`, `references` or `reference` attribute), if they give one;
+otherwise it stays pending, as does software that the REF has no entry for.
+Datasets ingested before the REF read these DOIs get them when ingested again, without `--skip-existing`.
+
+The same command looks up the [handles](https://www.handle.net/) of CMIP6 and CMIP7 datasets
+from the handle in one of their files' `tracking_id`, checking that the file's record names the local file
+(its name and size) and that the dataset's record names the dataset and its version.
+Copies of files that keep the original's `tracking_id`, such as the REF's sample data, get no handle.
 
 `ref citations resolve --refresh` also looks up again every citation that was found without a DOI,
+and every dataset that was found without a handle,
 so DOIs registered since the last lookup are picked up. Run it from time to time.
 
 This command is the only part of the REF that needs network access for citations.
 On an HPC system, run it on any host that can reach the database and these services over HTTPS:
-`cmip7-citations.ceda.ac.uk`, `cera-www.dkrz.de`, `doi.org` and `zenodo.org`, and the hosts they redirect to.
+`cmip7-citations.ceda.ac.uk`, `cera-www.dkrz.de`, `doi.org`, `zenodo.org` and `hdl.handle.net`,
+and the hosts they redirect to.
+It reads the size of one file of each CMIP6 and CMIP7 dataset, so run it where the data is mounted.
 
 ## Cite an execution
 
@@ -146,7 +157,9 @@ if execution is not None:
   Merge in the executions' own documents with `ProvDocument.update` if needed.
 
 The documents are returned with a `dcterms:identifier` of `https://doi.org/<doi>` on each input dataset
-and software agent whose citation `ref citations resolve` found a DOI; `provenance.json` on disk is not changed.
+and software agent whose citation `ref citations resolve` found a DOI,
+and of `https://hdl.handle.net/<handle>` on each CMIP6 and CMIP7 dataset whose handle it found;
+the records keep their own identifiers, and `provenance.json` on disk is not changed.
 
 `to_prov_xml` writes PROV-XML instead, and needs lxml (`pip install "prov[xml]"`).
 

@@ -12,7 +12,7 @@ for recording them in a provider see
 | `climate_ref_core.citations`                | `citations.bib`: `CitationEntry`, parsing, merging, writing        |
 | `climate_ref_core.diagnostics`              | `build_from_output_bundle` writes both files                       |
 | `climate_ref_esmvaltool.provenance`, `climate_ref_pmp.pmp_driver`, `climate_ref_ilamb.provenance` | Provider-specific records |
-| `climate_ref.citations`                     | Dataset keys (`keys`), storage (`store`), lookups (`resolve`), packaged lists (`data/`) |
+| `climate_ref.citations`                     | Dataset keys (`keys`), storage (`store`), lookups (`resolve`), dataset handles (`handles`), packaged lists (`data/`) |
 | `climate_ref.models.citation`               | The `citation`, `dataset_citation` and `execution_citation` tables |
 | `climate_ref.results.provenance`, `.citations` | `reader.provenance` and `reader.citations`                     |
 
@@ -29,8 +29,8 @@ flowchart LR
     build --> prov["provenance.json"]
     build --> bib["citations.bib"]
     bib -- "ingest" --> db[("citation tables")]
-    ingest["dataset ingest"] -- "keys" --> db
-    resolve["ref citations resolve"] --> db
+    ingest["dataset ingest"] -- "keys, DOIs of the files" --> db
+    resolve["ref citations resolve"] -- "citations, dataset handles" --> db
 ```
 
 ## Files written per execution
@@ -222,7 +222,7 @@ Terms are in two hash namespaces below `https://climate-ref.org/ns`, so that one
 | `ref:`            | `https://climate-ref.org/ns#`                            | Fixed vocabulary: types, roles and attributes    |
 | `ref-param:`      | `https://climate-ref.org/ns/param#`                      | Free-form parameters and settings of steps, tool activities, settings entities and cached files |
 | `schema:`         | `https://schema.org/`                                    | `schema:name`, `schema:softwareVersion` of software agents |
-| `dcterms:`        | `http://purl.org/dc/terms/`                              | `dcterms:title` of plans, `dcterms:bibliographicCitation` of reference files, `dcterms:identifier` (DOIs, when served) |
+| `dcterms:`        | `http://purl.org/dc/terms/`                              | `dcterms:title` of plans, `dcterms:bibliographicCitation` of reference files, `dcterms:identifier` (DOIs and dataset handles, when served) |
 
 Things the REF names are below `https://climate-ref.org/id/` (`ID_URI`), so one rule on the web server can explain them:
 
@@ -251,7 +251,7 @@ a document that declares none is treated as not recorded.
 
 An input file is `hdl:<handle>` when it is a CMIP6 or CMIP7 file whose `tracking_id` is a `hdl:` handle;
 otherwise it is its dataset's identifier followed by `/<file name>`.
-Only these handles are used because they are registered (prefix `21.14100`) and name the file.
+Only these handles are used because they are registered (prefixes `21.14100` and `21.14107`) and name the file.
 obs4MIPs and obs4REF tracking ids (`21.14102`) are mostly not registered, and derived files,
 such as PMP climatologies or the REF's sample data, carry a handle inherited from another file,
 so obs4MIPs files are always `esgf:<instance_id>/<file name>` and obs4REF and other registry files `registry:…`.
@@ -451,24 +451,74 @@ Execution entries come from `citations.bib` (`ingest_execution_citations`), stor
 | Table                | Holds                                                                    |
 | -------------------- | ------------------------------------------------------------------------ |
 | `citation`           | Each work once: key, kind, DOI, URL, title, version, CSL-JSON, BibTeX, `resolved_at` (NULL means pending) |
-| `dataset_citation`   | Dataset to citation, from the dataset's metadata                         |
+| `dataset_citation`   | Dataset to citation, from the dataset's metadata, with the DOI its files give (`doi`) |
 | `execution_citation` | Execution to citation, from `citations.bib`                              |
 
 `ProvenanceReader` serves documents (`for_execution`, `for_output`, `for_values`) with `dcterms:identifier`
 added in memory (`_with_identifiers()`), never written back: a `ref:Dataset` gets `https://doi.org/<doi>`
-for each citation with a DOI linked to the dataset of its `ref:slug`, and a `software:<name>==<version>` agent
+for each citation with a DOI linked to the dataset of its `ref:slug`, and `https://hdl.handle.net/<prefix>/<suffix>`
+for the dataset's handle, if it has one; a `software:<name>==<version>` agent
 the DOI of citation `software:<name>==<version>` (an alias row once resolved).
-The URL form fills a template's `dcterms:identifier='var:doi'` with a resolvable value.
+The URL forms fill a template's `dcterms:identifier='var:doi'` with a resolvable value.
+The records keep their identifiers: a dataset stays `esgf:<instance_id>`, so documents still merge on it.
 
 `select_citations()` unions an execution's dataset citations (through `execution_datasets`) with its own;
 `reader.citations.for_output` narrows the datasets to those in the output's lineage, unless that is empty.
 
 `_resolve_key()` dispatches on the key prefix through `_RESOLVERS`: CMIP7 and CMIP6 citation services,
-`software.yaml` (with a Zenodo search for release DOIs), `reference_data.yaml`, and doi.org content negotiation.
+`software.yaml` (with a Zenodo search for release DOIs), `reference_data.yaml` (else the DOI of the files, see below),
+and doi.org content negotiation.
 A resolver returns a `_Resolution` (`_NOT_FOUND` if the service has no record), or `None` when nothing can look the key up.
 `_apply_resolution()` stores a result; a key found to have a DOI moves its links to the `doi:<doi>` row
 and stays as an alias (`_canonical_citation()`).
 `_select_unresolved(refresh=True)` adds every row without a DOI.
+
+### DOIs in reference data files
+
+Reference data often names its citation in its files: obs4REF and PMP climatology files a `doi` attribute
+(sometimes `N/A` or `to be added`), obs4MIPs files a DOI or `https://doi.org/` URL in `references`,
+ESMValTool's reformatted observations `reference = "doi:10.1175/…"`.
+The obs4MIPs parser (and so obs4REF and PMP climatology), which opens every file already,
+and the ESMValTool reference parser, which opens each file for this only and gives None for a file it cannot read,
+read it with `read_citation_doi()`: the first DOI (`find_doi()`, `10.<4-9 digits>/<suffix>`, also in its `doi:` and
+URL forms, URL-decoded, without trailing punctuation or unbalanced closing brackets) of `doi`, else `references`,
+else `reference`, normalised to lowercase. Free text without a DOI gives none; nothing is made up from it.
+The DOI is the catalog column `citation_doi` (`CITATION_DOI_COLUMN`), not a column of the dataset tables:
+`register_dataset` takes the most common DOI of the dataset's files (`_files_citation_doi`, logging disagreement)
+and stores it with each of the dataset's citation links, `dataset_citation.doi`.
+It is kept with the link rather than on the citation row or as a dataset column, because it is evidence a dataset
+gives for one of its citations: it needs no column per source type, does not enter the data catalogs the solver
+reads, and lets `ref citations resolve` count what the datasets of one key say.
+A later ingest that parses the files again (`ref datasets ingest` without `--skip-existing`) updates it;
+a catalog without the column, such as one loaded from the database, leaves it as it is.
+
+`ref citations resolve` cites the DOI for a key that `reference_data.yaml` does not list:
+`_file_dois()` takes the most common DOI of the key's linked datasets (logging disagreement),
+and `_resolve_key()` falls back to it, looked up at doi.org like any DOI, when the key's resolver returns None.
+The packaged entry takes precedence, so it also corrects a file's DOI, as for `obs:RAPID`, whose files' `doi`
+attribute lacks the dashes of the DOI in their `references`.
+A DOI doi.org does not know is logged and leaves the key pending.
+A key resolved this way moves to its `doi:` row like any other; a later change of the packaged entry is only
+picked up for keys that are still pending.
+
+### Dataset handles
+
+CMIP6 and CMIP7 datasets and files are registered with the Handle service (prefixes `21.14100` and `21.14107`).
+A file's record (`https://hdl.handle.net/api/handles/<prefix>/<suffix>`) has `AGGREGATION_LEVEL FILE`,
+`FILE_NAME`, `FILE_SIZE` and `IS_PART_OF hdl:<dataset handle>` (possibly several);
+the dataset's record has `AGGREGATION_LEVEL DATASET`, its DRS id without version
+(`DRS_ID` for CMIP6; `DATASET_ID`, starting with `MIP-DRS7.`, for CMIP7)
+and its version (`VERSION_NUMBER` such as `20191206` for CMIP6, `DATASET_VERSION` such as `v20261002` for CMIP7).
+`ref citations resolve` also runs `resolve_dataset_handles()` (`climate_ref.citations.handles`): for each CMIP6 and
+CMIP7 dataset without a handle, it takes the first of its files whose `tracking_id` is a handle of that prefix,
+stats the local file, fetches the file's record and checks that it is a file record with the file's name and size,
+then follows `IS_PART_OF` to a dataset record that names the dataset's instance id without version and its version.
+The REF's sample data are reduced copies that keep the originals' tracking ids, so their sizes differ and they get
+no handle. The handle is stored as `<prefix>/<suffix>` in `dataset.handle`, a nullable column of the base table,
+without changing `updated_at`. NULL means not looked up yet (or a failed lookup, tried again next run), and an empty
+string looked up without a match, which only `--refresh` looks up again.
+Network failures and files that cannot be read are counted as failed (`HandleSummary`) and never fail the command.
+The documents built on workers stay offline: the handle is only added when a document is served.
 
 ## Regression baselines
 
@@ -489,7 +539,10 @@ and stays as an alias (`_canonical_citation()`).
   Take a `requests.Session`, so tests replay recorded responses from `tests/unit/citations/recorded/`.
 - **A new kind of dataset key:** add it to `_DATASET_KEYS` in `climate_ref/citations/keys.py`.
   Datasets already ingested need a data migration, since the existing migration computes keys on its own.
-- **Unlisted reference data or software:** add an entry to `data/reference_data.yaml` or `data/software.yaml`.
+- **Unlisted reference data or software:** add an entry to `data/reference_data.yaml` or `data/software.yaml`,
+  with the project's own recommended citation and a comment naming the work; check every DOI at doi.org.
+  Reference data whose files give a DOI is cited by it without an entry; add one to correct or replace it.
+  For software that publishes each release on Zenodo, set `zenodo_concept`, so the release that ran is cited.
 - **A new provider:** see the provider guide linked above;
   build the document with `build_provenance()`, which logs a failure with `log_provenance_failure()` (a warning)
   and returns None to pass as `provenance=`, as the existing providers do.

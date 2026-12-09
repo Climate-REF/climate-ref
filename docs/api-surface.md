@@ -27,6 +27,7 @@ The primary module providers interact with.
 | `ExecutionDefinition`   | Class (attrs) | Immutable description of a single execution           |
 | `ExecutionResult`       | Class (attrs) | Result of running a diagnostic, with `resource_usage` |
 | `ensure_relative_path`  | Function      | Resolve a path relative to root_directory             |
+| `OUTPUT_BUNDLE_FILENAME`, `METRIC_BUNDLE_FILENAME`, `SERIES_FILENAME` | Constants | File names of the output, metric and series bundles |
 
 ### Key extension points
 
@@ -112,21 +113,56 @@ The primary module providers interact with.
 
 ## `climate_ref_core.provenance` (Provisional)
 
-| Symbol                            | Kind            | Description                                              |
-| --------------------------------- | --------------- | -------------------------------------------------------- |
-| `provenance_step`                 | Context manager | Log a step of an execution to its step log               |
-| `tool_activity`                   | Context manager | Log a call into a tool as an activity of a step          |
-| `ProvenanceStep`, `ToolActivity`  | Class (attrs)   | One logged step or tool call: what it used and generated |
-| `current_step`                    | ContextVar      | The running step or tool call, for code called inside it |
-| `provider_agent`                  | Function        | A provider's wrapper package as `name==version`          |
-| `clear_step_log`                  | Function        | Remove a step log so a new run starts with an empty one  |
-| `start_run`, `read_run_uuid`      | Functions       | Start a step log with a new run UUID, and read it back   |
-| `execution_namespaces`            | Function        | The `ref-execution`, `-activity`, `-entity` namespaces   |
-| `ExecutionProvenance`             | Class           | Builds an execution's PROV document                      |
-| `lineage`                         | Function        | The part of a document that explains one entity          |
-| `encode_local_name`               | Function        | Percent-encode a local name for an identifier            |
-| `portable_identifier`             | Function        | Identifier of a portable reference such as `registry:`   |
-| `STEP_LOG`, `PROVENANCE_DOCUMENT` | Constants       | File names of the step log and the PROV document         |
+The public names are those in the module's `__all__`; the others are internal.
+
+Recording steps, for a provider's `execute()` and the library code it calls:
+
+| Symbol                                             | Kind            | Description                                                            |
+| -------------------------------------------------- | --------------- | ---------------------------------------------------------------------- |
+| `provenance_step`                                  | Context manager | Log a step of an execution to its step log                             |
+| `tool_activity`                                    | Context manager | Log a call into a tool as an activity of a step                        |
+| `callback_activity`                                | Context manager | Log a call a running tool made back into the REF                       |
+| `calling_activity`, `note_used`                    | Functions       | The tool activity that called a callback; record a file an activity used |
+| `ActivityRecord`, `ProvenanceStep`, `ToolActivity` | Class (attrs)   | One logged step or tool call: what it used, generated and ran          |
+| `current_step`                                     | ContextVar      | The running step, tool activity or callback, for code called inside it |
+| `utc_now`, `json_compatible`                       | Functions       | A time as the step log holds it; a value as JSON holds it              |
+| `provider_agent`, `ref_agent`                      | Functions       | A provider's wrapper package, or climate-ref, as `name==version`       |
+| `input_paths`                                      | Function        | The paths of an execution's input files                                |
+| `registry_reference`, `cache_reference`, `package_reference` | Functions | Portable references to files outside the output directory       |
+| `clear_step_log`, `start_run`, `execute_step`      | Functions       | What `Diagnostic.run` does around `execute`, for code that overrides it |
+| `log_provenance_failure`                           | Function        | Log a failure to record provenance or citations as a warning           |
+
+Building and reading documents, for a provider's `build_execution_result()` and for readers:
+
+| Symbol                                                        | Kind          | Description                                                          |
+| ------------------------------------------------------------- | ------------- | -------------------------------------------------------------------- |
+| `ExecutionProvenance`                                         | Class         | Builds an execution's PROV document                                  |
+| `build_provenance`                                            | Function      | Build a document from the step log with a provider's additions, or None on failure |
+| `read_step_log`, `iter_activity_records`                      | Functions     | The logged steps; each step followed by its tool activities and callbacks |
+| `input_file_identifiers`                                      | Function      | The identifiers of an execution's input files in its document        |
+| `portable_identifier`, `portable_path`                        | Functions     | Identifier of a portable reference; the reference of a path below known roots |
+| `encode_local_name`                                           | Function      | Percent-encode a local name for an identifier                        |
+| `software_name`, `software_identifier`, `software_attributes` | Functions     | Name, identifier and attributes of a software agent                  |
+| `json_value`, `attribute_value`, `ref_label`                  | Functions     | Attribute values (JSON typed `rdf:JSON`) and labels of the REF's activities, as documents hold them |
+| `copy_records`, `deduplicated`                                | Functions     | Copy records into another document; merge, deduplicate and sort them |
+| `lineage`                                                     | Function      | The part of a document that explains one entity                     |
+| `execution_namespaces`, `ExecutionNamespaces`                 | Function, Class (attrs) | The `ref-execution`, `-activity` and `-entity` namespaces of a run |
+| `run_of_namespace`                                            | Function      | The run UUID of a `ref-execution` namespace URI                      |
+
+Vocabulary and file names:
+
+| Symbol                                                                    | Kind      | Description                                                       |
+| ------------------------------------------------------------------------- | --------- | ----------------------------------------------------------------- |
+| `REF`, `PARAMETER`, `SCHEMA`, `DCTERMS`, `SOFTWARE`, `ESGF`, `REGISTRY`, `HANDLE`, `DIAGNOSTIC`, `CACHE`, `PACKAGE` | Namespaces | Terms and identifiers that do not depend on the run |
+| `SHARED_NAMESPACES`                                                       | Constant  | Those namespaces, which every document the REF writes declares    |
+| `ID_URI`, `EXECUTION_PREFIX`                                              | Constants | Base URI of the REF's identifiers; prefix of the `ref-execution` namespace |
+| `INPUT_DATA`, `INTERMEDIATE_DATA`, `RESULT_DATA`, `FIGURE`                | Constants | Types of files by their role                                      |
+| `DATASET_TYPE`, `SOFTWARE_ENVIRONMENT`, `SETTINGS`, `CALLBACK`            | Constants | Types of datasets, environments, prepared settings and callbacks  |
+| `ENVIRONMENT_ROLE`, `CITATION_ATTRIBUTE`, `RDF_JSON`                      | Constants | Role of an environment; attribute holding BibTeX; datatype of JSON values |
+| `STEP_LOG`, `PROVENANCE_DOCUMENT`                                         | Constants | File names of the step log and the PROV document                  |
+| `RUN_PROVIDER_STEP`, `CALLBACK_SETTINGS`                                  | Constants | Name of the step that runs a command; parameter listing a callback's settings |
+| `EXECUTION_REFERENCE`, `CACHE_REFERENCE`                                  | Constants | Prefixes of `execution:` and `cache:` references in a step log    |
+| `VERSION_PLACEHOLDER`                                                     | Constant  | Version that regression capture writes over the versions in a step log |
 
 `climate_ref_core.software_environment` (`SoftwareEnvironment`, `conda_environment`, `python_environment`,
 `distribution_commit`, `ENVIRONMENT_FILE`) describes the environments tools run in and the commits of installed software.
@@ -138,14 +174,18 @@ See [Provenance and citations internals](development/provenance-and-citations.md
 
 ## `climate_ref_core.citations` (Provisional)
 
-| Symbol              | Kind          | Description                                             |
-| ------------------- | ------------- | ------------------------------------------------------- |
-| `CitationEntry`     | Class (attrs) | One BibTeX entry with the kind of work it credits       |
-| `parse_citations`   | Function      | Read the entries of BibTeX                              |
-| `merge_citations`   | Function      | Remove repeated entries, by DOI or key                  |
-| `without_esgf_data` | Function      | Leave out entries for data published on ESGF            |
-| `CITATION_KINDS`    | Constant      | `software`, `method`, `model-data` and `reference-data` |
-| `CITATIONS_FILE`    | Constant      | File name of an execution's citations, `citations.bib`  |
+| Symbol                                                   | Kind          | Description                                             |
+| -------------------------------------------------------- | ------------- | ------------------------------------------------------- |
+| `CitationEntry`                                          | Class (attrs) | One BibTeX entry with the kind of work it credits       |
+| `parse_citations`, `read_citations`                      | Functions     | Read the entries of BibTeX, or of a file                |
+| `merge_citations`                                        | Function      | Remove repeated entries, by DOI or key                  |
+| `without_esgf_data`                                      | Function      | Leave out entries for data published on ESGF            |
+| `split_bibtex`, `bibtex_field`, `set_bibtex_field`       | Functions     | Split BibTeX into entries; read or set a field of one   |
+| `normalise_doi`, `doi_key`, `software_key`               | Functions     | A bare DOI; the citation keys of a DOI and of software  |
+| `CITATION_KINDS`                                         | Constant      | `software`, `method`, `model-data` and `reference-data` |
+| `SOFTWARE`, `METHOD`, `MODEL_DATA`, `REFERENCE_DATA`     | Constants     | Each kind                                               |
+| `KIND_FIELD`                                             | Constant      | BibTeX field holding an entry's kind                    |
+| `CITATIONS_FILE`                                         | Constant      | File name of an execution's citations, `citations.bib`  |
 
 ---
 

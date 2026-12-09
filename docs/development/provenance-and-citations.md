@@ -16,6 +16,11 @@ for recording them in a provider see
 | `climate_ref.models.citation`               | The `citation`, `dataset_citation` and `execution_citation` tables |
 | `climate_ref.results.provenance`, `.citations` | `reader.provenance` and `reader.citations`                     |
 
+`climate_ref_core.provenance`, `.software_environment` and `.citations`, the providers' `provenance` modules,
+`climate_ref.citations.*` and `climate_ref.results.provenance` and `.citations` list their public names in `__all__`;
+core's are catalogued in the [API surface](../api-surface.md).
+Names with a leading underscore are internal, and appear below only to explain how the parts fit together.
+
 ```mermaid
 flowchart LR
     step["provenance_step()"] --> log["ref_provenance_steps.jsonl"]
@@ -70,7 +75,7 @@ Because steps are appended, `Diagnostic.run` removes an existing step log (`clea
 so a rerun into an existing output directory (a test case run without `--clean`, a retry into the same folder)
 does not carry the earlier run's steps into its document.
 It then writes the run record (`start_run()`, a first line `{"run": "<uuid4>", "output_fragment": "<fragment>"}`),
-which `read_run_record()`/`read_run_uuid()` read and `read_step_log()` skips; logs without one
+which `_read_run_record()` reads and `read_step_log()` skips; logs without one
 (`execute` called without `run`, as some tests do) stay readable.
 A line of the log that is not JSON, such as one cut short when a worker was killed, is skipped with a warning,
 so the other steps are kept.
@@ -97,13 +102,14 @@ a failure there is logged.
 
 `ExecutionProvenance(definition)` builds the document:
 
-- The plan is the diagnostic version, `ref-diagnostic:<provider>/<diagnostic>@<version>` (`diagnostic_identifier()`),
+- The plan is the diagnostic version, `ref-diagnostic:<provider>/<diagnostic>@<version>` (`_diagnostic_identifier()`),
   a `prov:Plan` with `ref:provider`, `ref:diagnostic`, `ref:diagnostic_version` and the name as `dcterms:title`.
   Every execution of that version names the same plan, so documents merge on it.
   A dataset is a `ref:Dataset` and a `prov:Collection` with `ref:slug` and `ref:source_type`, holding its files;
-  `input_datasets()` names datasets and files (see below), also for code outside the document such as ILAMB's cache.
+  `_input_datasets()` names datasets and files (see below); `input_file_identifiers()` gives the files' identifiers
+  to code outside the document, such as ILAMB's cache.
 - The run UUID (`run_uuid`) is the logged one, or for logs without one (logs redacted for regression
-  baselines, `execute` called without `run`) `derived_run_uuid()`: `uuid5(NAMESPACE_URL, "https://climate-ref.org/id/execution/<fragment>")`.
+  baselines, `execute` called without `run`) `_derived_run_uuid()`: `uuid5(NAMESPACE_URL, "https://climate-ref.org/id/execution/<fragment>")`.
   Output fragments are unique only per deployment, so a derived UUID is too.
 - `add_step()` adds `ref-activity:ref/<name>` labelled `ref/<name>`
   (the step log and `provenance.steps` keep the bare name), with times, `ref-param:<parameter>` attributes and the
@@ -141,7 +147,7 @@ a failure there is logged.
   declaring only the namespaces the renamed records still use.
 - `add_types(path, *types)` adds types, such as roles, to a file.
 - `add_build_step(cmec_output, bundles, derivations)` adds the build step: it used every output the bundle names
-  (`CMECOutput.output_filenames()`), generated the bundles (`BUNDLE_FILENAMES` in `climate_ref_core.diagnostics`),
+  (`CMECOutput.output_filenames()`), generated the bundles (`output.json`, `diagnostic.json` and `series.json`),
   each derived from every output unless `derivations` name its sources, with `produces_data=False`.
   `build_from_output_bundle` adds it unless the caller already did, and types the outputs by role.
 - `relative()` replaces the output directory, the input dataset directories and the provider's
@@ -239,7 +245,7 @@ All URIs are identifiers, not resolvers: they are not meant to be fetched.
 A chart read (`reader.provenance.for_values`) is `ref-query:activity/query-values`, labelled `ref/query-values`,
 whose digest covers the executions and the query; it uses each execution's files in that run's `ref-entity`
 namespace, so the prefixes of all but the first run are numbered (`ref-entity_1`, ...).
-Readers take the run from the declared `ref-execution` namespace (`execution_namespace()`, `execution_run()`);
+Readers take the run from the declared `ref-execution` namespace (`_execution_namespace()`, `_execution_run()` in `climate_ref.results.provenance`);
 a document that declares none is treated as not recorded.
 
 An input file is `hdl:<handle>` when its dataset is on ESGF and its `tracking_id` (from the dataset's
@@ -252,7 +258,7 @@ The CMIP6 DRS parser leaves it empty until finalisation; rows ingested before ar
 Test-case catalogs (`catalog.yaml`) carry the column once `ref test-cases fetch` rewrites them.
 obs4REF datasets are `registry:obs4ref/<slug>` even under the obs4MIPs source type.
 
-Steps name files outside the output directory by portable references (`dataset_reference()`,
+Steps name files outside the output directory by portable references (`_dataset_reference()`,
 `registry_reference()`, `cache_reference()`, `package_reference()`), which `portable_identifier()` maps:
 `registry:`, `esgf:`, `hdl:` and `software:` references are the qualified names as written,
 `cache:<cache>/<file>` and `package:<name>==<version>/<file>` become `ref-cache:…` and `ref-package:…`,
@@ -290,8 +296,8 @@ Staging the inputs only symlinks them into `climate_data/` and `reference_data/`
 
 `_build_provenance` first reads ESMValTool's `*_provenance.xml` files (`read_esmvaltool_provenance`),
 whose local names are percent-encoded before parsing, and builds the table of staged files
-(`staged_file_table`): links read from the staged directories (`read_staged_links`),
-since staging paths change with the code; links recomputed from the definition (`staged_input_links()`)
+(`staged_file_table`): links read from the staged directories (`_read_staged_links`),
+since staging paths change with the code; links recomputed from the definition (`_staged_input_links()`)
 for a directory that is gone, as in a regression replay; and, for a staged file in ESMValTool's records
 that matches neither, the input file of the same name if that name is unique.
 Only links to input files are kept. ESMValTool's `attribute:tracking_id` of those files
@@ -299,13 +305,13 @@ Only links to input files are kept. ESMValTool's `attribute:tracking_id` of thos
 so this reading comes before `build_provenance`, and a failure in it is logged the same way.
 `build_provenance` then adds the logged steps, and its `extend` imports ESMValTool's records and adds the build
 step, whose `series.json` derives only from the files the series were extracted from.
-`native_parts` finds their parts by record type and relations, not by identifier patterns:
+`_native_parts` finds their parts by record type and relations, not by identifier patterns:
 the run is an activity in ESMValTool's `software` namespace or one that started another (`wasStartedBy`),
 every other activity is a task, and a task whose outputs all carry `preprocessor:` settings is preprocessing;
 software agents are agents typed `prov:SoftwareAgent` or in the `software` namespace;
 `author` agents (or agents typed `prov:Person`) are authors and `project` agents projects.
-ESMValTool's namespaces are matched by `esmvaltool_kind()` (`http` or `https`, with or without `www`).
-`rename_esmvaltool_identifiers` maps:
+ESMValTool's namespaces are matched by `_esmvaltool_kind()` (`http` or `https`, with or without `www`).
+`_rename_esmvaltool_identifiers` maps:
 
 - the run, found as above whatever its identifier, to `ref-activity:esmvaltool/run`;
 - handles (`https://hdl.handle.net/`, a `file:hdl:…`) to `hdl:`, kept as they are;
@@ -320,7 +326,7 @@ ESMValTool's namespaces are matched by `esmvaltool_kind()` (`http` or `https`, w
 - everything else keeps its namespace. Strings pass through `relative()`.
 
 ESMValTool names its run after `esmvalcore.__version__`, so that version is ESMValCore's.
-`esmvaltool_software` takes the versions from the logged `esmvaltool/run` activity, else the session's log,
+`_esmvaltool_software` takes the versions from the logged `esmvaltool/run` activity, else the session's log,
 else ESMValTool's records (ESMValCore's from the run, ESMValTool's only from an agent that names it);
 commits only from the step log, so a run that logged none claims none.
 The document then has `software:esmvaltool==<v>` and `software:esmvalcore==<v>`, both credited,
@@ -386,7 +392,7 @@ and one tool activity, started by it, for each call into the tool, associated wi
   and generated every file in the output directory.
   The settings are not in the output bundle; they are the entity that carries ilamb3's configuration
   from the preparation to the call, which is how the graph shows what the preparation contributed.
-  ilamb3's file names give the derivations (`output_derivations`): `Reference*` from the reference side
+  ilamb3's file names give the derivations (`_output_derivations`): `Reference*` from the reference side
   (reference files, cached files, masks), `<source_id>*` from that source's model files and the reference side,
   and the rest (Taylor diagrams, `index.html`, logs) from every file.
   A cached file the call read stands in for the files it was made from (`note_cache_used`, `derive_outputs`):
@@ -403,11 +409,11 @@ and one tool activity, started by it, for each call into the tool, associated wi
   The coarsening also caches its result for other executions, so it keeps its own activity:
   it writes `<file>.prov.json` next to each file in the `ilamb-coarsened` cache, holding the file
   `ref-cache:ilamb-coarsened/<file>` and the activity `ref-cache:ilamb-coarsened/<file>/activity`
-  labelled `ref/<transform>`, with sources named as in the execution (`source_identifier`);
+  labelled `ref/<transform>`, with sources named as in the execution (`_source_identifier`);
   the cached file has its settings as `ref-param:` attributes, typed as an execution's parameters
   (numbers as `rdf:JSON`); the activity that made it names the wrapper, so it has no attribution.
   A reference of several files is one dataset to ilamb3 (`open_mfdataset`), whose `encoding["source"]` names
-  only the first file, so the preparation records which files ilamb3 opens together (`note_file_groups`), and
+  only the first file, so the preparation records which files ilamb3 opens together (`_note_file_groups`), and
   the cache key and the sources cover all of them (`source_files`).
   The transform's activity and the ilamb3 call used `cache:ilamb-coarsened/<file>` (`note_cache_used`), and
   `build_ilamb_provenance` imports the record as it is.
@@ -444,12 +450,12 @@ The URL form fills a template's `dcterms:identifier='var:doi'` with a resolvable
 `select_citations()` unions an execution's dataset citations (through `execution_datasets`) with its own;
 `reader.citations.for_output` narrows the datasets to those in the output's lineage, unless that is empty.
 
-`resolve_key()` dispatches on the key prefix through `_RESOLVERS`: CMIP7 and CMIP6 citation services,
+`_resolve_key()` dispatches on the key prefix through `_RESOLVERS`: CMIP7 and CMIP6 citation services,
 `software.yaml` (with a Zenodo search for release DOIs), `reference_data.yaml`, and doi.org content negotiation.
-A resolver returns a `Resolution` (`NOT_FOUND` if the service has no record), or `None` when nothing can look the key up.
-`apply_resolution()` stores a result; a key found to have a DOI moves its links to the `doi:<doi>` row
-and stays as an alias (`canonical_citation()`).
-`select_unresolved(refresh=True)` adds every row without a DOI.
+A resolver returns a `_Resolution` (`_NOT_FOUND` if the service has no record), or `None` when nothing can look the key up.
+`_apply_resolution()` stores a result; a key found to have a DOI moves its links to the `doi:<doi>` row
+and stays as an alias (`_canonical_citation()`).
+`_select_unresolved(refresh=True)` adds every row without a DOI.
 
 ## Regression baselines
 

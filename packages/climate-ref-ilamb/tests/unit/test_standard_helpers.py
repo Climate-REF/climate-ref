@@ -201,6 +201,52 @@ class TestCoarsenSpatial:
         # The uncached compute is unchanged and still available.
         assert not np.allclose(first["tas"].values, 42.0)
 
+    def test_cached_file_does_not_keep_the_source_tracking_id(self, tmp_path, monkeypatch):
+        """The coarsened field is a new file: no tracking id of its source, and a history line saying so."""
+        monkeypatch.setenv("REF_DATASET_CACHE_DIR", str(tmp_path / "cache"))
+        monkeypatch.delenv("REF_ILAMB_COARSEN_NO_CACHE", raising=False)
+        source = tmp_path / "tas_fine.nc"
+        fine = self._timed_dataset()
+        fine.attrs = {"tracking_id": "hdl:21.14102/source", "history": "made by the source", "title": "fine"}
+        fine.to_netcdf(source)
+        transform = _CoarsenSpatial("tas", resolution=0.5)
+
+        with xr.open_dataset(source) as ds:
+            computed = transform(ds)
+            cache_path = transform._cache_path(ds)
+            read = transform(ds)
+        assert cache_path is not None
+        assert cache_path.exists()
+        with xr.open_dataset(cache_path) as cached:
+            attributes = dict(cached.attrs)
+
+        assert "tracking_id" not in attributes
+        assert attributes["title"] == "fine"
+        first, line = attributes["history"].split("\n")
+        assert first == "made by the source"
+        assert line.endswith(
+            ": coarsened by the Climate REF (climate_ref_coarsen_spatial) to 0.5 degrees, "
+            "computed from 1 file"
+        )
+        # Computed or read from the cache, the field ilamb3 gets is described alike
+        assert computed.attrs == read.attrs == attributes
+        assert transform._CACHE_VERSION == 4
+
+    def test_history_without_source_history(self):
+        coarse = xr.Dataset(attrs={"tracking_id": "hdl:21.14100/x"})
+
+        described = _CoarsenSpatial("tas", resolution=1.0)._describe(coarse, "2026-01-01T00:00:00+00:00", 3)
+
+        assert described.attrs == {
+            "history": "2026-01-01T00:00:00+00:00: coarsened by the Climate REF "
+            "(climate_ref_coarsen_spatial) to 1 degrees, computed from 3 files"
+        }
+        no_sources = _CoarsenSpatial("tas")._describe(xr.Dataset(), "t", 0)
+        assert (
+            no_sources.attrs["history"]
+            == "t: coarsened by the Climate REF (climate_ref_coarsen_spatial) to 0.5 degrees"
+        )
+
     def test_cache_disabled_by_env(self, tmp_path, monkeypatch):
         monkeypatch.setenv("REF_DATASET_CACHE_DIR", str(tmp_path))
         monkeypatch.setenv("REF_ILAMB_COARSEN_NO_CACHE", "1")

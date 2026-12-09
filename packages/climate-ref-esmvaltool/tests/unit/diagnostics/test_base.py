@@ -944,7 +944,7 @@ def test_provenance_document(mocker, tmp_path, metric_definition, series_diagnos
     agents = _assert_run_follows_the_plan(
         definition, document, esmvaltool=_ESMVALTOOL_VERSION, esmvalcore=_RECORDED_VERSION, commits=True
     )
-    _assert_identifiers_and_roles(definition, document, paths, tas_file)
+    _assert_identifiers_and_types(definition, document, paths, tas_file)
     # ESMValTool and ESMValCore produced data, so they are credited, while building the bundles is not
     credited = build_provenance.spy_return.credited
     assert {f"esmvaltool=={_ESMVALTOOL_VERSION}", f"esmvalcore=={_RECORDED_VERSION}"} <= credited
@@ -981,10 +981,10 @@ def test_provenance_document(mocker, tmp_path, metric_definition, series_diagnos
     assert not leaked
 
 
-def _assert_identifiers_and_roles(
+def _assert_identifiers_and_types(
     definition: ExecutionDefinition, document: dict, paths: dict, tas_file
 ) -> None:
-    """Activities have readable names, no ESMValTool prefix collides with the REF's, and files have roles."""
+    """Activities have readable names, no ESMValTool prefix collides with the REF's, and figures are typed."""
     provenance = ExecutionProvenance(definition)
     provenance.add_logged_steps()
     run_activity = str(provenance.activity_id(ESMVALTOOL_RUN))
@@ -1018,15 +1018,15 @@ def _assert_identifiers_and_roles(
     assert not {"file", "task", "recipe"} & set(document["prefix"])
     assert document["prefix"]["software"] == SOFTWARE.uri
     assert not [prefix for prefix in document["prefix"] if prefix.startswith("software_")]
-    # Roles of the files
-    for path, roles in (
-        (paths["preproc"], {"ref:IntermediateData"}),
-        (paths["work"], {"ref:ResultData"}),
-        (f"executions/{_SESSION}/plots/diag/script1/out.png", {"ref:ResultData", "ref:Figure"}),
-        ("series.json", {"ref:ResultData"}),
+    # Only figures are typed: what a file was for follows from the relations, not from a role
+    for path, types in (
+        (paths["preproc"], set()),
+        (paths["work"], set()),
+        (f"executions/{_SESSION}/plots/diag/script1/out.png", {"ref:Figure"}),
+        ("series.json", set()),
     ):
-        assert _types(document, str(provenance.id(path))) == roles, path
-    assert _types(document, str(tas_file)) == {"ref:InputData"}
+        assert _types(document, str(provenance.id(path))) == types, path
+    assert _types(document, str(tas_file)) == set()
 
 
 def _step_log(definition: ExecutionDefinition) -> list[dict]:

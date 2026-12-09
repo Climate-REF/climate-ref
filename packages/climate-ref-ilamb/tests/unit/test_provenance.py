@@ -187,8 +187,8 @@ class TestCoarsenSpatialProvenance:
             coarsenings.add(coarsen)
             # obs4REF data is served from the REF's registry, not ESGF
             source = str(REGISTRY[f"obs4ref/{OBS_SLUG}/{fine_reference.name}"])
-            types = {value["$"] for value in document["entity"][cached]["prov:type"]}
-            assert types == {"ref:CachedFile", "ref:IntermediateData"}
+            # It is a cached file, not typed by its role in this execution
+            assert document["entity"][cached]["prov:type"]["$"] == "ref:CachedFile"
             # Settings are typed as an execution's parameters are: numbers are JSON
             resolution = document["entity"][cached][str(PARAMETER["resolution"])]
             assert resolution == {"$": "0.5", "type": "rdf:JSON"}

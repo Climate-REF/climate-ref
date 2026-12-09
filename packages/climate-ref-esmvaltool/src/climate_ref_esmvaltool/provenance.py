@@ -53,7 +53,6 @@ from climate_ref_core.citations import (
 from climate_ref_core.datasets import ExecutionDatasetCollection, SourceDatasetType
 from climate_ref_core.provenance import (
     HANDLE,
-    INTERMEDIATE_DATA,
     RUN_PROVIDER_STEP,
     ExecutionProvenance,
     copy_records,
@@ -374,12 +373,6 @@ def _relative_to_output(path: str, output_directory: Path) -> str | None:
     """Return a path relative to the output directory, or None if it is not below it."""
     prefix = f"{output_directory}/"
     return path.removeprefix(prefix) if path.startswith(prefix) else None
-
-
-def _is_preprocessed(relative: str) -> bool:
-    """Whether a path relative to the output directory is in an ESMValTool session's ``preproc`` directory."""
-    parts = Path(relative).parts
-    return len(parts) > 3 and parts[0] == "executions" and parts[2] == "preproc"  # noqa: PLR2004
 
 
 def _file_paths(native: ProvDocument) -> dict[QualifiedName, str]:
@@ -722,8 +715,6 @@ def import_esmvaltool_provenance(
     and is associated, without a plan, with ESMValCore, which runs every task,
     and with ESMValTool, whose diagnostic scripts the tasks other than preprocessing run.
     Authors are ``prov:Person`` and projects ``prov:Organization``.
-    Preprocessed files, in the session's ``preproc`` directory, are
-    [INTERMEDIATE_DATA][climate_ref_core.provenance.INTERMEDIATE_DATA].
 
     ESMValTool records the tasks' outputs by derivations that name the task, without stating that the task
     generated the output and used the source.
@@ -762,10 +753,6 @@ def import_esmvaltool_provenance(
         _add_missing_type(provenance, rename(author), PROV["Person"])
     for project in parts.projects:
         _add_missing_type(provenance, rename(project), PROV["Organization"])
-    for path in _file_paths(native).values():
-        relative = _relative_to_output(path, provenance.output_directory)
-        if relative is not None and _is_preprocessed(relative):
-            provenance.add_types(relative, INTERMEDIATE_DATA)
     for run in sorted({rename(run) for run in parts.runs}, key=str):
         _add_label(provenance, run, ESMVALTOOL_RUN)
         for agent in agents.values():
@@ -881,7 +868,10 @@ def native_tracking_ids(
     Return the tracking ids ESMValTool recorded for the staged input files.
 
     ESMValTool records the netCDF attributes of the files it reads, ``tracking_id`` among them,
-    so input files whose dataset row has no tracking id can still be named by their handle.
+    so CMIP6 and CMIP7 input files whose dataset row has no tracking id can still be named by their handle
+    when the file itself is not at hand, as in a regression replay.
+    The tracking ids of other files are returned too, but do not name them
+    (see [input_file_identifiers][climate_ref_core.provenance.input_file_identifiers]).
     They are read before the execution's document is built, so that no identifier changes afterwards.
 
     Parameters

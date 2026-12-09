@@ -12,13 +12,11 @@ from rich.pretty import pretty_repr
 from climate_ref_core.datasets import SourceDatasetType
 from climate_ref_core.diagnostics import ExecutionDefinition
 from climate_ref_core.provenance import (
-    INTERMEDIATE_DATA,
     REF,
     VERSION_PLACEHOLDER,
     ExecutionProvenance,
     ProvenanceStep,
     build_provenance,
-    iter_activity_records,
     json_value,
     software_identifier,
     software_name,
@@ -211,16 +209,6 @@ def pmp_activity_name(cmd: Sequence[str]) -> str:
     return f"{_PMP_ACTIVITY_PREFIX}{pathlib.PurePath(driver).stem}"
 
 
-def _add_intermediate_data(provenance: ExecutionProvenance, steps: Sequence[ProvenanceStep]) -> None:
-    """Type the files that one step or tool activity generated and a later one used as intermediate data."""
-    generated: set[str] = set()
-    for record in iter_activity_records(steps):
-        for path in record.used:
-            if path in generated:
-                provenance.add_types(path, INTERMEDIATE_DATA)
-        generated.update(record.generated)
-
-
 def _has_version(tools: Sequence[str]) -> bool:
     """Whether the tools name a version of PMP, which regression capture may have redacted."""
     return any(
@@ -242,8 +230,6 @@ def build_pmp_provenance(
     or else the one in PMP's own provenance block (see :func:`_pmp_versions`).
     The versions of the libraries PMP reports, by name, are the attribute ``ref:dependencies``
     of its software agent, as JSON.
-    Files that an earlier activity generated and a later one used, such as the climatology
-    of the annual cycle, are [INTERMEDIATE_DATA][climate_ref_core.provenance.INTERMEDIATE_DATA].
 
     Parameters
     ----------
@@ -273,7 +259,6 @@ def build_pmp_provenance(
                     activity.tools = [*tools, f"{_PMP_SOFTWARE}=={version}"]
 
     def extend(provenance: ExecutionProvenance, steps: list[ProvenanceStep]) -> None:
-        _add_intermediate_data(provenance, steps)
         if not dependencies:
             return
         for name_version in sorted(provenance.ran):

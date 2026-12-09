@@ -18,7 +18,6 @@ from climate_ref_core.metric_values import SeriesMetricValue
 from climate_ref_core.metric_values.typing import FileDefinition, SeriesDefinition
 from climate_ref_core.provenance import (
     FIGURE,
-    RESULT_DATA,
     RUN_PROVIDER_STEP,
     ActivityRecord,
     ExecutionProvenance,
@@ -466,20 +465,15 @@ class ExecutionResult:
         return self.definition.as_relative_path(filename)
 
 
-def _add_output_roles(
-    provenance: ExecutionProvenance, cmec_output: CMECOutput, bundles: Sequence[str]
-) -> None:
+def _add_figure_types(provenance: ExecutionProvenance, cmec_output: CMECOutput) -> None:
     """
-    Type the outputs by their role: the bundle's figures, its other outputs and the bundles themselves.
+    Type the bundle's figures (``plots``) as [FIGURE][climate_ref_core.provenance.FIGURE].
 
-    Figures (``plots``) are [FIGURE][climate_ref_core.provenance.FIGURE] and
-    [RESULT_DATA][climate_ref_core.provenance.RESULT_DATA],
-    and ``data``, ``html`` and the bundles are [RESULT_DATA][climate_ref_core.provenance.RESULT_DATA].
+    Outputs are not typed by their role, such as a result:
+    another execution or step can use them as its input, and the relations say what they were in each.
     """
     for filename in cmec_output.output_filenames((OutputCV.PLOTS.value,)):
-        provenance.add_types(filename, RESULT_DATA, FIGURE)
-    for filename in [*cmec_output.output_filenames((OutputCV.DATA.value, OutputCV.HTML.value)), *bundles]:
-        provenance.add_types(filename, RESULT_DATA)
+        provenance.add_types(filename, FIGURE)
 
 
 def _write_provenance_artefacts(
@@ -522,7 +516,7 @@ def _write_provenance_artefacts(
             provenance.add_logged_steps()
         if provenance.build_step not in provenance.steps:
             provenance.add_build_step(cmec_output, bundles)
-        _add_output_roles(provenance, cmec_output, bundles)
+        _add_figure_types(provenance, cmec_output)
         artefacts[OutputCV.PROV_DOCUMENT.value] = provenance.write()
     except Exception:
         # The message names the directory, since an incomplete definition may be the cause

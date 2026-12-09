@@ -31,8 +31,6 @@ from climate_ref_core.datasets import DatasetCollection, ExecutionDatasetCollect
 from climate_ref_core.provenance import (
     ESGF,
     HANDLE,
-    INPUT_DATA,
-    INTERMEDIATE_DATA,
     REF,
     REGISTRY,
     SOFTWARE,
@@ -233,12 +231,12 @@ def test_staged_files_are_renamed_to_the_input_files(metric_definition):
         if "climate_data" in str(identifier) or "reference_data" in str(identifier)
     ]
     assert not list(document.get_records(ProvSpecialization))
-    # ESMValTool's attributes are on the input file, next to its role
+    # ESMValTool's attributes are on the input file, which is not typed by its role
     (record,) = document.get_record(cmip6)
     assert record.get_attribute(Namespace("attribute", f"{_ESMVALTOOL_URI}attribute")["short_name"]) == {
         "tas"
     }
-    assert record.get_attribute(PROV_TYPE) == {INPUT_DATA}
+    assert record.get_attribute(PROV_TYPE) == set()
     explained = {record.identifier for record in lineage(document, provenance.id("out.nc")).get_records()}
     assert {cmip6, ESGF[encode_local_name(frame["instance_id"].iloc[0])]} <= explained
 
@@ -259,6 +257,25 @@ def test_tracking_ids_from_esmvaltool(metric_definition):
     assert tracking_ids == {"/data/cmip6/tas_1.nc": "hdl:21.14100/abc"}
     assert provenance.input_files["/data/cmip6/tas_1.nc"] == HANDLE["21.14100/abc"]
     assert HANDLE["21.14100/abc"] in {record.identifier for record in provenance.document.get_records()}
+
+
+def test_tracking_ids_from_esmvaltool_name_only_cmip_files(metric_definition):
+    """An obs4MIPs file keeps its ESGF identifier, whatever tracking id ESMValTool recorded."""
+    definition = attrs.evolve(metric_definition, datasets=_datasets())
+    links = {path: link for link, path in _staged_input_links(definition.datasets).items()}
+    native = _native(
+        definition.output_directory, links["/data/obs4mips/ta_1.nc"], tracking_id="hdl:21.14102/abc"
+    )
+    staged = staged_file_table(definition, native)
+
+    tracking_ids = native_tracking_ids(definition, native, staged)
+    provenance = ExecutionProvenance(definition, tracking_ids=tracking_ids)
+
+    assert tracking_ids == {"/data/obs4mips/ta_1.nc": "hdl:21.14102/abc"}
+    assert (
+        provenance.input_files["/data/obs4mips/ta_1.nc"]
+        == ESGF["obs4MIPs.NASA-JPL.AIRS-2-1.mon.ta.gn.v20201110/ta_1.nc"]
+    )
 
 
 def test_rename_esmvaltool_identifiers(metric_definition):
@@ -361,8 +378,9 @@ def test_import_labels_activities_and_associates_the_run_with_the_plan(metric_de
         assert {(agent, plan) for activity, agent, plan in associations if activity == task_id} == {
             (agent, None) for agent in agents
         }
+    # A preprocessed file is not typed by its role
     (preprocessed,) = document.get_record(provenance.id("executions/recipe/preproc/tcre/tas/tas.nc"))
-    assert preprocessed.get_attribute(PROV_TYPE) == {INTERMEDIATE_DATA}
+    assert preprocessed.get_attribute(PROV_TYPE) == set()
     # Authors are people and projects organisations
     (person,) = document.get_record(author[encode_local_name("Doe, Jane")])
     assert person.get_attribute(PROV_TYPE) == {PROV["Person"]}

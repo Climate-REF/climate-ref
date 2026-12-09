@@ -42,7 +42,6 @@ from climate_ref_core.provenance import (
     PROVENANCE_DOCUMENT,
     RDF_JSON,
     REF,
-    RESULT_DATA,
     ExecutionProvenance,
     ProvenanceStep,
     ref_agent,
@@ -364,7 +363,7 @@ class TestForOutput:
             entities = _entities(view)
             assert identifier(name) in entities
             (figure,) = view.get_record(identifier(name))
-            assert set(figure.get_attribute(PROV_TYPE)) == {RESULT_DATA, FIGURE}
+            assert set(figure.get_attribute(PROV_TYPE)) == {FIGURE}
             assert {ESGF[own], ESGF[f"{own}/file.nc"]} <= entities
             assert ESGF[other] not in entities
             assert ESGF[f"{other}/file.nc"] not in entities

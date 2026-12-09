@@ -48,7 +48,6 @@ from climate_ref_core.provenance import (
     CALLBACK_SETTINGS,
     CITATION_ATTRIBUTE,
     EXECUTION_REFERENCE,
-    INTERMEDIATE_DATA,
     PARAMETER,
     REF,
     SHARED_NAMESPACES,
@@ -354,8 +353,7 @@ def write_cache_provenance(  # noqa: PLR0913
     """
     Write the PROV-JSON document of a cached file next to it.
 
-    The document holds the cached file ``cache:<cache_name>/<file>``, which is
-    [INTERMEDIATE_DATA][climate_ref_core.provenance.INTERMEDIATE_DATA],
+    The document holds the cached file ``cache:<cache_name>/<file>``, a ``ref:CachedFile``,
     with ``attributes`` as ``ref-param:<name>``, typed as an execution's parameters are
     (a string as it is, a number as JSON, see [attribute_value][climate_ref_core.provenance.attribute_value]),
     the activity that computed it, ``ref-cache:<cache_name>/<file>/activity``,
@@ -394,10 +392,7 @@ def write_cache_provenance(  # noqa: PLR0913
         if identifier is None:  # pragma: no cover
             raise ValueError(f"{reference!r} is not a portable reference")
 
-        file_attributes: list[tuple[Any, Any]] = [
-            (PROV_TYPE, REF["CachedFile"]),
-            (PROV_TYPE, INTERMEDIATE_DATA),
-        ]
+        file_attributes: list[tuple[Any, Any]] = [(PROV_TYPE, REF["CachedFile"])]
         file_attributes += [
             (PARAMETER[encode_local_name(key)], attribute_value(value))
             for key, value in sorted(attributes.items())

@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING, Any
 from urllib.parse import quote
 
 import attrs
+from loguru import logger
 from prov.constants import PROV, PROV_TYPE
 from prov.identifier import Namespace, QualifiedName
 from prov.model import Literal
@@ -29,6 +30,7 @@ from climate_ref_core.provenance.vocabulary import (
     _ENTITY_PREFIX,
     _ESGF_SOURCE_TYPES,
     _EXECUTION_URI,
+    _HANDLE_SOURCE_TYPES,
     _NAMESPACE_REFERENCES,
     _REF_LABEL_PREFIX,
     CACHE_REFERENCE,
@@ -474,14 +476,79 @@ class _InputDataset:
         return identifier
 
 
+def _read_tracking_id(path: str) -> str | None:
+    """
+    Read the ``tracking_id`` global attribute of a netCDF file.
+
+    Only the file's header is read.
+    A file that is missing or cannot be read, as on another machine when a result is rebuilt,
+    has none; nothing is raised.
+
+    Parameters
+    ----------
+    path
+        Path of the file
+
+    Returns
+    -------
+    :
+        The tracking id as written, or None if the file has none or cannot be read
+    """
+    try:
+        import netCDF4  # noqa: PLC0415
+
+        if not Path(path).is_file():
+            return None
+        with netCDF4.Dataset(path) as ds:
+            value = getattr(ds, "tracking_id", None)
+    except Exception:
+        logger.debug(f"Could not read the tracking id of {path}")
+        return None
+    return value if isinstance(value, str) else None
+
+
+def _file_identifier(
+    source_type: str, reference: str, path: str, tracking_id: object, tracking_ids: Mapping[str, str]
+) -> QualifiedName | None:
+    """
+    Return the identifier of an input file (see :func:`_input_datasets`).
+
+    Parameters
+    ----------
+    source_type
+        Value of the dataset's source type
+    reference
+        The dataset's portable reference
+    path
+        Path of the file
+    tracking_id
+        The file's ``tracking_id`` from its dataset row, which may be missing
+    tracking_ids
+        Tracking ids of input files, by path, for files whose row has none
+    """
+    handle = None
+    if source_type in _HANDLE_SOURCE_TYPES and reference.startswith("esgf:"):
+        if not isinstance(tracking_id, str) or not tracking_id.strip():
+            # Only for rows without one, so that the file is opened only when needed
+            tracking_id = tracking_ids.get(path) or _read_tracking_id(path)
+        handle = _file_handle(tracking_id)
+    if handle:
+        return HANDLE[encode_local_name(handle)]
+    return portable_identifier(f"{reference}/{Path(path).name}")
+
+
 def _input_datasets(datasets: Any, tracking_ids: Mapping[str, str] | None = None) -> list[_InputDataset]:
     """
     Identify the input datasets of an execution and their files.
 
-    A file of a dataset published on ESGF whose ``tracking_id`` is a handle is ``hdl:<handle>``.
+    A CMIP6 or CMIP7 file whose ``tracking_id`` is a handle is ``hdl:<handle>``:
+    these handles are registered and name the file.
     The tracking id comes from the dataset's ``tracking_id`` column,
-    or else from ``tracking_ids``, such as those a provider read from the files.
-    Other files are the dataset's reference followed by ``/<file name>``.
+    or for a row without one from ``tracking_ids``, such as those a provider read from its records,
+    or else from the file itself (:func:`_read_tracking_id`).
+    Other files, including those of obs4MIPs, whose handles are mostly not registered,
+    and those whose tracking id cannot be found, such as a file missing where the result is rebuilt,
+    are the dataset's reference followed by ``/<file name>``.
 
     Parameters
     ----------
@@ -507,14 +574,7 @@ def _input_datasets(datasets: Any, tracking_ids: Mapping[str, str] | None = None
             files: dict[str, QualifiedName] = {}
             column = rows["tracking_id"] if "tracking_id" in rows else [None] * len(rows)
             for path, tracking_id in zip(rows.get("path", ()), column):
-                handle = None
-                if reference.startswith("esgf:"):
-                    handle = _file_handle(tracking_id) or _file_handle(tracking_ids.get(str(path)))
-                identifier = (
-                    HANDLE[encode_local_name(handle)]
-                    if handle
-                    else portable_identifier(f"{reference}/{Path(path).name}")
-                )
+                identifier = _file_identifier(source, reference, str(path), tracking_id, tracking_ids)
                 if identifier is not None:  # pragma: no branch
                     files[str(path)] = identifier
             found.append(_InputDataset(source, str(slug), reference, files))
@@ -533,8 +593,9 @@ def input_file_identifiers(datasets: Any) -> dict[str, QualifiedName]:
     Returns
     -------
     :
-        Input file paths mapped to their identifiers: ``hdl:<handle>`` for a file of a dataset on ESGF
+        Input file paths mapped to their identifiers: ``hdl:<handle>`` for a CMIP6 or CMIP7 file
         whose ``tracking_id`` is a handle, otherwise its dataset's reference followed by ``/<file name>``
+        (see :func:`_input_datasets`)
     """
     return {
         path: identifier

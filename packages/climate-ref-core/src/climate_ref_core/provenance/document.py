@@ -72,7 +72,6 @@ from climate_ref_core.provenance.vocabulary import (
     DCTERMS,
     ENVIRONMENT_ROLE,
     EXECUTION_REFERENCE,
-    INPUT_DATA,
     PACKAGE,
     PARAMETER,
     PROVENANCE_DOCUMENT,
@@ -351,8 +350,9 @@ class ExecutionProvenance:
         The plan is ``ref-diagnostic:<provider>/<diagnostic>@<version>`` (:func:`_diagnostic_identifier`),
         with the provider, the diagnostic's slug and version as attributes, and its name as ``dcterms:title``,
         so that every execution of the diagnostic version names the same plan.
-        Each dataset is a ``ref:Dataset`` and a ``prov:Collection`` of its files,
-        which are ``ref:InputData`` (see :func:`_input_datasets` for their identifiers).
+        Each dataset is a ``ref:Dataset`` and a ``prov:Collection`` of its files
+        (see :func:`_input_datasets` for their identifiers).
+        The files are not typed by their role: that the execution used them says it.
 
         Returns
         -------
@@ -388,7 +388,7 @@ class ExecutionProvenance:
                 ],
             )
             for path, identifier in found.files.items():
-                file = self.document.entity(identifier, {PROV_TYPE: INPUT_DATA})
+                file = self.document.entity(identifier)
                 self.document.hadMember(dataset, file)
                 self.input_files[path] = identifier
                 directories[f"{Path(path).parent}/"] = f"{found.reference}/"
@@ -396,7 +396,7 @@ class ExecutionProvenance:
 
     def add_types(self, path: str, *types: QualifiedName) -> QualifiedName:
         """
-        Add types to a file, such as its role (:data:`RESULT_DATA`, :data:`FIGURE`, ...).
+        Add types to a file, which say what it is, such as :data:`FIGURE`.
 
         Parameters
         ----------
@@ -742,7 +742,7 @@ def build_provenance(
         such as to complete the versions of the tools that ran
     extend
         Called with the provenance and the steps once they are added, to add the provider's records,
-        such as the tool's own records or the types of intermediate files
+        such as the tool's own records
 
     Returns
     -------

@@ -284,9 +284,10 @@ def test_annual_cycle_document(annual_cycle_run, tmp_path):
         assert str(provenance.reference(path)) in used_by_metrics
         # The climatology of the reference is a dataset of the REF's registry, not ESGF
         assert provenance.reference(path).namespace == REGISTRY
-        assert _types(document, str(provenance.reference(path))) == {"ref:InputData"}
-    # The climatology PMP computed on the way to the metrics is intermediate data
-    assert "ref:IntermediateData" in _types(document, climatology_id)
+        assert _types(document, str(provenance.reference(path))) == set()
+    # The climatology PMP computed on the way to the metrics is not typed by its role:
+    # that one driver generated it and the other used it says it
+    assert _types(document, climatology_id) == set()
 
     # PMP is credited on its driver runs, with the versions of its libraries, and the REF on its steps
     pmp = str(SOFTWARE["pcmdi_metrics==4.2.1"])

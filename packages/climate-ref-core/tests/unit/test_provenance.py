@@ -8,6 +8,7 @@ import uuid
 from pathlib import Path
 
 import attrs
+import netCDF4
 import pandas as pd
 import pytest
 from prov.constants import PROV, PROV_ATTR_ACTIVITY, PROV_ATTR_ENTITY, PROV_LABEL, PROV_TYPE
@@ -42,14 +43,12 @@ from climate_ref_core.provenance import (
     ESGF,
     FIGURE,
     HANDLE,
-    INPUT_DATA,
     PACKAGE,
     PARAMETER,
     PROVENANCE_DOCUMENT,
     RDF_JSON,
     REF,
     REGISTRY,
-    RESULT_DATA,
     SCHEMA,
     SETTINGS,
     SHARED_NAMESPACES,
@@ -69,6 +68,7 @@ from climate_ref_core.provenance import (
     deduplicated,
     encode_local_name,
     execution_namespaces,
+    identifiers,
     input_file_identifiers,
     input_paths,
     iter_activity_records,
@@ -93,6 +93,7 @@ from climate_ref_core.provenance import (
 from climate_ref_core.provenance.identifiers import (
     _derived_run_uuid,
     _diagnostic_identifier,
+    _read_tracking_id,
     _ref_distribution,
 )
 from climate_ref_core.provenance.steplog import _iter_files, _read_run_record
@@ -373,6 +374,13 @@ def _activities_by_label(document):
     return {_label(document, identifier): identifier for identifier in _identifiers(document, ProvActivity)}
 
 
+def _netcdf(path, **attributes):
+    """Write a netCDF file with global attributes."""
+    with netCDF4.Dataset(path, "w") as ds:
+        ds.setncatts(attributes)
+    return path
+
+
 def _definition_with(definition, frames):
     """The definition with other input datasets: source types mapped to their rows."""
     return attrs.evolve(
@@ -420,11 +428,11 @@ class TestExecutionProvenance:
             for membership in provenance.document.get_records(ProvMembership)
         }
         assert collections == {ESGF["CMIP6.tas"], ESGF["CMIP6.pr"]}
-        # Datasets are collections of their files, which are input data
+        # Datasets are collections of their files, which are not typed by their role
         assert _types(provenance.document, ESGF["CMIP6.tas"]) == {DATASET_TYPE, PROV["Collection"]}
         (dataset,) = provenance.document.get_record(ESGF["CMIP6.tas"])
         assert dataset.get_attribute(REF["slug"]) == {"CMIP6.tas"}
-        assert _types(provenance.document, ESGF["CMIP6.tas/tas_1.nc"]) == {INPUT_DATA}
+        assert _types(provenance.document, ESGF["CMIP6.tas/tas_1.nc"]) == set()
 
     def test_plan_is_shared_by_executions(self, make_definition):
         plan = ExecutionProvenance(make_definition()).plan
@@ -503,9 +511,9 @@ class TestExecutionProvenance:
             "/data/a/without.nc": ESGF["CMIP6.a/without.nc"],
             "/data/a/uuid.nc": ESGF["CMIP6.a/uuid.nc"],
             "/data/a/from_tool.nc": HANDLE["21.14100/tool"],
-            # Only files of ESGF datasets are named by their handle
+            # Only CMIP6 and CMIP7 files are named by their handle: obs4MIPs handles are mostly not registered
             "/registry/pr.nc": REGISTRY["obs4ref/obs4REF.GPCP/pr.nc"],
-            "/esgf/ta.nc": HANDLE["21.1/ta"],
+            "/esgf/ta.nc": ESGF["obs4MIPs.AIRS/ta.nc"],
             "/registry/ts.nc": REGISTRY["obs4ref/obs4REF.HadISST/ts.nc"],
             "/registry/clim.nc": REGISTRY["pmp-climatology/PMP.clim/clim.nc"],
         }
@@ -518,6 +526,74 @@ class TestExecutionProvenance:
         } <= entities
         # A file of a dataset's directory that is not an input is named after the dataset
         assert provenance.reference("/registry/other.nc") == REGISTRY["pmp-climatology/PMP.clim/other.nc"]
+
+    def test_tracking_id_read_from_the_file(self, definition, tmp_path, mocker):
+        """A CMIP6 or CMIP7 row without a tracking id takes the file's; other files are not opened."""
+        cmip6 = _netcdf(tmp_path / "cmip6.nc", tracking_id="hdl:21.14100/from-file")
+        cmip7 = _netcdf(tmp_path / "cmip7.nc", tracking_id=" hdl:21.14100/cmip7 ")
+        no_attribute = _netcdf(tmp_path / "no_attribute.nc")
+        not_netcdf = tmp_path / "not_netcdf.nc"
+        not_netcdf.write_text("not netCDF")
+        obs = _netcdf(tmp_path / "obs.nc", tracking_id="hdl:21.14102/obs")
+        definition = _definition_with(
+            definition,
+            {
+                SourceDatasetType.CMIP6: [
+                    {"instance_id": "CMIP6.a", "path": str(cmip6)},
+                    {"instance_id": "CMIP6.a", "path": str(no_attribute)},
+                    {"instance_id": "CMIP6.a", "path": str(not_netcdf)},
+                    # Missing, as when a result is rebuilt on another machine
+                    {"instance_id": "CMIP6.a", "path": str(tmp_path / "missing.nc")},
+                ],
+                SourceDatasetType.CMIP7: [{"instance_id": "CMIP7.b", "path": str(cmip7)}],
+                SourceDatasetType.obs4MIPs: [{"instance_id": "obs4MIPs.c", "path": str(obs)}],
+            },
+        )
+        read = mocker.spy(identifiers, "_read_tracking_id")
+
+        identifiers_ = input_file_identifiers(definition.datasets)
+
+        assert identifiers_ == {
+            str(cmip6): HANDLE["21.14100/from-file"],
+            str(cmip7): HANDLE["21.14100/cmip7"],
+            str(no_attribute): ESGF["CMIP6.a/no_attribute.nc"],
+            str(not_netcdf): ESGF["CMIP6.a/not_netcdf.nc"],
+            str(tmp_path / "missing.nc"): ESGF["CMIP6.a/missing.nc"],
+            # An obs4MIPs file is never named by its handle, so it is not opened
+            str(obs): ESGF["obs4MIPs.c/obs.nc"],
+        }
+        assert sorted(call.args[0] for call in read.call_args_list) == sorted(
+            [str(cmip6), str(no_attribute), str(not_netcdf), str(tmp_path / "missing.nc"), str(cmip7)]
+        )
+        assert ExecutionProvenance(definition).input_files == identifiers_
+
+    def test_tracking_id_of_the_row_is_not_read_again(self, definition, tmp_path, mocker):
+        """A row with a tracking id, or a tool's tracking id, keeps the file closed."""
+        path = _netcdf(tmp_path / "tas.nc", tracking_id="hdl:21.14100/from-file")
+        definition = _definition_with(
+            definition,
+            {
+                SourceDatasetType.CMIP6: [
+                    {"instance_id": "CMIP6.a", "path": str(path), "tracking_id": "hdl:21.14100/row"},
+                    {"instance_id": "CMIP6.a", "path": "/data/tool.nc", "tracking_id": None},
+                ]
+            },
+        )
+        read = mocker.patch.object(identifiers, "_read_tracking_id")
+
+        provenance = ExecutionProvenance(definition, tracking_ids={"/data/tool.nc": "hdl:21.14100/tool"})
+
+        assert provenance.input_files == {
+            str(path): HANDLE["21.14100/row"],
+            "/data/tool.nc": HANDLE["21.14100/tool"],
+        }
+        read.assert_not_called()
+
+    def test_read_tracking_id(self, tmp_path):
+        assert _read_tracking_id(str(_netcdf(tmp_path / "a.nc", tracking_id="hdl:x/y"))) == "hdl:x/y"
+        assert _read_tracking_id(str(_netcdf(tmp_path / "b.nc"))) is None
+        assert _read_tracking_id(str(tmp_path / "missing.nc")) is None
+        assert _read_tracking_id(str(tmp_path)) is None
 
     def test_namespaces_are_scoped_by_the_run(self, definition):
         run = start_run(definition.output_directory)
@@ -865,11 +941,11 @@ class TestExecutionProvenance:
     def test_add_types(self, definition):
         provenance = ExecutionProvenance(definition)
 
-        identifier = provenance.add_types("plot.png", RESULT_DATA, FIGURE)
-        provenance.add_types("plot.png", RESULT_DATA)
+        identifier = provenance.add_types("plot.png", FIGURE, SETTINGS)
+        provenance.add_types("plot.png", FIGURE)
 
         assert identifier == provenance.id("plot.png")
-        assert _types(provenance.document.unified(), identifier) == {RESULT_DATA, FIGURE}
+        assert _types(provenance.document.unified(), identifier) == {FIGURE, SETTINGS}
 
     def test_import_native(self, definition):
         native = ProvDocument()
@@ -1077,7 +1153,8 @@ class TestBuildFromOutputBundle:
         }
         assert used == {provenance.id("plot.png")}
 
-    def test_outputs_have_roles(self, definition, input_dir):
+    def test_only_figures_are_typed(self, definition, input_dir):
+        """Figures say what they are; no file is typed by its role, which the relations give."""
         with provenance_step(definition, "run-provider", agent=AGENT) as step:
             step.used = [str(input_dir / "CMIP6.tas" / "tas.nc")]
             step.generated = ["plot.png", "data.nc"]
@@ -1091,10 +1168,10 @@ class TestBuildFromOutputBundle:
 
         document = ProvDocument.deserialize(result.to_output_path(PROVENANCE_DOCUMENT), format="json")
         provenance = ExecutionProvenance(definition)
-        assert _types(document, provenance.id("plot.png")) == {RESULT_DATA, FIGURE}
+        assert _types(document, provenance.id("plot.png")) == {FIGURE}
         for name in ("data.nc", "index.html", "output.json", "diagnostic.json", "series.json"):
-            assert _types(document, provenance.id(name)) == {RESULT_DATA}, name
-        assert _types(document, ESGF["CMIP6.tas/tas.nc"]) == {INPUT_DATA}
+            assert _types(document, provenance.id(name)) == set(), name
+        assert _types(document, ESGF["CMIP6.tas/tas.nc"]) == set()
 
     def test_citations_credit_the_builders_without_logged_steps(self, definition):
         # A diagnostic that computes its outputs in Python, such as the example provider, logs no steps
@@ -1774,7 +1851,7 @@ class TestBuildProvenance:
 
         def extend(provenance, steps):
             seen.extend(steps)
-            provenance.add_types("extra.nc", RESULT_DATA)
+            provenance.add_types("extra.nc", FIGURE)
 
         provenance = build_provenance(definition, prepare=prepare, extend=extend)
 
@@ -1782,7 +1859,7 @@ class TestBuildProvenance:
         assert [step.name for step in seen] == ["run"]
         assert set(provenance.steps) == {"run"}
         assert "tool==2.0" in provenance.ran
-        assert _types(provenance.document, provenance.id("extra.nc")) == {RESULT_DATA}
+        assert _types(provenance.document, provenance.id("extra.nc")) == {FIGURE}
 
     def test_tracking_ids_name_the_input_files(self, definition, input_dir):
         path = str(input_dir / "CMIP6.tas" / "tas.nc")
@@ -1850,7 +1927,7 @@ class TestRecords:
         ns = document.add_namespace("ex", "https://example.org/")
         document.entity(ns["b"], {PROV_LABEL: "b"})
         document.entity(ns["a"])
-        document.entity(ns["b"], {PROV_TYPE: RESULT_DATA})
+        document.entity(ns["b"], {PROV_TYPE: FIGURE})
         document.wasDerivedFrom(ns["b"], ns["a"])
         document.wasDerivedFrom(ns["b"], ns["a"])
 
@@ -1858,7 +1935,7 @@ class TestRecords:
 
         assert len(result.get_records(ProvDerivation)) == 1
         (entity,) = result.get_record(ns["b"])
-        assert dict(entity.extra_attributes) == {PROV_LABEL: "b", PROV_TYPE: RESULT_DATA}
+        assert dict(entity.extra_attributes) == {PROV_LABEL: "b", PROV_TYPE: FIGURE}
         records = [str(record) for record in result.get_records()]
         assert records == sorted(records)
         # The document itself is not changed

@@ -28,15 +28,12 @@ __all__ = [
     "FIGURE",
     "HANDLE",
     "ID_URI",
-    "INPUT_DATA",
-    "INTERMEDIATE_DATA",
     "PACKAGE",
     "PARAMETER",
     "PROVENANCE_DOCUMENT",
     "RDF_JSON",
     "REF",
     "REGISTRY",
-    "RESULT_DATA",
     "RUN_PROVIDER_STEP",
     "SCHEMA",
     "SETTINGS",
@@ -50,7 +47,7 @@ __all__ = [
 
 REF = Namespace("ref", "https://climate-ref.org/ns#")
 """
-Vocabulary of the REF's own types and attributes, such as ``ref:Dataset`` and ``ref:InputData``,
+Vocabulary of the REF's own types and attributes, such as ``ref:Dataset`` and ``ref:Figure``,
 whose terms are fixed (free-form settings are in :data:`PARAMETER`).
 
 It is a hash namespace, so one page at ``https://climate-ref.org/ns`` can define every term at its anchor.
@@ -99,7 +96,8 @@ ESGF = Namespace("esgf", f"{ID_URI}esgf/")
 Datasets published on ESGF (CMIP6, CMIP7, obs4MIPs), identified by their ``instance_id``.
 
 This is a namespace of identifiers, not a resolver: its URIs name datasets, but are not meant to be fetched.
-Files of these datasets without a handle are ``esgf:<instance_id>/<file name>``.
+Files of these datasets are ``esgf:<instance_id>/<file name>``,
+except CMIP6 and CMIP7 files with a handle, which are in :data:`HANDLE`.
 """
 
 REGISTRY = Namespace("registry", f"{ID_URI}registry/")
@@ -113,7 +111,14 @@ Like :data:`ESGF`, this is a namespace of identifiers, not a resolver.
 """
 
 HANDLE = Namespace("hdl", "https://hdl.handle.net/")
-"""Files with a ``tracking_id``, identified by its handle without the ``hdl:`` prefix."""
+"""
+CMIP6 and CMIP7 files, identified by the handle in their ``tracking_id`` without the ``hdl:`` prefix.
+
+Their handles are registered and name the file.
+Other files are not named by their tracking id even when it is a handle:
+obs4MIPs tracking ids are mostly not registered, and derived files can carry a handle inherited from
+the file they were made from.
+"""
 
 DIAGNOSTIC = Namespace("ref-diagnostic", f"{ID_URI}diagnostic/")
 """
@@ -176,23 +181,23 @@ such as the settings a step prepared (:attr:`ProvenanceStep.settings`): ``execut
 ``ref-execution:<name>``.
 """
 
-INPUT_DATA = REF["InputData"]
-"""Type of the files of an execution's input datasets."""
-
-INTERMEDIATE_DATA = REF["IntermediateData"]
-"""Type of the files an execution made on the way to its results, such as preprocessed or cached data."""
-
-RESULT_DATA = REF["ResultData"]
-"""Type of the files an execution's output bundle registers, and of the bundles themselves."""
-
 FIGURE = REF["Figure"]
-"""Type of the figures an execution's output bundle registers, which are also :data:`RESULT_DATA`."""
+"""
+Type of the figures an execution's output bundle registers.
+
+It says what a file is. What a file is for in an execution, such as an input or a result, is not a type,
+since another execution or step can use a result as its input; it follows from the relations
+(``used``, ``wasGeneratedBy``).
+"""
 
 DATASET_TYPE = REF["Dataset"]
 """Type of an input dataset, which is also a ``prov:Collection`` of its files."""
 
 _ESGF_SOURCE_TYPES = frozenset({"cmip6", "cmip7", "obs4mips"})
 """Values of the source types whose datasets are published on ESGF, and so identified in :data:`ESGF`."""
+
+_HANDLE_SOURCE_TYPES = frozenset({"cmip6", "cmip7"})
+"""Source types whose files are named by the handle in their ``tracking_id`` (:data:`HANDLE`)."""
 
 STEP_LOG = "ref_provenance_steps.jsonl"
 """

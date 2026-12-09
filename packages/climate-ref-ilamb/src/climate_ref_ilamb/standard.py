@@ -169,11 +169,15 @@ class _CoarsenSpatial(ILAMBTransform):
     whether it was computed or read, so that the execution's document shows the coarsening.
     The cache key and the provenance cover every file of the source, not only the first one
     that the dataset encoding names (see :meth:`_sources`).
+    The coarsened field is a new file, so it does not keep its source's ``tracking_id``,
+    and its ``history`` says that the REF coarsened it (see :meth:`_describe`).
     """
 
-    # Bump when the coarsening algorithm changes so stale cache entries are ignored.
-    _CACHE_VERSION = 3
+    # Bump when the coarsening algorithm or the cached file's attributes change,
+    # so stale cache entries are ignored.
+    _CACHE_VERSION = 4
     _CACHE_NAME = "ilamb-coarsened"
+    _TRANSFORM = "climate_ref_coarsen_spatial"
 
     def __init__(self, variable_id: str, resolution: float = 0.5):
         self.variable_id = variable_id
@@ -189,7 +193,7 @@ class _CoarsenSpatial(ILAMBTransform):
             # Already at or coarser than the target (e.g. model data); leave it lazy.
             return ds
         with transform_activity(
-            "climate_ref_coarsen_spatial", {"variable_id": self.variable_id, "resolution": self.resolution}
+            self._TRANSFORM, {"variable_id": self.variable_id, "resolution": self.resolution}
         ):
             return self._coarsen_or_read(ds)
 
@@ -202,12 +206,12 @@ class _CoarsenSpatial(ILAMBTransform):
             return xr.open_dataset(cache_path).load()
 
         started = utc_now()
-        coarse = self._coarsen(ds)
+        coarse = self._describe(self._coarsen(ds), started, len(self._sources(ds)))
         if cache_path is not None and self._write_cache(coarse, cache_path):
             write_cache_provenance(
                 cache_path,
                 cache_name=self._CACHE_NAME,
-                transform="climate_ref_coarsen_spatial",
+                transform=self._TRANSFORM,
                 sources=self._sources(ds),
                 attributes={
                     "variable_id": self.variable_id,
@@ -217,6 +221,39 @@ class _CoarsenSpatial(ILAMBTransform):
                 started=started,
             )
             note_cache_used(cache_reference(self._CACHE_NAME, cache_path.name), self._sources(ds))
+        return coarse
+
+    def _describe(self, coarse: xr.Dataset, started: str, source_count: int) -> xr.Dataset:
+        """
+        Set the global attributes of the coarsened field, which it inherits from its source.
+
+        The source's ``tracking_id`` names the source file, not the coarsened one, so it is dropped
+        rather than replaced: the REF registers no handle for its derived files.
+        A line is appended to ``history`` saying that the REF coarsened the field, to what resolution
+        and from how many files.
+        The field is described the same whether it is computed or read from the cache,
+        so ilamb3's outputs, such as ``Reference.nc``, do not inherit the source's tracking id either.
+
+        Parameters
+        ----------
+        coarse
+            The coarsened field, changed in place
+        started
+            When the coarsening started, as an ISO 8601 time
+        source_count
+            Number of files the field was computed from (see :meth:`_sources`)
+        """
+        attributes = {key: value for key, value in coarse.attrs.items() if key != "tracking_id"}
+        computed_from = (
+            f", computed from {source_count} file{'' if source_count == 1 else 's'}" if source_count else ""
+        )
+        line = (
+            f"{started}: coarsened by the Climate REF ({self._TRANSFORM}) "
+            f"to {self.resolution:g} degrees{computed_from}"
+        )
+        history = attributes.get("history")
+        attributes["history"] = f"{history}\n{line}" if isinstance(history, str) and history else line
+        coarse.attrs = attributes
         return coarse
 
     # Time steps coarsened per pass, which bounds the memory of a cold coarsen.

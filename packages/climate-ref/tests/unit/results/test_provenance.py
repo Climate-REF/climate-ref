@@ -24,11 +24,11 @@ from climate_ref.models.diagnostic import Diagnostic
 from climate_ref.models.execution import ResultOutputType, execution_datasets
 from climate_ref.results import MetricValueFilter, OutlierPolicy, Reader
 from climate_ref.results.provenance import (
-    DCTERMS_IDENTIFIER,
-    QUERY_URI,
-    execution_file,
-    execution_namespace,
-    execution_run,
+    _DCTERMS_IDENTIFIER,
+    _QUERY_URI,
+    _execution_file,
+    _execution_namespace,
+    _execution_run,
     to_prov_json,
     to_prov_xml,
 )
@@ -45,9 +45,9 @@ from climate_ref_core.provenance import (
     RESULT_DATA,
     ExecutionProvenance,
     ProvenanceStep,
-    derived_run_uuid,
-    diagnostic_identifier,
-    ref_version,
+    _derived_run_uuid,
+    _diagnostic_identifier,
+    ref_agent,
     software_identifier,
     start_run,
 )
@@ -291,26 +291,26 @@ class TestForExecution:
         document = chart["reader"].provenance.for_execution(chart["first"])
 
         assert isinstance(document, ProvDocument)
-        assert execution_namespace(document).uri == chart["namespace"].uri
+        assert _execution_namespace(document).uri == chart["namespace"].uri
         assert chart["id"]("tas.png") in _entities(document)
         assert ESGF[TAS] in _entities(document)
 
     def test_run_is_read_from_the_document(self, chart):
         document = chart["reader"].provenance.for_execution(chart["first"])
 
-        assert execution_run(document) == str(chart["run"])
-        assert execution_namespace(document).uri == f"https://climate-ref.org/id/execution/{chart['run']}/"
+        assert _execution_run(document) == str(chart["run"])
+        assert _execution_namespace(document).uri == f"https://climate-ref.org/id/execution/{chart['run']}/"
         # The run UUID was minted when the run started, not derived from the execution
-        assert chart["run"] != derived_run_uuid(chart["first_fragment"])
+        assert chart["run"] != _derived_run_uuid(chart["first_fragment"])
         assert chart["id"]("tas.png").localpart == "tas.png"
-        assert execution_file(str(chart["run"]), "tas.png") == chart["id"]("tas.png")
-        assert execution_file(str(chart["run"]), "a b.png").uri.endswith("/entity/a%20b.png")
+        assert _execution_file(str(chart["run"]), "tas.png") == chart["id"]("tas.png")
+        assert _execution_file(str(chart["run"]), "a b.png").uri.endswith("/entity/a%20b.png")
 
     def test_document_in_an_older_format_is_not_read(self, older_format):
         provenance = older_format["reader"].provenance
         tas = older_format["first_outputs"]["tas.png"]
 
-        assert execution_run(provenance.for_execution(older_format["first"])) is None
+        assert _execution_run(provenance.for_execution(older_format["first"])) is None
         assert provenance.for_output(tas) is None
         assert provenance.datasets_of_output(tas) is None
         document = provenance.for_values(MetricValueFilter(diagnostic_slug=older_format["slug"]))
@@ -371,7 +371,7 @@ class TestForOutput:
             assert ESGF[f"{other}/file.nc"] not in entities
             assert identifier("output.json") not in entities
             # The steps that made it followed the diagnostic, the plan every execution of it shares
-            assert diagnostic_identifier("example", "provenance-reader-test", 1) in entities
+            assert _diagnostic_identifier("example", "provenance-reader-test", 1) in entities
 
     def test_datasets_of_output(self, chart):
         provenance = chart["reader"].provenance
@@ -453,7 +453,7 @@ class TestForValues:
 
         activity = _query(document)
         assert activity.identifier.namespace.prefix == "ref-query"
-        assert activity.identifier.namespace.uri.startswith(QUERY_URI)
+        assert activity.identifier.namespace.uri.startswith(_QUERY_URI)
         assert activity.identifier.localpart == "activity/query-values"
         assert activity.get_attribute(PROV_LABEL) == {"ref/query-values"}
         assert _used(document) == {chart["id"]("diagnostic.json"), chart["id"]("series.json")}
@@ -530,7 +530,7 @@ def _dois(document, identifier):
     return {
         str(value)
         for record in document.get_record(identifier)
-        for value in record.get_attribute(DCTERMS_IDENTIFIER)
+        for value in record.get_attribute(_DCTERMS_IDENTIFIER)
     }
 
 
@@ -541,9 +541,7 @@ def resolved(chart):
     with session.begin():
         session.query(Citation).filter_by(key=f"cmip6:{TAS}").one().doi = "10.22033/esgf/cmip6.tas"
         session.query(Citation).filter_by(key="software:tool==2.0").one().doi = "10.5281/zenodo.2"
-        session.add(
-            Citation(key=f"software:climate-ref=={ref_version()}", kind=SOFTWARE, doi="10.5281/zenodo.3")
-        )
+        session.add(Citation(key=f"software:{ref_agent()}", kind=SOFTWARE, doi="10.5281/zenodo.3"))
         paper = Citation(key="doi:10.1000/tas-paper", kind=MODEL_DATA, doi="10.1000/tas-paper")
         session.add(paper)
         session.flush()
@@ -589,7 +587,7 @@ class TestDoiIdentifiers:
             MetricValueFilter(diagnostic_slug=resolved["slug"])
         )
 
-        agent = software_identifier(f"climate-ref=={ref_version()}")
+        agent = software_identifier(ref_agent())
         assert _dois(document, agent) == {"https://doi.org/10.5281/zenodo.3"}
 
     def test_stored_document_is_unchanged(self, resolved):

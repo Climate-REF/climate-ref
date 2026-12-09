@@ -11,7 +11,7 @@ Executions from before provenance was recorded have no document.
 For them, the reads return ``None``, which means "not recorded" rather than an error.
 
 Documents are served with the DOIs the database knows for their input datasets and software
-as ``dcterms:identifier`` (see :data:`DCTERMS_IDENTIFIER`); the files on disk are not changed.
+as ``dcterms:identifier`` (see :data:`_DCTERMS_IDENTIFIER`); the files on disk are not changed.
 
 Write a document out with [to_prov_json][climate_ref.results.provenance.to_prov_json]
 or [to_prov_xml][climate_ref.results.provenance.to_prov_xml].
@@ -92,22 +92,28 @@ from climate_ref_core.provenance import (
 )
 from climate_ref_core.pycmec.output import OutputCV
 
-QUERY_VALUES = "query-values"
+__all__ = [
+    "ProvenanceReader",
+    "to_prov_json",
+    "to_prov_xml",
+]
+
+_QUERY_VALUES = "query-values"
 """
 Name of the activity that reads the values of a chart, in :meth:`ProvenanceReader.for_values`,
 which is ``ref-query:activity/query-values``, labelled ``ref/query-values``.
 """
 
-QUERY_URI = f"{ID_URI}query/"
+_QUERY_URI = f"{ID_URI}query/"
 """
 Base of the namespace of a chart read, which continues with ``<digest>/``
-(see :func:`query_namespace`).
+(see :func:`_query_namespace`).
 """
 
-QUERY_PREFIX = "ref-query"
+_QUERY_PREFIX = "ref-query"
 """Prefix of the namespace of a chart read."""
 
-DCTERMS_IDENTIFIER = DCTERMS["identifier"]
+_DCTERMS_IDENTIFIER = DCTERMS["identifier"]
 """
 Attribute holding a DOI of an input dataset or a software agent, added when a document is served.
 
@@ -116,11 +122,11 @@ which fills the ``var:doi`` of a provenance template that has ``dcterms:identifi
 A dataset can have several, one for each resolved citation (``ref citations resolve``) with a DOI.
 """
 
-DOI_RESOLVER = "https://doi.org/"
-"""Prefix of the DOIs in :data:`DCTERMS_IDENTIFIER`."""
+_DOI_RESOLVER = "https://doi.org/"
+"""Prefix of the DOIs in :data:`_DCTERMS_IDENTIFIER`."""
 
 
-def query_namespace(digest: str) -> Namespace:
+def _query_namespace(digest: str) -> Namespace:
     """
     Return the namespace of one chart read, ``ref-query`` = ``https://climate-ref.org/id/query/<digest>/``.
 
@@ -133,10 +139,10 @@ def query_namespace(digest: str) -> Namespace:
     digest
         The digest of the executions and the query
     """
-    return Namespace(QUERY_PREFIX, f"{QUERY_URI}{digest}/")
+    return Namespace(_QUERY_PREFIX, f"{_QUERY_URI}{digest}/")
 
 
-def execution_namespace(document: ProvDocument) -> Namespace | None:
+def _execution_namespace(document: ProvDocument) -> Namespace | None:
     """
     Return the ``ref-execution`` namespace a document declares.
 
@@ -162,11 +168,11 @@ def execution_namespace(document: ProvDocument) -> Namespace | None:
     )
 
 
-def execution_run(document: ProvDocument) -> str | None:
+def _execution_run(document: ProvDocument) -> str | None:
     """
     Return the UUID of the run a document describes, which scopes the identifiers of the execution.
 
-    It is read from the ``ref-execution`` namespace the document declares (see :func:`execution_namespace`).
+    It is read from the ``ref-execution`` namespace the document declares (see :func:`_execution_namespace`).
 
     Parameters
     ----------
@@ -178,18 +184,18 @@ def execution_run(document: ProvDocument) -> str | None:
     :
         The run UUID, or None for a document that declares no ``ref-execution`` namespace
     """
-    namespace = execution_namespace(document)
+    namespace = _execution_namespace(document)
     return run_of_namespace(namespace.uri) if namespace is not None else None
 
 
-def execution_file(run: str, filename: str) -> QualifiedName:
+def _execution_file(run: str, filename: str) -> QualifiedName:
     """
     Return the identifier of a file of an execution, ``ref-entity:<filename>`` in the run's namespace.
 
     Parameters
     ----------
     run
-        The run UUID (see :func:`execution_run`)
+        The run UUID (see :func:`_execution_run`)
     filename
         The file, relative to the execution's output folder
     """
@@ -353,10 +359,10 @@ class ProvenanceReader:
         identifiers: dict[QualifiedName, tuple[ProvElement, set[str]]] = {}
         for records, doi in dois:
             for record in records:
-                identifiers.setdefault(record.identifier, (record, set()))[1].add(f"{DOI_RESOLVER}{doi}")
+                identifiers.setdefault(record.identifier, (record, set()))[1].add(f"{_DOI_RESOLVER}{doi}")
         document.add_namespace(DCTERMS)
         for record, values in identifiers.values():
-            record.add_attributes([(DCTERMS_IDENTIFIER, value) for value in sorted(values)])
+            record.add_attributes([(_DCTERMS_IDENTIFIER, value) for value in sorted(values)])
         return document
 
     def for_execution(self, execution_id: int) -> ProvDocument | None:
@@ -364,7 +370,7 @@ class ProvenanceReader:
         Get the PROV document of one execution.
 
         Retracted executions are read too, as ``reader.executions.execution`` reads them.
-        The document is served with the DOIs of its datasets and software (see :data:`DCTERMS_IDENTIFIER`).
+        The document is served with the DOIs of its datasets and software (see :data:`_DCTERMS_IDENTIFIER`).
 
         Parameters
         ----------
@@ -392,10 +398,10 @@ class ProvenanceReader:
         if output is None or not output.filename:
             return None
         document = self._document(output.execution)
-        run = execution_run(document) if document is not None else None
+        run = _execution_run(document) if document is not None else None
         if document is None or run is None:
             return None
-        identifier = execution_file(run, output.filename)
+        identifier = _execution_file(run, output.filename)
         if not document.get_record(identifier):
             return None
         return document, identifier
@@ -536,13 +542,13 @@ class ProvenanceReader:
             versions.setdefault(group.diagnostic.full_slug(), set()).add(group.diagnostic_version)
 
         document = ProvDocument()
-        query_ns = query_namespace(digest)
+        query_ns = _query_namespace(digest)
         for ns in (REF, SCHEMA, SOFTWARE, query_ns):
             document.add_namespace(ns)
         retrieved_at = datetime.datetime.now(datetime.UTC).replace(microsecond=0)
         attributes: dict[QualifiedName, Any] = {
             PROV_TYPE: REF["Query"],
-            PROV_LABEL: ref_label(QUERY_VALUES),
+            PROV_LABEL: ref_label(_QUERY_VALUES),
             REF["filter"]: _json(query["filter"]),
             REF["value_type"]: value_type,
             REF["diagnostic_versions"]: _json({k: sorted(v) for k, v in sorted(versions.items())}),
@@ -555,16 +561,16 @@ class ProvenanceReader:
         used = []
         for execution in executions:
             execution_document = self._document(execution)
-            run = execution_run(execution_document) if execution_document is not None else None
+            run = _execution_run(execution_document) if execution_document is not None else None
             if run is None:
                 unrecorded.append(execution.id)
                 continue
             for filename in (execution.path or METRIC_BUNDLE_FILENAME, SERIES_FILENAME):
-                used.append(execution_file(run, filename))
+                used.append(_execution_file(run, filename))
         if unrecorded:
             attributes[REF["unrecorded_executions"]] = _json(unrecorded)
 
-        activity = document.activity(query_ns[f"activity/{QUERY_VALUES}"], retrieved_at, None, attributes)
+        activity = document.activity(query_ns[f"activity/{_QUERY_VALUES}"], retrieved_at, None, attributes)
         software = ref_agent()
         agent = document.agent(software_identifier(software), software_attributes(software))
         document.wasAssociatedWith(activity, agent)

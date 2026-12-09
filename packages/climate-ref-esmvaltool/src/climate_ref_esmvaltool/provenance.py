@@ -14,7 +14,7 @@ Each link to an input file is renamed to the input file's identifier (:func:`sta
 so ESMValTool's attributes of the file, such as its netCDF attributes, are recorded on the input file.
 
 The parts of ESMValTool's records are found by record type and relations where possible
-(:func:`native_parts`), rather than by the exact form of ESMValTool's identifiers,
+(:func:`_native_parts`), rather than by the exact form of ESMValTool's identifiers,
 so that the import keeps working if ESMValTool improves its format;
 identifiers that are globally meaningful, such as handles and UUIDs, are kept as they are.
 """
@@ -59,7 +59,6 @@ from climate_ref_core.provenance import (
     copy_records,
     deduplicated,
     encode_local_name,
-    iter_files,
     read_step_log,
     software_identifier,
 )
@@ -68,11 +67,27 @@ from climate_ref_esmvaltool.recipe import climate_data_link, reference_data_link
 if TYPE_CHECKING:
     from climate_ref_core.diagnostics import ExecutionDefinition
 
-ESMVALTOOL_URI = "https://www.esmvaltool.org/"
+__all__ = [
+    "CITATION_GLOBS",
+    "CLIMATE_DATA_DIR",
+    "ESMVALCORE",
+    "ESMVALTOOL",
+    "ESMVALTOOL_RUN",
+    "PROVENANCE_GLOBS",
+    "REFERENCE_DATA_DIR",
+    "import_esmvaltool_provenance",
+    "native_tracking_ids",
+    "read_esmvaltool_citations",
+    "read_esmvaltool_provenance",
+    "read_esmvaltool_versions",
+    "staged_file_table",
+]
+
+_ESMVALTOOL_URI = "https://www.esmvaltool.org/"
 """
 Base of the namespaces ESMValTool uses in its PROV documents, such as ``<base>file``.
 
-Namespaces are recognised by :func:`esmvaltool_kind`, which also accepts ``http``, no ``www``
+Namespaces are recognised by :func:`_esmvaltool_kind`, which also accepts ``http``, no ``www``
 and a trailing slash.
 """
 
@@ -82,7 +97,7 @@ ESMVALTOOL = "esmvaltool"
 ESMVALCORE = "esmvalcore"
 """Name of ESMValCore's software agent, ``software:esmvalcore==<version>``."""
 
-MAIN_LOGS = ("run/main_log.txt", "run/main_log_debug.txt")
+_MAIN_LOGS = ("run/main_log.txt", "run/main_log_debug.txt")
 """Logs, relative to an ESMValTool session directory, that state the versions of ESMValCore and ESMValTool."""
 
 _ESMVALTOOL_NAMESPACE = re.compile(r"^https?://(?:www\.)?esmvaltool\.org/(?P<kind>[^/#]+)/?$")
@@ -127,7 +142,7 @@ _TRACKING_ID = "tracking_id"
 _QUALIFIED_NAME_ATTRIBUTE = re.compile(r'(\sprov:(?:id|ref)=")([^":]*):([^"]*)"')
 
 
-def staged_input_links(datasets: ExecutionDatasetCollection) -> dict[str, str]:
+def _staged_input_links(datasets: ExecutionDatasetCollection) -> dict[str, str]:
     """
     Return where each input file of an execution is linked for ESMValTool to read it.
 
@@ -165,7 +180,7 @@ def _encode_identifiers(xml: str) -> str:
     for example in the activity directory of a CMIP6 dataset with two activities.
     The prov library rejects such identifiers, so they are encoded the way
     [climate_ref_core.provenance.ExecutionProvenance] encodes its own before the document is read.
-    :func:`rename_esmvaltool_identifiers` decodes them again.
+    :func:`_rename_esmvaltool_identifiers` decodes them again.
     """
 
     def encode(match: re.Match[str]) -> str:
@@ -175,7 +190,7 @@ def _encode_identifiers(xml: str) -> str:
     return _QUALIFIED_NAME_ATTRIBUTE.sub(encode, xml)
 
 
-def esmvaltool_kind(identifier: Any) -> str | None:
+def _esmvaltool_kind(identifier: Any) -> str | None:
     """
     Return the kind of an identifier in one of ESMValTool's namespaces, such as ``file`` or ``task``.
 
@@ -211,7 +226,7 @@ def _global_identifier(identifier: QualifiedName) -> QualifiedName | None:
     local = _local(identifier)
     if identifier.namespace.uri in _HANDLE_URIS:
         return HANDLE[encode_local_name(local)]
-    if esmvaltool_kind(identifier) == "file" and local.startswith("hdl:"):
+    if _esmvaltool_kind(identifier) == "file" and local.startswith("hdl:"):
         return HANDLE[encode_local_name(local.removeprefix("hdl:"))]
     return None
 
@@ -245,7 +260,7 @@ def _absolute_file_identifiers(document: ProvDocument, session_dir: Path) -> Pro
     """Name the files ESMValTool named by relative paths by their absolute paths, as it does today."""
 
     def absolute(value: Any) -> Any:
-        if esmvaltool_kind(value) != "file":
+        if _esmvaltool_kind(value) != "file":
             return value
         local = _local(value)
         if not local or local.startswith(("/", "hdl:")):
@@ -326,7 +341,7 @@ def read_esmvaltool_versions(session_dir: Path) -> dict[str, str]:
     Read the versions of ESMValCore and ESMValTool that a run states in its log.
 
     ESMValCore logs them in a "Package versions" block when the run starts,
-    in ``run/main_log.txt`` and ``run/main_log_debug.txt`` (:data:`MAIN_LOGS`).
+    in ``run/main_log.txt`` and ``run/main_log_debug.txt`` (:data:`_MAIN_LOGS`).
 
     Parameters
     ----------
@@ -338,7 +353,7 @@ def read_esmvaltool_versions(session_dir: Path) -> dict[str, str]:
     :
         :data:`ESMVALCORE` and :data:`ESMVALTOOL` mapped to their versions, for those the log states
     """
-    for name in MAIN_LOGS:
+    for name in _MAIN_LOGS:
         log = session_dir / name
         if not log.is_file():
             continue
@@ -372,7 +387,7 @@ def _file_paths(native: ProvDocument) -> dict[QualifiedName, str]:
     return {
         record.identifier: _local(record.identifier)
         for record in native.get_records(ProvEntity)
-        if esmvaltool_kind(record.identifier) == "file" and _local(record.identifier).startswith("/")
+        if _esmvaltool_kind(record.identifier) == "file" and _local(record.identifier).startswith("/")
     }
 
 
@@ -387,8 +402,8 @@ def _name_version(identifier: QualifiedName) -> tuple[str, str] | None:
 
 
 @attrs.frozen
-class NativeParts:
-    """The parts of ESMValTool's records, found by record type and relations (see :func:`native_parts`)."""
+class _NativeParts:
+    """The parts of ESMValTool's records, found by record type and relations (see :func:`_native_parts`)."""
 
     runs: frozenset[QualifiedName]
     """Activities that stand for ESMValTool's run of the recipe."""
@@ -426,7 +441,7 @@ def _generated_by(native: ProvDocument) -> dict[QualifiedName, set[QualifiedName
     return generated
 
 
-def native_parts(native: ProvDocument) -> NativeParts:
+def _native_parts(native: ProvDocument) -> _NativeParts:
     """
     Find the parts of ESMValTool's records by record type, relations and namespace.
 
@@ -458,7 +473,7 @@ def native_parts(native: ProvDocument) -> NativeParts:
     runs = {
         identifier
         for identifier in activities
-        if esmvaltool_kind(identifier) == "software" or identifier in starters
+        if _esmvaltool_kind(identifier) == "software" or identifier in starters
     }
     tasks = set(activities) - runs
 
@@ -468,7 +483,7 @@ def native_parts(native: ProvDocument) -> NativeParts:
     def preprocessed(entity: QualifiedName) -> bool:
         record = entities.get(entity)
         return record is not None and any(
-            esmvaltool_kind(key) == "preprocessor" for key, _ in record.extra_attributes
+            _esmvaltool_kind(key) == "preprocessor" for key, _ in record.extra_attributes
         )
 
     preprocessing = {
@@ -477,14 +492,14 @@ def native_parts(native: ProvDocument) -> NativeParts:
 
     versions: dict[str, str] = {}
     for identifier in runs:
-        parsed = _name_version(identifier) if esmvaltool_kind(identifier) == "software" else None
+        parsed = _name_version(identifier) if _esmvaltool_kind(identifier) == "software" else None
         if parsed is not None:
             name, version = parsed
             versions.setdefault(ESMVALCORE if name == ESMVALTOOL else name, version)
     software: dict[QualifiedName, str] = {}
     authors, projects = set(), set()
     for agent in native.get_records(ProvAgent):
-        kind = esmvaltool_kind(agent.identifier)
+        kind = _esmvaltool_kind(agent.identifier)
         parsed = _name_version(agent.identifier)
         if parsed is not None and (kind == "software" or PROV["SoftwareAgent"] in _types(agent)):
             software[agent.identifier] = "==".join(parsed)
@@ -493,7 +508,7 @@ def native_parts(native: ProvDocument) -> NativeParts:
             authors.add(agent.identifier)
         elif kind == "project":
             projects.add(agent.identifier)
-    return NativeParts(
+    return _NativeParts(
         runs=frozenset(runs),
         tasks=frozenset(tasks),
         preprocessing=frozenset(preprocessing),
@@ -504,10 +519,10 @@ def native_parts(native: ProvDocument) -> NativeParts:
     )
 
 
-def rename_esmvaltool_identifiers(
+def _rename_esmvaltool_identifiers(
     provenance: ExecutionProvenance,
     staged: Mapping[str, str] | None = None,
-    parts: NativeParts | None = None,
+    parts: _NativeParts | None = None,
 ) -> Callable[[Any], Any]:
     """
     Rename ESMValTool's identifiers to the REF's, and drop absolute paths.
@@ -537,7 +552,7 @@ def rename_esmvaltool_identifiers(
     staged
         Staged files, relative to the output directory, mapped to the input files they link to
     parts
-        The parts of the records (see :func:`native_parts`), which tell the run and the software agents.
+        The parts of the records (see :func:`_native_parts`), which tell the run and the software agents.
         Without them, ESMValTool's ``software`` namespace names the run, as it does today.
 
     Returns
@@ -552,7 +567,7 @@ def rename_esmvaltool_identifiers(
     if parts is not None:
         mapping.update(dict.fromkeys(parts.runs, run))
         for task in parts.tasks:
-            kind = esmvaltool_kind(task)
+            kind = _esmvaltool_kind(task)
             if kind is not None:
                 mapping[task] = provenance.activity_id(f"esmvaltool/{kind}/{_local(task)}")
         mapping.update({identifier: software_identifier(name) for identifier, name in parts.software.items()})
@@ -572,7 +587,7 @@ def rename_esmvaltool_identifiers(
         if found is not None:
             return found
         local = _local(value)
-        kind = esmvaltool_kind(value)
+        kind = _esmvaltool_kind(value)
         if kind == "file":
             relative = _relative_to_output(local, provenance.output_directory)
             source = staged.get(relative) if relative is not None else None
@@ -591,8 +606,8 @@ def rename_esmvaltool_identifiers(
     return rename
 
 
-def esmvaltool_software(
-    provenance: ExecutionProvenance, parts: NativeParts, session_dir: Path | None = None
+def _esmvaltool_software(
+    provenance: ExecutionProvenance, parts: _NativeParts, session_dir: Path | None = None
 ) -> dict[str, tuple[str | None, str | None]]:
     """
     Return the versions and git commits of ESMValTool and ESMValCore that the run used.
@@ -601,7 +616,7 @@ def esmvaltool_software(
       and their pinned commits
       (see [describe_run][climate_ref_esmvaltool.diagnostics.base.ESMValToolDiagnostic.describe_run]).
     - Otherwise the versions are those the run's log states (:func:`read_esmvaltool_versions`),
-    - or else those ESMValTool's records state (:func:`native_parts`):
+    - or else those ESMValTool's records state (:func:`_native_parts`):
       ESMValCore's from the run, and ESMValTool's only if the records name it,
       since ESMValTool names its run after ESMValCore's version.
 
@@ -693,11 +708,11 @@ def import_esmvaltool_provenance(
     """
     Import ESMValTool's records, and link its run to the plan and the REF step that started it.
 
-    The parts of the records are found by :func:`native_parts` and renamed by
-    :func:`rename_esmvaltool_identifiers`.
+    The parts of the records are found by :func:`_native_parts` and renamed by
+    :func:`_rename_esmvaltool_identifiers`.
     ESMValTool and ESMValCore are credited as ``esmvaltool==<version>`` and ``esmvalcore==<version>``,
     or by name alone when the version is unknown,
-    each with its ``ref:git_commit`` when the step log records one (see :func:`esmvaltool_software`).
+    each with its ``ref:git_commit`` when the step log records one (see :func:`_esmvaltool_software`).
     ESMValTool's run, ``ref-activity:esmvaltool/run``, is the tool activity the ``run-provider`` step logged,
     which used the conda environment; it is associated with both and the plan,
     labelled :data:`ESMVALTOOL_RUN` unless ESMValTool labelled it,
@@ -728,14 +743,14 @@ def import_esmvaltool_provenance(
     session_dir
         The ESMValTool session directory, whose log states the versions that ran
     """
-    parts = native_parts(native)
-    rename = rename_esmvaltool_identifiers(provenance, staged, parts)
+    parts = _native_parts(native)
+    rename = _rename_esmvaltool_identifiers(provenance, staged, parts)
     provenance.import_native(native, rename)
     _add_implied_generation_and_usage(provenance, native, rename)
 
     agents = {
         name: provenance.software(f"{name}=={version}" if version else name, credit=True, commit=commit)
-        for name, (version, commit) in esmvaltool_software(provenance, parts, session_dir).items()
+        for name, (version, commit) in _esmvaltool_software(provenance, parts, session_dir).items()
     }
     for task in sorted(parts.tasks, key=str):
         identifier = rename(task)
@@ -759,7 +774,7 @@ def import_esmvaltool_provenance(
             provenance.document.wasStartedBy(run, starter=provenance.steps[RUN_PROVIDER_STEP])
 
 
-def read_staged_links(output_directory: Path) -> dict[str, dict[str, str]]:
+def _read_staged_links(output_directory: Path) -> dict[str, dict[str, str]]:
     """
     Read the links staging left in an output directory.
 
@@ -782,21 +797,22 @@ def read_staged_links(output_directory: Path) -> dict[str, dict[str, str]]:
             continue
         links = trees[tree] = {}
         # Links are not followed, so a link to a file, even a dangling one, is listed as a file
-        for link in iter_files(directory):
-            if link.is_symlink():
-                target = os.path.normpath(link.parent / link.readlink())
-                links[link.relative_to(output_directory).as_posix()] = target
+        for parent, _, filenames in directory.walk():
+            for link in (parent / filename for filename in filenames):
+                if link.is_symlink():
+                    target = os.path.normpath(link.parent / link.readlink())
+                    links[link.relative_to(output_directory).as_posix()] = target
     return trees
 
 
-def staged_inputs(definition: ExecutionDefinition) -> dict[str, str]:
+def _staged_inputs(definition: ExecutionDefinition) -> dict[str, str]:
     """
     Return where each input file of an execution was linked for ESMValTool to read it.
 
-    The links are read from the staged directories (:func:`read_staged_links`),
+    The links are read from the staged directories (:func:`_read_staged_links`),
     because the paths staging chose depend on the code that ran, such as how instance ids were built.
     A directory that is gone, as in a regression replay, is recomputed from the definition
-    (:func:`staged_input_links`).
+    (:func:`_staged_input_links`).
 
     Parameters
     ----------
@@ -808,10 +824,10 @@ def staged_inputs(definition: ExecutionDefinition) -> dict[str, str]:
     :
         Link paths, as POSIX paths relative to the output directory, mapped to the paths they point at
     """
-    on_disk = read_staged_links(definition.output_directory)
+    on_disk = _read_staged_links(definition.output_directory)
     links = {
         link: path
-        for link, path in staged_input_links(definition.datasets).items()
+        for link, path in _staged_input_links(definition.datasets).items()
         if link.partition("/")[0] not in on_disk
     }
     for tree_links in on_disk.values():
@@ -823,7 +839,7 @@ def staged_file_table(definition: ExecutionDefinition, native: ProvDocument | No
     """
     Return the staged files that are input files of the execution, mapped to those input files.
 
-    The links are found by :func:`staged_inputs`.
+    The links are found by :func:`_staged_inputs`.
     A staged file that ESMValTool's records name but that matches no link,
     as when the links are gone and staging would choose another path today,
     is the input file of the same name, if no other input file has that name.
@@ -841,8 +857,8 @@ def staged_file_table(definition: ExecutionDefinition, native: ProvDocument | No
     :
         Staged files, as POSIX paths relative to the output directory, mapped to input file paths
     """
-    inputs = set(staged_input_links(definition.datasets).values())
-    table = {link: path for link, path in staged_inputs(definition).items() if path in inputs}
+    inputs = set(_staged_input_links(definition.datasets).values())
+    table = {link: path for link, path in _staged_inputs(definition).items() if path in inputs}
     by_name: dict[str, list[str]] = {}
     for path in sorted(inputs):
         by_name.setdefault(Path(path).name, []).append(path)
@@ -891,7 +907,7 @@ def native_tracking_ids(
             continue
         for key, value in record.extra_attributes:
             if (
-                esmvaltool_kind(key) == "attribute"
+                _esmvaltool_kind(key) == "attribute"
                 and key.localpart == _TRACKING_ID
                 and isinstance(value, str)
             ):

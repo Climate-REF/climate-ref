@@ -15,16 +15,16 @@ from climate_ref_ilamb.provenance import (
     ILAMB_ACTIVITY,
     PREPARE_STEP,
     SETUP,
+    _cache_provenance_path,
+    _note_file_groups,
+    _output_derivations,
+    _portable_reference,
+    _reference_file_groups,
+    _resolve_reference_files,
     build_ilamb_provenance,
-    cache_provenance_path,
     derive_outputs,
     input_references,
-    note_file_groups,
-    output_derivations,
-    portable_reference,
     reference_citations,
-    reference_file_groups,
-    resolve_reference_files,
     source_files,
     transform_activity,
 )
@@ -47,9 +47,9 @@ from climate_ref_core.provenance import (
     STEP_LOG,
     ProvenanceStep,
     ToolActivity,
+    _read_run_record,
     current_step,
     provenance_step,
-    read_run_uuid,
     read_step_log,
     tool_activity,
 )
@@ -207,9 +207,9 @@ class TestCoarsenSpatialProvenance:
                 (derivation["prov:generatedEntity"], derivation["prov:usedEntity"])
                 for derivation in document["wasDerivedFrom"].values()
             } >= {(cached, source)}
-            analysis = str(provenance.tool_activities[ILAMB_ACTIVITY])
+            analysis = str(provenance.activity_id(ILAMB_ACTIVITY))
             assert analysis == "ref-activity:ilamb3/run_single_block"
-            transform = str(provenance.tool_activities["ref/climate_ref_coarsen_spatial"])
+            transform = str(provenance.activity_id("ref/climate_ref_coarsen_spatial"))
             assert transform == "ref-activity:ref/climate_ref_coarsen_spatial"
             assert {
                 (usage["prov:activity"], usage["prov:entity"]) for usage in document["used"].values()
@@ -244,7 +244,7 @@ class TestCoarsenSpatialProvenance:
         _run_coarsening(_definition(tmp_path, "cold", fine_reference), fine_reference)
 
         (cache_file,) = cache_dir.glob("*.nc")
-        sidecar = cache_provenance_path(cache_file)
+        sidecar = _cache_provenance_path(cache_file)
         assert sidecar.name == f"{cache_file.name}.prov.json"
         _assert_portable(sidecar.read_text(encoding="utf-8"), tmp_path, Path.home())
         labels = [activity["prov:label"] for activity in json.loads(sidecar.read_text())["activity"].values()]
@@ -256,7 +256,7 @@ class TestCoarsenSpatialProvenance:
             _CoarsenSpatial("lai", resolution=0.5)(ds)
 
         (cache_file,) = cache_dir.glob("*.nc")
-        text = cache_provenance_path(cache_file).read_text(encoding="utf-8")
+        text = _cache_provenance_path(cache_file).read_text(encoding="utf-8")
         _assert_portable(text, tmp_path, Path.home())
         assert fine_reference.name in text
 
@@ -271,7 +271,7 @@ class TestCoarsenSpatialProvenance:
         assert provenance is not None
         # The transform still ran in the call, but how the cached file was made is unknown
         activities = {record.identifier for record in provenance.document.get_records(ProvActivity)}
-        assert provenance.tool_activities["ref/climate_ref_coarsen_spatial"] in activities
+        assert provenance.activity_id("ref/climate_ref_coarsen_spatial") in activities
         assert not any(identifier.namespace == CACHE for identifier in activities)
 
     def test_disabled_cache_records_the_transform_only(self, tmp_path, monkeypatch, fine_reference):
@@ -455,7 +455,7 @@ class TestResolveReferenceFiles:
             }
         )
 
-        files, unresolved = resolve_reference_files(
+        files, unresolved = _resolve_reference_files(
             reference_data,
             {
                 "pr": r"^obs\.v1#\d+$",
@@ -473,8 +473,8 @@ class TestResolveReferenceFiles:
         registry = dataset_registry_manager["ilamb-test"]
         path = str(Path(registry.abspath) / "ilamb/test/Site/tas.nc")
 
-        assert portable_reference(path) == "registry:ilamb-test/ilamb/test/Site/tas.nc"
-        assert portable_reference("/elsewhere/tas.nc") is None
+        assert _portable_reference(path) == "registry:ilamb-test/ilamb/test/Site/tas.nc"
+        assert _portable_reference("/elsewhere/tas.nc") is None
 
 
 class TestReferenceCitations:
@@ -596,7 +596,7 @@ def test_standard_site_document(cmip6_data_catalog, definition_factory, tmp_path
     }
     assert any(entity.endswith("index.html") for entity in generated)
     # The run's UUID scopes its files and is on every REF step; ilamb3 and the REF follow the plan
-    run = str(read_run_uuid(definition.output_directory))
+    run = _read_run_record(definition.output_directory)["run"]
     assert all(entity.startswith("ref-entity:") for entity in generated)
     assert document["prefix"]["ref-entity"] == f"https://climate-ref.org/id/execution/{run}/entity/"
     plan = f"ref-diagnostic:ilamb/{diagnostic.slug}@{diagnostic.version}"
@@ -640,7 +640,7 @@ def test_output_derivations():
     )
     models = {"CanESM5": ["/m/a.nc", "/m/b.nc"], "CanESM5-1": ["/m/a2.nc"]}
 
-    derivations = output_derivations(call, models)
+    derivations = _output_derivations(call, models)
 
     sources: dict[str, list[str]] = {}
     for generated, used in derivations:
@@ -668,7 +668,7 @@ def test_cached_file_stands_in_for_the_files_it_was_made_from():
     cached_from = {"cache:ilamb-coarsened/c.nc": ["/r/fine_1.nc", "/r/fine_2.nc"]}
 
     sources: dict[str, list[str]] = {}
-    for generated, used in output_derivations(call, {"CanESM5": ["/m/a.nc"]}, cached_from):
+    for generated, used in _output_derivations(call, {"CanESM5": ["/m/a.nc"]}, cached_from):
         sources.setdefault(generated, []).append(used)
 
     reference = ["/r/mask.nc", "cache:ilamb-coarsened/c.nc"]
@@ -679,7 +679,7 @@ def test_cached_file_stands_in_for_the_files_it_was_made_from():
     }
     # A cached file the activity did not read replaces nothing
     unread = {"cache:ilamb-coarsened/other.nc": ["/r/fine_1.nc"]}
-    assert output_derivations(call, {"CanESM5": ["/m/a.nc"]}, unread) == output_derivations(
+    assert _output_derivations(call, {"CanESM5": ["/m/a.nc"]}, unread) == _output_derivations(
         call, {"CanESM5": ["/m/a.nc"]}
     )
 
@@ -720,7 +720,7 @@ class TestReferenceOfSeveralFiles:
             provenance_step(definition, PREPARE_STEP, agent=WRAPPER) as step,
             input_references(definition.datasets),
         ):
-            note_file_groups(reference_file_groups(reference_data, {"lai": "lai"}))
+            _note_file_groups(_reference_file_groups(reference_data, {"lai": "lai"}))
             with tool_activity(definition, step, ILAMB_ACTIVITY, tools=[ILAMB3]) as call:
                 call.used = [str(p) for p in paths]
                 with xr.open_mfdataset([str(p) for p in paths]) as ds:
@@ -737,7 +737,7 @@ class TestReferenceOfSeveralFiles:
 
         (cache_file,) = cache_dir.glob("*.nc")
         reference = f"cache:ilamb-coarsened/{cache_file.name}"
-        sidecar = json.loads(cache_provenance_path(cache_file).read_text())
+        sidecar = json.loads(_cache_provenance_path(cache_file).read_text())
         sources = {derivation["prov:usedEntity"] for derivation in sidecar["wasDerivedFrom"].values()}
         assert sources == {f"registry:obs4ref/{OBS_SLUG}/{path.name}" for path in split_reference}
         # The output derives from the cached file alone, which derives from both files,

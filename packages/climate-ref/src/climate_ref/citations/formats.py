@@ -8,6 +8,11 @@ from typing import Any
 
 from climate_ref_core.citations import split_bibtex
 
+__all__ = [
+    "csl_to_bibtex",
+    "with_entry_key",
+]
+
 _ENTRY_KEY = re.compile(r"^(@\s*[A-Za-z]+\s*\{)\s*[^\s,{}]*\s*,")
 
 

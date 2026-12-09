@@ -33,27 +33,29 @@ from climate_ref_core.datasets import DatasetCollection, ExecutionDatasetCollect
 from climate_ref_core.diagnostics import DataRequirement, Diagnostic, ExecutionDefinition
 from climate_ref_core.diagnostics import ExecutionResult as Result
 from climate_ref_core.provenance import (
-    BUILD_RESULT_STEP,
+    _BUILD_RESULT_STEP,
+    _COMMIT_PLACEHOLDER,
+    _ENVIRONMENT_PLACEHOLDER,
+    _EXECUTE_STEP,
+    _EXECUTION_URI,
+    _FRAGMENT_PLACEHOLDER,
+    _REBUILD_RESULT_STEP,
+    _TIME_PLACEHOLDER,
+    _UUID_PLACEHOLDER,
     CACHE,
     CALLBACK,
-    COMMIT_PLACEHOLDER,
     DATASET_TYPE,
     DCTERMS,
     DIAGNOSTIC,
-    ENVIRONMENT_PLACEHOLDER,
     ENVIRONMENT_ROLE,
     ESGF,
-    EXECUTE_STEP,
-    EXECUTION_URI,
     FIGURE,
-    FRAGMENT_PLACEHOLDER,
     HANDLE,
     INPUT_DATA,
     PACKAGE,
     PARAMETER,
     PROVENANCE_DOCUMENT,
     RDF_JSON,
-    REBUILD_RESULT_STEP,
     REF,
     REGISTRY,
     RESULT_DATA,
@@ -63,11 +65,14 @@ from climate_ref_core.provenance import (
     SOFTWARE,
     SOFTWARE_ENVIRONMENT,
     STEP_LOG,
-    TIME_PLACEHOLDER,
-    UUID_PLACEHOLDER,
     ExecutionProvenance,
     ProvenanceStep,
     ToolActivity,
+    _derived_run_uuid,
+    _diagnostic_identifier,
+    _iter_files,
+    _read_run_record,
+    _ref_distribution,
     build_provenance,
     cache_reference,
     callback_activity,
@@ -76,14 +81,11 @@ from climate_ref_core.provenance import (
     copy_records,
     current_step,
     deduplicated,
-    derived_run_uuid,
-    diagnostic_identifier,
     encode_local_name,
     execution_namespaces,
     input_file_identifiers,
     input_paths,
     iter_activity_records,
-    iter_files,
     json_compatible,
     lineage,
     note_used,
@@ -92,13 +94,9 @@ from climate_ref_core.provenance import (
     portable_path,
     provenance_step,
     provider_agent,
-    read_run_record,
-    read_run_uuid,
     read_step_log,
     ref_agent,
-    ref_distribution,
     ref_label,
-    ref_version,
     registry_reference,
     run_of_namespace,
     software_identifier,
@@ -205,7 +203,7 @@ class TestProvenanceStep:
 
     def test_step_records_the_ref_commits(self, definition, mocker):
         commits = {"climate-ref-example": "a" * 40, "climate-ref": "b" * 40 + "-dirty"}
-        mocker.patch("climate_ref_core.software_environment.installed_commit", side_effect=commits.get)
+        mocker.patch("climate_ref_core.software_environment._installed_commit", side_effect=commits.get)
 
         with provenance_step(definition, "run-provider", agent=AGENT):
             pass
@@ -392,7 +390,7 @@ class TestExecutionProvenance:
         entities = _identifiers(provenance.document, ProvEntity)
         assert provenance.plan in entities
         assert provenance.plan == DIAGNOSTIC["example/provenance-test@1"]
-        assert provenance.plan == diagnostic_identifier("example", "provenance-test", 1)
+        assert provenance.plan == _diagnostic_identifier("example", "provenance-test", 1)
         assert provenance.plan.uri == "https://climate-ref.org/id/diagnostic/example/provenance-test@1"
         assert {ESGF["CMIP6.tas"], ESGF["CMIP6.pr"]} <= entities
         assert provenance.input_files == {
@@ -440,7 +438,7 @@ class TestExecutionProvenance:
         ]
 
         expected = {
-            REF["run"]: str(read_run_uuid(definition.output_directory)),
+            REF["run"]: _read_run_record(definition.output_directory)["run"],
             REF["output_fragment"]: "example/provenance-test/key",
             REF["execution_group"]: "key",
             REF["selectors"]: Literal(json.dumps({"cmip6": {}}), RDF_JSON),
@@ -549,7 +547,9 @@ class TestExecutionProvenance:
             == ESGF["CMIP6.tas/areacella.nc"]
         )
         assert provenance.reference(str(definition.output_directory / "a b.png")) == provenance.id("a b.png")
-        assert provenance.reference("a b.png").uri == f"{EXECUTION_URI}{provenance.run_uuid}/entity/a%20b.png"
+        assert (
+            provenance.reference("a b.png").uri == f"{_EXECUTION_URI}{provenance.run_uuid}/entity/a%20b.png"
+        )
         assert provenance.reference("execution:ilamb/setup") == provenance.execution_id("ilamb/setup")
         assert (
             provenance.reference("registry:esmvaltool-datasets/x.nc") == REGISTRY["esmvaltool-datasets/x.nc"]
@@ -599,7 +599,7 @@ class TestExecutionProvenance:
         activity_id = provenance.add_step(step)
 
         assert activity_id == provenance.activity_id("ref/run-provider")
-        assert activity_id.uri == f"{EXECUTION_URI}{provenance.run_uuid}/activity/ref/run-provider"
+        assert activity_id.uri == f"{_EXECUTION_URI}{provenance.run_uuid}/activity/ref/run-provider"
         assert str(activity_id) == "ref-activity:ref/run-provider"
         # The label and identifier are prefixed: the step keeps its name, as in the step log
         assert _label(provenance.document, activity_id) == "ref/run-provider"
@@ -648,7 +648,7 @@ class TestExecutionProvenance:
         provenance = ExecutionProvenance(definition)
 
         activity_id = provenance.add_step(
-            ProvenanceStep(name="run", agent=AGENT, started=TIME_PLACEHOLDER, ended=TIME_PLACEHOLDER)
+            ProvenanceStep(name="run", agent=AGENT, started=_TIME_PLACEHOLDER, ended=_TIME_PLACEHOLDER)
         )
 
         (activity,) = provenance.document.get_record(activity_id)
@@ -746,7 +746,7 @@ class TestExecutionProvenance:
             activities.append(_activities_by_label(provenance.document))
 
         before, after = ExecutionProvenance(original), ExecutionProvenance(moved)
-        assert (before.build_step, after.build_step) == (BUILD_RESULT_STEP, REBUILD_RESULT_STEP)
+        assert (before.build_step, after.build_step) == (_BUILD_RESULT_STEP, _REBUILD_RESULT_STEP)
         assert set(activities[0]) == {"ref/run-provider", "ref/build-result"}
         assert set(activities[1]) == {"ref/run-provider", "ref/rebuild-result"}
         assert activities[0]["ref/run-provider"] == activities[1]["ref/run-provider"]
@@ -772,12 +772,12 @@ class TestExecutionProvenance:
         record = {
             "name": "run-provider",
             "agent": AGENT,
-            "started": TIME_PLACEHOLDER,
-            "activities": [{"name": "tool/run", "environment": ENVIRONMENT_PLACEHOLDER}],
+            "started": _TIME_PLACEHOLDER,
+            "activities": [{"name": "tool/run", "environment": _ENVIRONMENT_PLACEHOLDER}],
         }
         lines = [json.dumps(record), json.dumps(record | {"name": "other", "activities": []})]
         if run_record:
-            lines.insert(0, json.dumps({"run": UUID_PLACEHOLDER, "output_fragment": FRAGMENT_PLACEHOLDER}))
+            lines.insert(0, json.dumps({"run": _UUID_PLACEHOLDER, "output_fragment": _FRAGMENT_PLACEHOLDER}))
         (definition.output_directory / STEP_LOG).write_text("\n".join(lines) + "\n")
 
         activities = []
@@ -792,11 +792,10 @@ class TestExecutionProvenance:
         run = uuid.uuid5(
             uuid.NAMESPACE_URL, "https://climate-ref.org/id/execution/example/provenance-test/key"
         )
-        assert read_run_uuid(definition.output_directory) is None
-        assert provenance.run_uuid == run == derived_run_uuid("example/provenance-test/key")
+        assert provenance.run_uuid == run == _derived_run_uuid("example/provenance-test/key")
         assert activities[0]["ref/run-provider"] == execution_namespaces(run).activity["ref/run-provider"]
         # A redacted fragment builds the result, and a redacted environment is left out
-        assert provenance.build_step == BUILD_RESULT_STEP
+        assert provenance.build_step == _BUILD_RESULT_STEP
         assert not [
             entity
             for entity in provenance.document.get_records(ProvEntity)
@@ -814,7 +813,7 @@ class TestExecutionProvenance:
                 tools=["tool==2.0", "other==1.0", "redacted==<VERSION>"],
                 commits={
                     "tool": "abc123",
-                    "redacted": COMMIT_PLACEHOLDER,
+                    "redacted": _COMMIT_PLACEHOLDER,
                     "unlisted": "def456",
                     "climate-ref-example": "f00",
                     "climate-ref": "ba5-dirty",
@@ -989,7 +988,7 @@ class TestExecutionProvenance:
         assert activity.uri in subjects
         assert provenance.activity_id("some tool/run").uri in subjects
         assert f"{SOFTWARE.uri}conda/env%20x" in subjects
-        assert activity.uri.startswith(EXECUTION_URI)
+        assert activity.uri.startswith(_EXECUTION_URI)
 
         pytest.importorskip("lxml")
         xml = document.serialize(format="xml")
@@ -1048,10 +1047,10 @@ class TestBuildFromOutputBundle:
         assert bundle["provenance"][OutputCV.PROV_DOCUMENT.value] == PROVENANCE_DOCUMENT
         document = ProvDocument.deserialize(result.to_output_path(PROVENANCE_DOCUMENT), format="json")
         activities = _activities_by_label(document)
-        assert set(activities) == {"ref/run-provider", ref_label(BUILD_RESULT_STEP)}
+        assert set(activities) == {"ref/run-provider", ref_label(_BUILD_RESULT_STEP)}
         provenance = ExecutionProvenance(definition)
         assert activities["ref/run-provider"] == provenance.activity_id("ref/run-provider")
-        assert activities[ref_label(BUILD_RESULT_STEP)] == provenance.activity_id("ref/build-result")
+        assert activities[ref_label(_BUILD_RESULT_STEP)] == provenance.activity_id("ref/build-result")
         labels = {identifier: label for label, identifier in activities.items()}
         generated = {
             (
@@ -1062,14 +1061,14 @@ class TestBuildFromOutputBundle:
         }
         assert generated == {
             ("ref/run-provider", provenance.id("plot.png")),
-            (ref_label(BUILD_RESULT_STEP), provenance.id("output.json")),
-            (ref_label(BUILD_RESULT_STEP), provenance.id("diagnostic.json")),
-            (ref_label(BUILD_RESULT_STEP), provenance.id("series.json")),
+            (ref_label(_BUILD_RESULT_STEP), provenance.id("output.json")),
+            (ref_label(_BUILD_RESULT_STEP), provenance.id("diagnostic.json")),
+            (ref_label(_BUILD_RESULT_STEP), provenance.id("series.json")),
         }
         used = {
             usage.get_attribute(PROV_ATTR_ENTITY).pop()
             for usage in document.get_records(ProvUsage)
-            if usage.get_attribute(PROV_ATTR_ACTIVITY).pop() == activities[ref_label(BUILD_RESULT_STEP)]
+            if usage.get_attribute(PROV_ATTR_ACTIVITY).pop() == activities[ref_label(_BUILD_RESULT_STEP)]
         }
         assert used == {provenance.id("plot.png")}
 
@@ -1103,7 +1102,7 @@ class TestBuildFromOutputBundle:
         entries = read_citations(result.to_output_path(CITATIONS_FILE))
         assert {entry.key for entry in entries if entry.kind == SOFTWARE_KIND} == {
             f"software:{AGENT}",
-            f"software:climate-ref=={ref_version()}",
+            f"software:{ref_agent()}",
         }
 
     def test_citations_credit_only_data_producers_with_logged_steps(self, definition):
@@ -1118,9 +1117,7 @@ class TestBuildFromOutputBundle:
 
         keys = [entry.key for entry in read_citations(result.to_output_path(CITATIONS_FILE))]
         # build-result ran with the same wrapper and climate-ref, which are listed once
-        assert sorted(keys) == sorted(
-            {f"software:{AGENT}", f"software:climate-ref=={ref_version()}", "software:tool==2.0"}
-        )
+        assert sorted(keys) == sorted({f"software:{AGENT}", f"software:{ref_agent()}", "software:tool==2.0"})
 
     def test_citations_without_a_document_credit_the_builders(self, definition, mocker):
         mocker.patch.object(ExecutionProvenance, "__init__", side_effect=RuntimeError("broken"))
@@ -1131,14 +1128,14 @@ class TestBuildFromOutputBundle:
         )
 
         keys = {entry.key for entry in read_citations(result.to_output_path(CITATIONS_FILE))}
-        assert keys == {f"software:{AGENT}", f"software:climate-ref=={ref_version()}"}
+        assert keys == {f"software:{AGENT}", f"software:{ref_agent()}"}
 
     def test_caller_provenance_is_used(self, definition):
         provenance = ExecutionProvenance(definition)
         provenance.add_step(ProvenanceStep(name="custom", agent=AGENT, generated=["plot.png"]))
         provenance.add_step(
             ProvenanceStep(
-                name=BUILD_RESULT_STEP, agent=AGENT, produces_data=False, generated=["output.json"]
+                name=_BUILD_RESULT_STEP, agent=AGENT, produces_data=False, generated=["output.json"]
             )
         )
         output, metric = _bundles(definition.output_directory)
@@ -1148,9 +1145,9 @@ class TestBuildFromOutputBundle:
         )
 
         # The caller's build step is kept, and no second one is added
-        assert set(provenance.steps) == {"custom", BUILD_RESULT_STEP}
+        assert set(provenance.steps) == {"custom", _BUILD_RESULT_STEP}
         document = ProvDocument.deserialize(definition.to_output_path(PROVENANCE_DOCUMENT), format="json")
-        assert set(_activities_by_label(document)) == {"ref/custom", ref_label(BUILD_RESULT_STEP)}
+        assert set(_activities_by_label(document)) == {"ref/custom", ref_label(_BUILD_RESULT_STEP)}
 
     def test_caller_provenance_gets_build_step(self, definition):
         provenance = ExecutionProvenance(definition)
@@ -1160,7 +1157,7 @@ class TestBuildFromOutputBundle:
             definition, cmec_output_bundle=output, cmec_metric_bundle=metric, provenance=provenance
         )
 
-        assert set(provenance.steps) == {BUILD_RESULT_STEP}
+        assert set(provenance.steps) == {_BUILD_RESULT_STEP}
 
     def test_failure_does_not_fail_the_result(self, definition, mocker):
         mocker.patch.object(ExecutionProvenance, "write", side_effect=RuntimeError("broken"))
@@ -1223,14 +1220,13 @@ class TestStepLogPerRun:
         first = stepping.diagnostic.run(stepping)
         first_document = ProvDocument.deserialize(first.to_output_path(PROVENANCE_DOCUMENT), format="json")
 
-        first_uuid = read_run_uuid(stepping.output_directory)
+        first_uuid = uuid.UUID(_read_run_record(stepping.output_directory)["run"])
         second = stepping.diagnostic.run(stepping)
 
         (logged,) = _logged_steps(stepping)
         assert logged.parameters == {"run": "2"}
         # Each run gets its own UUID, which scopes its identifiers
-        second_uuid = read_run_uuid(stepping.output_directory)
-        assert None not in (first_uuid, second_uuid)
+        second_uuid = uuid.UUID(_read_run_record(stepping.output_directory)["run"])
         assert first_uuid != second_uuid
         document = ProvDocument.deserialize(second.to_output_path(PROVENANCE_DOCUMENT), format="json")
         activities = [
@@ -1241,7 +1237,7 @@ class TestStepLogPerRun:
         assert activities == [execution_namespaces(second_uuid).activity["ref/run-provider"]]
         assert _identifiers(document, ProvActivity).isdisjoint(_identifiers(first_document, ProvActivity))
         # The run record names the output fragment the run wrote to
-        assert read_run_record(stepping.output_directory)["output_fragment"] == "example/provenance-test/key"
+        assert _read_run_record(stepping.output_directory)["output_fragment"] == "example/provenance-test/key"
 
     def test_building_from_an_existing_directory_keeps_the_log(self, stepping):
         """Reingest and regression replay build from the log a run left, and must not clear it."""
@@ -1252,15 +1248,15 @@ class TestStepLogPerRun:
 
         assert (stepping.output_directory / STEP_LOG).read_text() == log
         document = ProvDocument.deserialize(result.to_output_path(PROVENANCE_DOCUMENT), format="json")
-        run = read_run_uuid(stepping.output_directory)
+        run = _read_run_record(stepping.output_directory)["run"]
         assert (
             _activities_by_label(document)["ref/run-provider"]
             == execution_namespaces(run).activity["ref/run-provider"]
         )
-        assert ref_label(BUILD_RESULT_STEP) in _activities_by_label(document)
+        assert ref_label(_BUILD_RESULT_STEP) in _activities_by_label(document)
 
     def test_start_run(self, definition):
-        assert read_run_uuid(definition.output_directory) is None
+        assert _read_run_record(definition.output_directory) == {}
 
         run = start_run(definition.output_directory, "example/provenance-test/key")
         with provenance_step(definition, "run-provider", agent=AGENT):
@@ -1268,8 +1264,7 @@ class TestStepLogPerRun:
 
         first, _ = (definition.output_directory / STEP_LOG).read_text().splitlines()
         assert json.loads(first) == {"run": str(run), "output_fragment": "example/provenance-test/key"}
-        assert read_run_record(definition.output_directory) == json.loads(first)
-        assert read_run_uuid(definition.output_directory) == run
+        assert _read_run_record(definition.output_directory) == json.loads(first)
         assert run.version == 4
         # The run record is not a step
         assert [step.name for step in read_step_log(definition.output_directory)] == ["run-provider"]
@@ -1311,7 +1306,7 @@ class TestStepLogPerRun:
             pass
 
         assert [step.name for step in read_step_log(definition.output_directory)] == ["first", "third"]
-        assert read_run_uuid(definition.output_directory) is not None
+        assert "run" in _read_run_record(definition.output_directory)
         _assert_warned(caplog, "Skipping line 3")
 
 
@@ -1386,7 +1381,7 @@ class TestToolActivity:
         assert unfinished.ended == call.ended
 
     def test_failure_to_record_the_environment_does_not_fail(self, definition, mocker):
-        mocker.patch("climate_ref_core.provenance.record_environment", side_effect=OSError("read-only"))
+        mocker.patch("climate_ref_core.provenance._record_environment", side_effect=OSError("read-only"))
 
         with provenance_step(definition, "run-provider", agent=AGENT) as step:
             with tool_activity(definition, step, "tool/run", tools=["tool"], environment=ENVIRONMENT):
@@ -1417,8 +1412,7 @@ class TestToolActivity:
         provenance.add_logged_steps()
         document = provenance.document.unified()
 
-        prepare, call = provenance.steps["prepare"], provenance.tool_activities["tool/run"]
-        assert call == provenance.activity_id("tool/run")
+        prepare, call = provenance.steps["prepare"], provenance.activity_id("tool/run")
         assert _label(document, call) == "tool/run"
         (activity,) = document.get_record(call)
         # Values other than strings are JSON, with the output directory removed
@@ -1427,7 +1421,7 @@ class TestToolActivity:
         assert REF["run"] not in dict(activity.extra_attributes)
         # The step started the call, and the call started the callback, which informed it;
         # the step and the call are not linked by communication
-        transform = provenance.tool_activities["ref/transform"]
+        transform = provenance.activity_id("ref/transform")
         assert _relations(provenance.document, ProvStart, obj=2) == {(call, prepare), (transform, call)}
         assert _relations(provenance.document, ProvCommunication) == {(call, transform)}
         associations = {
@@ -1503,8 +1497,8 @@ class TestToolActivity:
 
         identifiers = {record.identifier for record in kept.get_records() if record.identifier}
         assert {
-            provenance.tool_activities["tool/run"],
-            provenance.tool_activities["ref/transform"],
+            provenance.activity_id("tool/run"),
+            provenance.activity_id("ref/transform"),
             SOFTWARE["climate-ref-example==1.0"],
             provenance.steps["prepare"],
             provenance.execution_id("tool/setup"),
@@ -1560,7 +1554,7 @@ def test_package_files_configure_rather_than_feed_an_activity(definition, input_
 def test_identifiers_are_below_one_path():
     for namespace in (SOFTWARE, ESGF, REGISTRY, DIAGNOSTIC, CACHE, PACKAGE):
         assert namespace.uri.startswith("https://climate-ref.org/id/")
-    assert EXECUTION_URI.startswith("https://climate-ref.org/id/")
+    assert _EXECUTION_URI.startswith("https://climate-ref.org/id/")
 
 
 class ComputingDiagnostic(Diagnostic):
@@ -1597,7 +1591,7 @@ class TestExecuteStep:
         result = computing.diagnostic.run(computing)
 
         (step,) = _logged_steps(computing)
-        assert step.name == EXECUTE_STEP
+        assert step.name == _EXECUTE_STEP
         assert step.agent == AGENT
         assert step.used == [str(input_dir / "CMIP6.tas" / "tas.nc")]
         assert step.generated == ["result.nc"]
@@ -1624,9 +1618,8 @@ class TestReferences:
         assert software_name("ilamb3") == "ilamb3"
 
     def test_ref_agent(self):
-        name, version = ref_distribution()
+        name, version = _ref_distribution()
         assert name in {"climate-ref", "climate-ref-core"}
-        assert version == ref_version()
         assert ref_agent() == f"climate-ref=={version}"
         assert ref_agent("0.20.5") == "climate-ref==0.20.5"
 
@@ -1685,7 +1678,7 @@ def test_iter_files_lists_links_without_following_linked_directories(tmp_path):
     (tmp_path / "dangling.nc").symlink_to(tmp_path / "missing.nc")
     (tmp_path / "linked").symlink_to(tmp_path / "sub", target_is_directory=True)
 
-    files = {path.relative_to(tmp_path).as_posix() for path in iter_files(tmp_path)}
+    files = {path.relative_to(tmp_path).as_posix() for path in _iter_files(tmp_path)}
 
     assert files == {"sub/a.nc", "link.nc", "dangling.nc", "linked"}
 
@@ -1810,7 +1803,7 @@ def test_add_build_step(definition):
     )
 
     assert activity == provenance.activity_id("ref/build-result")
-    assert set(provenance.steps) == {BUILD_RESULT_STEP}
+    assert set(provenance.steps) == {_BUILD_RESULT_STEP}
     assert provenance.credited == set()
     (record,) = provenance.document.get_record(activity)
     assert record.get_startTime() == record.get_endTime()

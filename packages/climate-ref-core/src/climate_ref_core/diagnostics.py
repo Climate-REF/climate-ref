@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, Protocol, cast, runtime_checkab
 
 from attrs import field, frozen
 
-from climate_ref_core.citations import CitationEntry, execution_citations, write_citations
+from climate_ref_core.citations import CitationEntry, _execution_citations, _write_citations
 from climate_ref_core.constraints import GroupConstraint
 from climate_ref_core.datasets import ExecutionDatasetCollection, FacetFilter, SourceDatasetType
 from climate_ref_core.metric_values import SeriesMetricValue
@@ -52,7 +52,7 @@ METRIC_BUNDLE_FILENAME = "diagnostic.json"
 SERIES_FILENAME = "series.json"
 """The series values, in an execution's output directory."""
 
-BUNDLE_FILENAMES: tuple[str, ...] = (OUTPUT_BUNDLE_FILENAME, METRIC_BUNDLE_FILENAME, SERIES_FILENAME)
+_BUNDLE_FILENAMES: tuple[str, ...] = (OUTPUT_BUNDLE_FILENAME, METRIC_BUNDLE_FILENAME, SERIES_FILENAME)
 """
 The bundles [build_from_output_bundle][climate_ref_core.diagnostics.ExecutionResult.build_from_output_bundle]
 writes, which its build step generates.
@@ -356,8 +356,7 @@ class ExecutionResult:
             ([ExecutionProvenance.cited][climate_ref_core.provenance.ExecutionProvenance.cited]:
             what produced data, or the wrapper and climate-ref that built the result
             when no logged step produced data)
-            and the references the provider and the diagnostic declare
-            (see [execution_citations][climate_ref_core.citations.execution_citations]).
+            and the references the provider and the diagnostic declare (their ``references``).
 
         Returns
         -------
@@ -385,7 +384,7 @@ class ExecutionResult:
             definition,
             cmec_output,
             provenance,
-            bundles=BUNDLE_FILENAMES,
+            bundles=_BUNDLE_FILENAMES,
             citations=citations,
         )
         if artefacts:
@@ -535,8 +534,8 @@ def _write_provenance_artefacts(
         else:
             # No document could be built; the wrapper and climate-ref still built the result
             cited = {provider_agent(definition.diagnostic.provider), ref_agent()}
-        entries = execution_citations(definition, cited, citations)
-        artefacts[OutputCV.CITATIONS.value] = write_citations(definition.output_directory, entries)
+        entries = _execution_citations(definition, cited, citations)
+        artefacts[OutputCV.CITATIONS.value] = _write_citations(definition.output_directory, entries)
     except Exception:
         log_provenance_failure(f"Could not write the citations in {definition.output_directory}")
     return artefacts

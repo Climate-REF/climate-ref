@@ -10,7 +10,7 @@ from climate_ref_pmp import __version__
 from climate_ref_pmp import provider as pmp_provider
 from climate_ref_pmp.diagnostics import ENSO, AnnualCycle, ExtratropicalModesOfVariability
 from climate_ref_pmp.diagnostics import annual_cycle as annual_cycle_module
-from climate_ref_pmp.pmp_driver import build_pmp_provenance, pmp_activity_name, pmp_versions
+from climate_ref_pmp.pmp_driver import _pmp_versions, build_pmp_provenance, pmp_activity_name
 
 from climate_ref.solver import solve_executions
 from climate_ref_core.citations import CITATIONS_FILE, METHOD, read_citations
@@ -113,14 +113,14 @@ def _associated(document, activity):
 
 class TestPMPVersions:
     def test_reads_only_versions(self):
-        version, dependencies = pmp_versions(PMP_PROVENANCE)
+        version, dependencies = _pmp_versions(PMP_PROVENANCE)
 
         assert version == "4.2.1"
         assert dependencies == {"numpy": "2.5.3", "xarray": "2026.7.0"}
 
     @pytest.mark.parametrize("block", [None, {}, {"packages": None}, {"packages": {"PMP": None}}])
     def test_without_versions(self, block):
-        assert pmp_versions(block) == (None, {})
+        assert _pmp_versions(block) == (None, {})
 
 
 @pytest.fixture
@@ -359,7 +359,7 @@ def test_annual_cycle_provenance_failure_falls_back(mocker, solved_definition_fa
         )
     )
     mocker.patch.object(annual_cycle_module, "transform_results_files", return_value=([cmec_file], []))
-    mocker.patch("climate_ref_pmp.pmp_driver.pmp_versions", side_effect=ValueError("unreadable"))
+    mocker.patch("climate_ref_pmp.pmp_driver._pmp_versions", side_effect=ValueError("unreadable"))
 
     result = diagnostic.build_execution_result(definition)
 
@@ -412,7 +412,7 @@ def test_enso_command_is_portable(mocker, solved_definition_factory, tmp_path):
     document = json.loads(definition.to_output_path(PROVENANCE_DOCUMENT).read_text(encoding="utf-8"))
     command = document["activity"][str(provenance.steps["run-provider"])][str(PARAMETER["command"])]
     assert command.startswith(f"python package:{AGENT}/drivers/enso_driver.py ")
-    assert "pmp/enso_driver" in provenance.tool_activities
+    assert provenance.document.get_record(provenance.activity_id("pmp/enso_driver"))
     assert command.endswith("--output_directory .")
     _assert_portable(document, tmp_path, Path.home(), definition.output_directory)
 

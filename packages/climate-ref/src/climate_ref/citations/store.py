@@ -8,7 +8,7 @@ When a key such as ``cmip6:CMIP.NCAR.CESM2.historical`` is found to have a DOI,
 the work is stored under ``doi:<doi>`` and the links move there,
 so that every source of the same work lands on one row.
 The row of the original key stays, with its DOI set, as an alias:
-a dataset ingested later with that key is linked to the DOI's row (:func:`canonical_citation`).
+a dataset ingested later with that key is linked to the DOI's row (:func:`_canonical_citation`).
 """
 
 from collections.abc import Iterable
@@ -24,13 +24,20 @@ from climate_ref.models.citation import Citation, dataset_citation, execution_ci
 from climate_ref.models.dataset import Dataset
 from climate_ref_core.citations import SOFTWARE, CitationEntry, doi_key
 
+__all__ = [
+    "get_or_create_citation",
+    "ingest_execution_citations",
+    "move_links",
+    "safely_link_dataset_citations",
+]
+
 _LINK_TABLES: tuple[tuple[Table, str], ...] = (
     (dataset_citation, "dataset_id"),
     (execution_citation, "execution_id"),
 )
 
 
-def find_citation(session: Session, key: str) -> Citation | None:
+def _find_citation(session: Session, key: str) -> Citation | None:
     """Return the citation stored under ``key``, or None."""
     return session.execute(select(Citation).where(Citation.key == key)).scalar_one_or_none()
 
@@ -52,7 +59,7 @@ def get_or_create_citation(session: Session, key: str, kind: str, **values: Any)
     values
         Other columns of a new citation, such as ``doi`` or ``bibtex``
     """
-    citation = find_citation(session, key)
+    citation = _find_citation(session, key)
     if citation is not None:
         return citation
     try:
@@ -60,13 +67,13 @@ def get_or_create_citation(session: Session, key: str, kind: str, **values: Any)
             citation = Citation(key=key, kind=kind, **values)
             session.add(citation)
     except IntegrityError:
-        citation = find_citation(session, key)
+        citation = _find_citation(session, key)
         if citation is None:
             raise
     return citation
 
 
-def canonical_citation(session: Session, citation: Citation) -> Citation:
+def _canonical_citation(session: Session, citation: Citation) -> Citation:
     """
     Return the row that stands for a citation's work.
 
@@ -74,7 +81,7 @@ def canonical_citation(session: Session, citation: Citation) -> Citation:
     and the citation itself otherwise.
     """
     if citation.doi and not citation.key.startswith("doi:"):
-        target = find_citation(session, doi_key(citation.doi))
+        target = _find_citation(session, doi_key(citation.doi))
         if target is not None:
             return target
     return citation
@@ -105,7 +112,7 @@ def move_links(session: Session, source: Citation, target: Citation) -> None:
         session.execute(delete(table).where(table.c.citation_id == source.id))
 
 
-def link_dataset_citations(session: Session, dataset: Dataset) -> list[Citation]:
+def _link_dataset_citations(session: Session, dataset: Dataset) -> list[Citation]:
     """
     Record the citations of a dataset, computed from its metadata (see [climate_ref.citations.keys]).
 
@@ -130,7 +137,7 @@ def link_dataset_citations(session: Session, dataset: Dataset) -> list[Citation]
     }
     citations = []
     for key, kind in dataset_citation_keys(dataset.dataset_type, metadata):
-        citation = canonical_citation(session, get_or_create_citation(session, key, kind))
+        citation = _canonical_citation(session, get_or_create_citation(session, key, kind))
         session.flush()
         _link(session, dataset_citation, "dataset_id", dataset.id, citation.id)
         citations.append(citation)
@@ -145,7 +152,7 @@ def safely_link_dataset_citations(session: Session, dataset: Dataset) -> None:
     """
     try:
         with session.begin_nested():
-            link_dataset_citations(session, dataset)
+            _link_dataset_citations(session, dataset)
     except Exception:
         logger.opt(exception=True).warning(f"Could not record the citations of {dataset.slug}")
 
@@ -187,7 +194,7 @@ def ingest_execution_citations(
         for column, value in values.items():
             if value is not None and getattr(citation, column) is None:
                 setattr(citation, column, value)
-        citation = canonical_citation(session, citation)
+        citation = _canonical_citation(session, citation)
         session.flush()
         _link(session, execution_citation, "execution_id", execution_id, citation.id)
         citations.append(citation)

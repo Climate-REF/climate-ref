@@ -22,6 +22,14 @@ from typing import Any
 from climate_ref_core.citations import MODEL_DATA, REFERENCE_DATA
 from climate_ref_core.source_types import SourceDatasetType
 
+__all__ = [
+    "CMIP6_PREFIX",
+    "CMIP7_PREFIX",
+    "ESMVALTOOL_OBS_PREFIX",
+    "OBS_PREFIX",
+    "dataset_citation_keys",
+]
+
 CMIP7_PREFIX = "cmip7:"
 CMIP6_PREFIX = "cmip6:"
 OBS_PREFIX = "obs:"
@@ -46,54 +54,54 @@ def _activity_keys(
     return [f"{prefix}{'.'.join([activity, *rest])}" for activity in dict.fromkeys(activities)]  # type: ignore[list-item]
 
 
-def cmip7_keys(activity_id: Any, institution_id: Any, source_id: Any, experiment_id: Any) -> list[str]:
+def _cmip7_keys(activity_id: Any, institution_id: Any, source_id: Any, experiment_id: Any) -> list[str]:
     """
     Return the citation keys of a CMIP7 dataset, one per activity.
 
     Examples
     --------
-    >>> cmip7_keys("CMIP", "UKNCSP", "UKCM2-0-LL", "piControl")
+    >>> _cmip7_keys("CMIP", "UKNCSP", "UKCM2-0-LL", "piControl")
     ['cmip7:CMIP.UKNCSP.UKCM2-0-LL.piControl']
-    >>> cmip7_keys("C4MIP CDRMIP", "CSIRO", "ACCESS-ESM1-6", "esm-flat10")
+    >>> _cmip7_keys("C4MIP CDRMIP", "CSIRO", "ACCESS-ESM1-6", "esm-flat10")
     ['cmip7:C4MIP.CSIRO.ACCESS-ESM1-6.esm-flat10', 'cmip7:CDRMIP.CSIRO.ACCESS-ESM1-6.esm-flat10']
-    >>> cmip7_keys(None, "UKNCSP", "UKCM2-0-LL", "piControl")
+    >>> _cmip7_keys(None, "UKNCSP", "UKCM2-0-LL", "piControl")
     []
     """
     return _activity_keys(CMIP7_PREFIX, activity_id, institution_id, source_id, experiment_id)
 
 
-def cmip6_keys(activity_id: Any, institution_id: Any, source_id: Any, experiment_id: Any) -> list[str]:
+def _cmip6_keys(activity_id: Any, institution_id: Any, source_id: Any, experiment_id: Any) -> list[str]:
     """
     Return the citation keys of a CMIP6 dataset, one per activity.
 
     Examples
     --------
-    >>> cmip6_keys("C4MIP CDRMIP", "MPI-M", "MPI-ESM1-2-LR", "esm-1pctCO2")
+    >>> _cmip6_keys("C4MIP CDRMIP", "MPI-M", "MPI-ESM1-2-LR", "esm-1pctCO2")
     ['cmip6:C4MIP.MPI-M.MPI-ESM1-2-LR.esm-1pctCO2', 'cmip6:CDRMIP.MPI-M.MPI-ESM1-2-LR.esm-1pctCO2']
     """
     return _activity_keys(CMIP6_PREFIX, activity_id, institution_id, source_id, experiment_id)
 
 
-def obs_key(source_id: Any) -> list[str]:
+def _obs_key(source_id: Any) -> list[str]:
     """
     Return the citation key of an obs4MIPs, obs4REF or PMP climatology dataset.
 
     Examples
     --------
-    >>> obs_key("HadISST-1-1")
+    >>> _obs_key("HadISST-1-1")
     ['obs:HadISST-1-1']
     """
     source = _text(source_id)
     return [f"{OBS_PREFIX}{source}"] if source else []
 
 
-def esmvaltool_reference_key(project: Any, source_id: Any) -> list[str]:
+def _esmvaltool_reference_key(project: Any, source_id: Any) -> list[str]:
     """
     Return the citation key of an ESMValTool reference dataset.
 
     Examples
     --------
-    >>> esmvaltool_reference_key("OBS6", "ERA5")
+    >>> _esmvaltool_reference_key("OBS6", "ERA5")
     ['esmvaltool-obs:OBS6.ERA5']
     """
     project, source = _text(project), _text(source_id)
@@ -113,16 +121,16 @@ def _model_keys(compute: Callable[..., list[str]]) -> Callable[[Mapping[str, Any
 
 
 def _obs_keys(metadata: Mapping[str, Any]) -> list[str]:
-    return obs_key(metadata.get("source_id"))
+    return _obs_key(metadata.get("source_id"))
 
 
 def _esmvaltool_keys(metadata: Mapping[str, Any]) -> list[str]:
-    return esmvaltool_reference_key(metadata.get("project"), metadata.get("source_id"))
+    return _esmvaltool_reference_key(metadata.get("project"), metadata.get("source_id"))
 
 
 _DATASET_KEYS: dict[SourceDatasetType, tuple[str, Callable[[Mapping[str, Any]], list[str]]]] = {
-    SourceDatasetType.CMIP7: (MODEL_DATA, _model_keys(cmip7_keys)),
-    SourceDatasetType.CMIP6: (MODEL_DATA, _model_keys(cmip6_keys)),
+    SourceDatasetType.CMIP7: (MODEL_DATA, _model_keys(_cmip7_keys)),
+    SourceDatasetType.CMIP6: (MODEL_DATA, _model_keys(_cmip6_keys)),
     SourceDatasetType.obs4MIPs: (REFERENCE_DATA, _obs_keys),
     SourceDatasetType.obs4REF: (REFERENCE_DATA, _obs_keys),
     SourceDatasetType.PMPClimatology: (REFERENCE_DATA, _obs_keys),

@@ -15,7 +15,7 @@ from climate_ref_esmvaltool.diagnostics.regional_historical_changes import (
     RegionalHistoricalTimeSeries,
     _region_to_filename,
 )
-from climate_ref_esmvaltool.provenance import ESMVALCORE, ESMVALTOOL, ESMVALTOOL_RUN, staged_input_links
+from climate_ref_esmvaltool.provenance import ESMVALCORE, ESMVALTOOL, ESMVALTOOL_RUN, _staged_input_links
 from climate_ref_esmvaltool.recipe import _ESMVALCORE_COMMIT, _ESMVALTOOL_COMMIT, _RECIPES_REGISTRY_NAME
 from climate_ref_esmvaltool.types import Recipe
 from prov.model import ProvDocument
@@ -676,7 +676,7 @@ def _write_esmvaltool_run(
     rows = definition.datasets[SourceDatasetType.CMIP6].datasets
     tas = rows[rows["variable_id"] == "tas"].iloc[0]
     staged = staged or next(
-        link for link, source in staged_input_links(definition.datasets).items() if source == tas["path"]
+        link for link, source in _staged_input_links(definition.datasets).items() if source == tas["path"]
     )
     session = output / "executions" / _SESSION
     preproc = f"executions/{_SESSION}/preproc/diag/tas/tas.nc"
@@ -1218,7 +1218,7 @@ def test_provenance_document_staged_where_staging_no_longer_links(metric_definit
     rows = definition.datasets[SourceDatasetType.CMIP6].datasets
     tas_path = rows[rows["variable_id"] == "tas"].iloc[0]["path"]
     old_staged = f"climate_data/CMIP6/OLD LAYOUT/{Path(tas_path).name}"
-    assert old_staged not in staged_input_links(definition.datasets)
+    assert old_staged not in _staged_input_links(definition.datasets)
     paths = _write_esmvaltool_run(definition, staged=old_staged)
     if link:
         definition.to_output_path(old_staged).parent.mkdir(parents=True)

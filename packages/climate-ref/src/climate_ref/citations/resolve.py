@@ -55,19 +55,24 @@ from climate_ref_core.citations import (
     split_bibtex,
 )
 
-USER_AGENT = f"climate-ref/{__version__} (+https://github.com/Climate-REF/climate-ref)"
+__all__ = [
+    "ResolveSummary",
+    "resolve_citations",
+]
+
+_USER_AGENT = f"climate-ref/{__version__} (+https://github.com/Climate-REF/climate-ref)"
 """User-Agent of every request, naming only the software."""
 
-CMIP7_API_URL = "https://cmip7-citations.ceda.ac.uk/api/citation/"
+_CMIP7_API_URL = "https://cmip7-citations.ceda.ac.uk/api/citation/"
 """Records of the CMIP7 citation service, as ``<url>CMIP7.<key>?format=json``."""
 
-CMIP7_LANDING_URL = "https://cmip7-citations.ceda.ac.uk/citation/"
+_CMIP7_LANDING_URL = "https://cmip7-citations.ceda.ac.uk/citation/"
 """Landing pages of the CMIP7 citation service, as ``<url><record title>``."""
 
-CMIP7_PUBLISHER = "STFC"
+_CMIP7_PUBLISHER = "STFC"
 """Publisher of CMIP7 citation records, as their DOIs name it."""
 
-CMIP6_API_URL = "https://cera-www.dkrz.de/ui/cerarest/exportcmip6"
+_CMIP6_API_URL = "https://cera-www.dkrz.de/ui/cerarest/exportcmip6"
 """
 CMIP6 citations at DKRZ, as ``<url>?input=CMIP6.<key>``.
 
@@ -75,26 +80,26 @@ It redirects to the current address of the service, and the old address
 ``https://cera-www.dkrz.de/WDCC/ui/cerasearch/cerarest/exportcmip6`` redirects to it.
 """
 
-DOI_URL = "https://doi.org/"
+_DOI_URL = "https://doi.org/"
 """DOI resolver, which returns CSL-JSON or BibTeX for a DOI by content negotiation."""
 
-ZENODO_RECORDS_URL = "https://zenodo.org/api/records"
+_ZENODO_RECORDS_URL = "https://zenodo.org/api/records"
 """Search of Zenodo records, for the DOI of a software release."""
 
-CSL_JSON = "application/vnd.citationstyles.csl+json"
-BIBTEX = "application/x-bibtex"
+_CSL_JSON = "application/vnd.citationstyles.csl+json"
+_BIBTEX = "application/x-bibtex"
 
-DEFAULT_TIMEOUT = (10.0, 30.0)
+_DEFAULT_TIMEOUT = (10.0, 30.0)
 """Seconds to wait for a connection and for a response."""
 
-DEFAULT_WORKERS = 4
+_DEFAULT_WORKERS = 4
 """How many lookups run at once, to be polite to the services."""
 
-Timeout = float | tuple[float, float]
+_Timeout = float | tuple[float, float]
 
 
 @frozen
-class Resolution:
+class _Resolution:
     """What a lookup found for a citation key."""
 
     found: bool = True
@@ -110,13 +115,13 @@ class Resolution:
     bibtex: str | None = None
 
 
-NOT_FOUND = Resolution(found=False)
+_NOT_FOUND = _Resolution(found=False)
 
 
-def http_session() -> requests.Session:
+def _http_session() -> requests.Session:
     """Return a session that names climate-ref in its User-Agent."""
     session = requests.Session()
-    session.headers["User-Agent"] = USER_AGENT
+    session.headers["User-Agent"] = _USER_AGENT
     return session
 
 
@@ -126,12 +131,12 @@ def _packaged(name: str) -> dict[str, Any]:
     return yaml.safe_load(text) or {}
 
 
-def reference_data_citations() -> dict[str, dict[str, dict[str, str]]]:
+def _reference_data_citations() -> dict[str, dict[str, dict[str, str]]]:
     """Return the packaged citations of reference data, by registry family and ``source_id``."""
     return _packaged("reference_data.yaml")
 
 
-def software_citations() -> dict[str, dict[str, Any]]:
+def _software_citations() -> dict[str, dict[str, Any]]:
     """Return the packaged citations of software, by name."""
     return _packaged("software.yaml")
 
@@ -147,7 +152,7 @@ def _year(text: Any) -> list[int] | None:
     return [when.year, when.month, when.day]
 
 
-def fetch_doi(http: requests.Session, doi: str, timeout: Timeout = DEFAULT_TIMEOUT) -> Resolution:
+def _fetch_doi(http: requests.Session, doi: str, timeout: _Timeout = _DEFAULT_TIMEOUT) -> _Resolution:
     """
     Look up a DOI at doi.org, for its CSL-JSON and BibTeX.
 
@@ -163,7 +168,7 @@ def fetch_doi(http: requests.Session, doi: str, timeout: Timeout = DEFAULT_TIMEO
     Returns
     -------
     :
-        What doi.org knows, or :data:`NOT_FOUND` for a DOI it does not know
+        What doi.org knows, or :data:`_NOT_FOUND` for a DOI it does not know
 
     Raises
     ------
@@ -173,18 +178,18 @@ def fetch_doi(http: requests.Session, doi: str, timeout: Timeout = DEFAULT_TIMEO
     normalised = normalise_doi(doi)
     if normalised is None:
         raise ValueError(f"Not a DOI: {doi!r}")
-    url = f"{DOI_URL}{normalised}"
-    response = http.get(url, headers={"Accept": CSL_JSON}, timeout=timeout)
+    url = f"{_DOI_URL}{normalised}"
+    response = http.get(url, headers={"Accept": _CSL_JSON}, timeout=timeout)
     if response.status_code == requests.codes.not_found:
-        return NOT_FOUND
+        return _NOT_FOUND
     response.raise_for_status()
     csl = response.json()
-    response = http.get(url, headers={"Accept": BIBTEX}, timeout=timeout)
+    response = http.get(url, headers={"Accept": _BIBTEX}, timeout=timeout)
     response.raise_for_status()
     response.encoding = response.encoding or "utf-8"
     bibtex = response.text.strip() or None
     title = csl.get("title")
-    return Resolution(
+    return _Resolution(
         doi=normalised,
         url=url,
         title=title[0] if isinstance(title, list) and title else title,
@@ -202,7 +207,7 @@ def _party_name(party: Mapping[str, Any]) -> dict[str, str] | None:
     return {"family": family, "given": given} if given else {"family": family}
 
 
-def cmip7_csl(record: Mapping[str, Any], url: str) -> dict[str, Any]:
+def _cmip7_csl(record: Mapping[str, Any], url: str) -> dict[str, Any]:
     """
     Build CSL-JSON from a record of the CMIP7 citation service, for a record without a DOI.
 
@@ -219,7 +224,7 @@ def cmip7_csl(record: Mapping[str, Any], url: str) -> dict[str, Any]:
         "id": record.get("id") or record.get("title"),
         "title": record.get("title"),
         "author": authors,
-        "publisher": CMIP7_PUBLISHER,
+        "publisher": _CMIP7_PUBLISHER,
         "URL": url,
     }
     if record.get("version") is not None:
@@ -232,7 +237,7 @@ def cmip7_csl(record: Mapping[str, Any], url: str) -> dict[str, Any]:
     return csl
 
 
-def resolve_cmip7(http: requests.Session, name: str, timeout: Timeout = DEFAULT_TIMEOUT) -> Resolution:
+def _resolve_cmip7(http: requests.Session, name: str, timeout: _Timeout = _DEFAULT_TIMEOUT) -> _Resolution:
     """
     Look up a CMIP7 citation in the CMIP7 citation service.
 
@@ -250,20 +255,20 @@ def resolve_cmip7(http: requests.Session, name: str, timeout: Timeout = DEFAULT_
     :
         The DOI's details if the record has a DOI.
         Otherwise the record's landing page, title, version and authors, without a DOI.
-        :data:`NOT_FOUND` if there is no record yet.
+        :data:`_NOT_FOUND` if there is no record yet.
     """
-    response = http.get(f"{CMIP7_API_URL}CMIP7.{name}", params={"format": "json"}, timeout=timeout)
+    response = http.get(f"{_CMIP7_API_URL}CMIP7.{name}", params={"format": "json"}, timeout=timeout)
     if response.status_code == requests.codes.not_found:
-        return NOT_FOUND
+        return _NOT_FOUND
     response.raise_for_status()
     record = response.json()
     title = record.get("title") or f"CMIP7.{name}"
     version = str(record["version"]) if record.get("version") is not None else None
     doi = normalise_doi(record.get("doi_url"))
     if doi is not None:
-        found = fetch_doi(http, doi, timeout)
+        found = _fetch_doi(http, doi, timeout)
         if found.found:
-            return Resolution(
+            return _Resolution(
                 doi=doi,
                 url=found.url,
                 title=found.title or title,
@@ -271,9 +276,9 @@ def resolve_cmip7(http: requests.Session, name: str, timeout: Timeout = DEFAULT_
                 csl=found.csl,
                 bibtex=found.bibtex,
             )
-    url = f"{CMIP7_LANDING_URL}{title}"
-    csl = cmip7_csl(record, url)
-    return Resolution(
+    url = f"{_CMIP7_LANDING_URL}{title}"
+    csl = _cmip7_csl(record, url)
+    return _Resolution(
         url=url,
         title=title,
         version=version,
@@ -282,7 +287,7 @@ def resolve_cmip7(http: requests.Session, name: str, timeout: Timeout = DEFAULT_
     )
 
 
-def cmip6_csl(record: Mapping[str, Any], url: str) -> dict[str, Any]:
+def _cmip6_csl(record: Mapping[str, Any], url: str) -> dict[str, Any]:
     """Build CSL-JSON from a record of the CMIP6 citation service, for a record without a DOI."""
     authors = []
     for creator in record.get("creators") or []:
@@ -305,7 +310,7 @@ def cmip6_csl(record: Mapping[str, Any], url: str) -> dict[str, Any]:
     return csl
 
 
-def resolve_cmip6(http: requests.Session, name: str, timeout: Timeout = DEFAULT_TIMEOUT) -> Resolution:
+def _resolve_cmip6(http: requests.Session, name: str, timeout: _Timeout = _DEFAULT_TIMEOUT) -> _Resolution:
     """
     Look up a CMIP6 citation in the CMIP6 citation service at DKRZ.
 
@@ -323,11 +328,11 @@ def resolve_cmip6(http: requests.Session, name: str, timeout: Timeout = DEFAULT_
     :
         The DOI's details if the citation has a DOI,
         otherwise its landing page, title and authors without a DOI,
-        or :data:`NOT_FOUND` if the service does not know it.
+        or :data:`_NOT_FOUND` if the service does not know it.
     """
-    response = http.get(CMIP6_API_URL, params={"input": f"CMIP6.{name}"}, timeout=timeout)
+    response = http.get(_CMIP6_API_URL, params={"input": f"CMIP6.{name}"}, timeout=timeout)
     if response.status_code == requests.codes.not_found:
-        return NOT_FOUND
+        return _NOT_FOUND
     response.raise_for_status()
     record = response.json()
     identifier = record.get("identifier") or {}
@@ -336,19 +341,19 @@ def resolve_cmip6(http: requests.Session, name: str, timeout: Timeout = DEFAULT_
     if str(identifier.get("identifierType", "")).upper() == "DOI":
         doi = normalise_doi(identifier.get("id"))
         if doi is not None:
-            found = fetch_doi(http, doi, timeout)
+            found = _fetch_doi(http, doi, timeout)
             if found.found:
                 return found
     url = identifier.get("id") if identifier.get("identifierType") == "URL" else None
-    csl = cmip6_csl(record, url or "")
+    csl = _cmip6_csl(record, url or "")
     if not url:
         csl.pop("URL")
-    return Resolution(url=url, title=title, csl=csl, bibtex=csl_to_bibtex(f"{CMIP6_PREFIX}{name}", csl))
+    return _Resolution(url=url, title=title, csl=csl, bibtex=csl_to_bibtex(f"{CMIP6_PREFIX}{name}", csl))
 
 
-def resolve_listed(
-    http: requests.Session, entry: Mapping[str, str] | None, key: str, timeout: Timeout = DEFAULT_TIMEOUT
-) -> Resolution | None:
+def _resolve_listed(
+    http: requests.Session, entry: Mapping[str, str] | None, key: str, timeout: _Timeout = _DEFAULT_TIMEOUT
+) -> _Resolution | None:
     """
     Resolve a citation from a packaged entry with a ``doi`` or ``bibtex``.
 
@@ -360,11 +365,11 @@ def resolve_listed(
     if not entry:
         return None
     if entry.get("doi"):
-        return fetch_doi(http, entry["doi"], timeout)
+        return _fetch_doi(http, entry["doi"], timeout)
     if entry.get("bibtex"):
         bibtex = split_bibtex(entry["bibtex"])
         if bibtex:
-            return Resolution(
+            return _Resolution(
                 title=bibtex_field(bibtex[0], "title"),
                 url=bibtex_field(bibtex[0], "url"),
                 bibtex="\n\n".join(bibtex),
@@ -374,13 +379,13 @@ def resolve_listed(
 
 
 def _zenodo_release_doi(
-    http: requests.Session, concept: str, version: str, timeout: Timeout = DEFAULT_TIMEOUT
+    http: requests.Session, concept: str, version: str, timeout: _Timeout = _DEFAULT_TIMEOUT
 ) -> str | None:
     """Return the DOI of the Zenodo release of a version of a project, or None if there is none."""
     plain = version.removeprefix("v")
     query = f'conceptrecid:"{concept}" AND (metadata.version:"{plain}" OR metadata.version:"v{plain}")'
     response = http.get(
-        ZENODO_RECORDS_URL, params={"q": query, "all_versions": "true", "size": "5"}, timeout=timeout
+        _ZENODO_RECORDS_URL, params={"q": query, "all_versions": "true", "size": "5"}, timeout=timeout
     )
     response.raise_for_status()
     for hit in response.json().get("hits", {}).get("hits", []):
@@ -390,7 +395,7 @@ def _zenodo_release_doi(
 
 
 def _software_entry(name: str) -> Mapping[str, Any] | None:
-    known = software_citations()
+    known = _software_citations()
     if name in known:
         return known[name]
     for project, entry in known.items():
@@ -399,9 +404,9 @@ def _software_entry(name: str) -> Mapping[str, Any] | None:
     return None
 
 
-def resolve_software(
-    http: requests.Session, name_version: str, timeout: Timeout = DEFAULT_TIMEOUT
-) -> Resolution | None:
+def _resolve_software(
+    http: requests.Session, name_version: str, timeout: _Timeout = _DEFAULT_TIMEOUT
+) -> _Resolution | None:
     """
     Look up the citation of a software release.
 
@@ -428,9 +433,9 @@ def resolve_software(
     if version and entry.get("zenodo_concept"):
         release = _zenodo_release_doi(http, str(entry["zenodo_concept"]), version, timeout)
         if release is not None:
-            found = fetch_doi(http, release, timeout)
+            found = _fetch_doi(http, release, timeout)
             if found.found:
-                return Resolution(
+                return _Resolution(
                     doi=found.doi,
                     url=found.url,
                     title=found.title,
@@ -438,42 +443,44 @@ def resolve_software(
                     csl=found.csl,
                     bibtex=found.bibtex,
                 )
-    found = fetch_doi(http, str(entry["doi"]), timeout)
+    found = _fetch_doi(http, str(entry["doi"]), timeout)
     if not found.found:
-        return NOT_FOUND
+        return _NOT_FOUND
     csl = {**(found.csl or {}), "version": version} if version else found.csl
     bibtex = found.bibtex
     if bibtex and version:
         bibtex = set_bibtex_field(split_bibtex(bibtex)[0], "version", version)
     # The project's DOI does not identify this version, so the citation gets no DOI of its own
-    return Resolution(
+    return _Resolution(
         url=found.url, title=found.title or name, version=version or None, csl=csl, bibtex=bibtex
     )
 
 
-def _resolve_obs(http: requests.Session, name: str, timeout: Timeout) -> Resolution | None:
-    entry = reference_data_citations().get("obs", {}).get(name)
-    return resolve_listed(http, entry, f"{OBS_PREFIX}{name}", timeout)
+def _resolve_obs(http: requests.Session, name: str, timeout: _Timeout) -> _Resolution | None:
+    entry = _reference_data_citations().get("obs", {}).get(name)
+    return _resolve_listed(http, entry, f"{OBS_PREFIX}{name}", timeout)
 
 
-def _resolve_esmvaltool_obs(http: requests.Session, name: str, timeout: Timeout) -> Resolution | None:
+def _resolve_esmvaltool_obs(http: requests.Session, name: str, timeout: _Timeout) -> _Resolution | None:
     _, _, source_id = name.partition(".")
-    entry = reference_data_citations().get("esmvaltool-obs", {}).get(source_id)
-    return resolve_listed(http, entry, f"{ESMVALTOOL_OBS_PREFIX}{name}", timeout)
+    entry = _reference_data_citations().get("esmvaltool-obs", {}).get(source_id)
+    return _resolve_listed(http, entry, f"{ESMVALTOOL_OBS_PREFIX}{name}", timeout)
 
 
-_RESOLVERS: dict[str, Callable[[requests.Session, str, Timeout], Resolution | None]] = {
-    CMIP7_PREFIX: resolve_cmip7,
-    CMIP6_PREFIX: resolve_cmip6,
-    "doi:": fetch_doi,
-    "software:": resolve_software,
+_RESOLVERS: dict[str, Callable[[requests.Session, str, _Timeout], _Resolution | None]] = {
+    CMIP7_PREFIX: _resolve_cmip7,
+    CMIP6_PREFIX: _resolve_cmip6,
+    "doi:": _fetch_doi,
+    "software:": _resolve_software,
     OBS_PREFIX: _resolve_obs,
     ESMVALTOOL_OBS_PREFIX: _resolve_esmvaltool_obs,
 }
 """The lookup of each kind of key, by the key's prefix."""
 
 
-def resolve_key(http: requests.Session, key: str, timeout: Timeout = DEFAULT_TIMEOUT) -> Resolution | None:
+def _resolve_key(
+    http: requests.Session, key: str, timeout: _Timeout = _DEFAULT_TIMEOUT
+) -> _Resolution | None:
     """
     Look up a citation key in the service that knows it.
 
@@ -490,7 +497,7 @@ def resolve_key(http: requests.Session, key: str, timeout: Timeout = DEFAULT_TIM
 
 def _fill(
     citation: Citation,
-    resolution: Resolution,
+    resolution: _Resolution,
     when: datetime.datetime,
     columns: tuple[str, ...] = ("doi", "url", "title", "version", "csl", "bibtex"),
 ) -> None:
@@ -501,15 +508,16 @@ def _fill(
     citation.resolved_at = when
 
 
-def apply_resolution(
-    session: Session, citation: Citation, resolution: Resolution, when: datetime.datetime | None = None
+def _apply_resolution(
+    session: Session, citation: Citation, resolution: _Resolution, when: datetime.datetime | None = None
 ) -> Citation:
     """
     Store what a lookup found.
 
     A key that turns out to have a DOI is stored under ``doi:<doi>``, creating that row if needed,
     and its dataset and execution links move there.
-    The row of the key keeps the DOI, as an alias (see [climate_ref.citations.store.canonical_citation]).
+    The row of the key keeps the DOI, as an alias
+    (see ``_canonical_citation`` in [climate_ref.citations.store]).
 
     Parameters
     ----------
@@ -570,7 +578,7 @@ class ResolveSummary:
     """Lookups that failed, such as on a timeout, which are tried again on the next run."""
 
 
-def select_unresolved(refresh: bool = False) -> Select[tuple[int, str]]:
+def _select_unresolved(refresh: bool = False) -> Select[tuple[int, str]]:
     """
     Select the citations to look up: those never looked up, and with ``refresh`` those without a DOI.
     """
@@ -584,9 +592,9 @@ def resolve_citations(  # noqa: PLR0913
     session: Session,
     *,
     refresh: bool = False,
-    workers: int = DEFAULT_WORKERS,
-    timeout: Timeout = DEFAULT_TIMEOUT,
-    session_factory: Callable[[], requests.Session] = http_session,
+    workers: int = _DEFAULT_WORKERS,
+    timeout: _Timeout = _DEFAULT_TIMEOUT,
+    session_factory: Callable[[], requests.Session] = _http_session,
     progress: Callable[[str, str], None] | None = None,
 ) -> ResolveSummary:
     """
@@ -620,7 +628,7 @@ def resolve_citations(  # noqa: PLR0913
         Counts of what was found
     """
     own_transactions = not session.in_transaction()
-    rows = session.execute(select_unresolved(refresh)).all()
+    rows = session.execute(_select_unresolved(refresh)).all()
     if own_transactions:
         # End the transaction the read began, so that each result is committed on its own
         session.commit()
@@ -629,13 +637,13 @@ def resolve_citations(  # noqa: PLR0913
     opened: list[requests.Session] = []
     lock = threading.Lock()
 
-    def look_up(key: str) -> Resolution | None:
+    def look_up(key: str) -> _Resolution | None:
         http = getattr(local, "http", None)
         if http is None:
             http = local.http = session_factory()
             with lock:
                 opened.append(http)
-        return resolve_key(http, key, timeout)
+        return _resolve_key(http, key, timeout)
 
     try:
         with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
@@ -670,7 +678,7 @@ def _store(  # noqa: PLR0911
             citation = session.get(Citation, citation_id)
             if citation is None:  # Removed while it was looked up
                 return "unknown"
-            stored = apply_resolution(session, citation, resolution)
+            stored = _apply_resolution(session, citation, resolution)
             merged = stored.id != citation.id
     except Exception:
         logger.exception(f"Could not store the citation {key}")

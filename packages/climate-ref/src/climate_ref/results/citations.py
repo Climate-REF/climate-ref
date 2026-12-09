@@ -50,6 +50,12 @@ from climate_ref.results.values import select_value_execution_ids
 from climate_ref_core.citations import KIND_FIELD, SOFTWARE, set_bibtex_field
 from climate_ref_core.provenance import software_name
 
+__all__ = [
+    "CitationCollection",
+    "CitationItem",
+    "CitationsReader",
+]
+
 
 @attrs.frozen(kw_only=True)
 class CitationItem:

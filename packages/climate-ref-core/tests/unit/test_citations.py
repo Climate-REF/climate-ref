@@ -12,21 +12,21 @@ from climate_ref_core.citations import (
     REFERENCE_DATA,
     SOFTWARE,
     CitationEntry,
+    _execution_citations,
+    _write_citations,
     bibtex_field,
     doi_key,
-    execution_citations,
     merge_citations,
     normalise_doi,
     parse_citations,
     read_citations,
     split_bibtex,
     without_esgf_data,
-    write_citations,
 )
 from climate_ref_core.datasets import DatasetCollection, ExecutionDatasetCollection, SourceDatasetType
 from climate_ref_core.diagnostics import DataRequirement, Diagnostic, ExecutionDefinition
 from climate_ref_core.diagnostics import ExecutionResult as Result
-from climate_ref_core.provenance import ExecutionProvenance, ProvenanceStep, ref_version
+from climate_ref_core.provenance import ExecutionProvenance, ProvenanceStep, ref_agent
 from climate_ref_core.providers import DiagnosticProvider
 from climate_ref_core.pycmec.output import CMECOutput, OutputCV
 
@@ -218,7 +218,7 @@ class TestParseAndFilter:
     def test_write_and_read(self, tmp_path):
         entries = merge_citations(parse_citations(ILAMB_BIBTEX, REFERENCE_DATA))
 
-        assert write_citations(tmp_path / "out", entries) == CITATIONS_FILE
+        assert _write_citations(tmp_path / "out", entries) == CITATIONS_FILE
         assert read_citations(tmp_path / "out" / CITATIONS_FILE) == entries
 
 
@@ -269,7 +269,7 @@ class TestExecutionCitations:
     def test_software_references_and_extras(self, definition):
         extra = parse_citations(ILAMB_BIBTEX, REFERENCE_DATA)
 
-        entries = execution_citations(definition, {"tool==2.0", "climate-ref==1.0"}, extra)
+        entries = _execution_citations(definition, {"tool==2.0", "climate-ref==1.0"}, extra)
 
         assert [(entry.index_key, entry.kind) for entry in entries] == [
             ("software:climate-ref==1.0", SOFTWARE),
@@ -300,13 +300,13 @@ class TestExecutionCitations:
         # The build step only repackages results, so the versions it ran are not credited twice
         assert {key for key in keys if key.startswith("software:")} == {
             "software:climate-ref-cited==1.0",
-            f"software:climate-ref=={ref_version()}",
+            f"software:{ref_agent()}",
             "software:tool==2.0",
         }
         assert {"doi:10.1000/provider", "doi:10.1000/diagnostic", "doi:10.5194/gmd-13-1179-2020"} <= keys
 
     def test_failure_does_not_fail_the_result(self, definition, mocker):
-        mocker.patch("climate_ref_core.diagnostics.write_citations", side_effect=OSError("disk full"))
+        mocker.patch("climate_ref_core.diagnostics._write_citations", side_effect=OSError("disk full"))
         output, metric = _bundles()
 
         result = Result.build_from_output_bundle(

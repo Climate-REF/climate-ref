@@ -36,15 +36,15 @@ from climate_ref_core.output_files import (
 )
 from climate_ref_core.paths import safe_path
 from climate_ref_core.provenance import (
-    COMMIT_PLACEHOLDER,
-    ENVIRONMENT_PLACEHOLDER,
-    FRAGMENT_PLACEHOLDER,
+    _COMMIT_PLACEHOLDER,
+    _ENVIRONMENT_PLACEHOLDER,
+    _FRAGMENT_PLACEHOLDER,
+    _RUN_FRAGMENT,
+    _RUN_RECORD,
+    _TIME_PLACEHOLDER,
+    _UUID_PLACEHOLDER,
     PROVENANCE_DOCUMENT,
-    RUN_FRAGMENT,
-    RUN_RECORD,
     STEP_LOG,
-    TIME_PLACEHOLDER,
-    UUID_PLACEHOLDER,
     VERSION_PLACEHOLDER,
 )
 from climate_ref_core.software_environment import ENVIRONMENT_FILE
@@ -111,11 +111,11 @@ so the native set leaves it out, and a replay builds a document whose environmen
 
 # Step-log fields that change on every run, redacted so that the native digests are deterministic.
 _REDACTED_STEP_LOG_FIELDS: dict[str, str] = {
-    "started": TIME_PLACEHOLDER,
-    "ended": TIME_PLACEHOLDER,
-    "environment": ENVIRONMENT_PLACEHOLDER,
-    RUN_RECORD: UUID_PLACEHOLDER,
-    RUN_FRAGMENT: FRAGMENT_PLACEHOLDER,
+    "started": _TIME_PLACEHOLDER,
+    "ended": _TIME_PLACEHOLDER,
+    "environment": _ENVIRONMENT_PLACEHOLDER,
+    _RUN_RECORD: _UUID_PLACEHOLDER,
+    _RUN_FRAGMENT: _FRAGMENT_PLACEHOLDER,
 }
 
 # The output bundle's lowercase provenance block, the only place provenance artefact keys live.
@@ -228,7 +228,7 @@ def _redact_step_record(record: dict[str, object]) -> None:
         record["tools"] = [_redact_version(value) if isinstance(value, str) else value for value in tools]
     commits = record.get("commits")
     if isinstance(commits, dict):
-        record["commits"] = dict.fromkeys(commits, COMMIT_PLACEHOLDER)
+        record["commits"] = dict.fromkeys(commits, _COMMIT_PLACEHOLDER)
     activities = record.get("activities")
     if isinstance(activities, list):
         for activity in activities:

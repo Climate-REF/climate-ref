@@ -9,7 +9,7 @@ import requests
 from requests.adapters import BaseAdapter
 from requests.structures import CaseInsensitiveDict
 
-from climate_ref.citations.resolve import http_session
+from climate_ref.citations.resolve import _http_session
 
 
 class RecordedAdapter(BaseAdapter):
@@ -84,7 +84,7 @@ def recorded() -> RecordedAdapter:
 @pytest.fixture
 def http(recorded: RecordedAdapter) -> requests.Session:
     """An HTTP session, as the resolver makes it, that answers from :func:`recorded`."""
-    session = http_session()
+    session = _http_session()
     session.mount("https://", recorded)
     session.mount("http://", recorded)
     return session

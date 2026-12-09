@@ -39,6 +39,27 @@ from attrs import frozen
 if TYPE_CHECKING:
     from climate_ref_core.diagnostics import ExecutionDefinition
 
+__all__ = [
+    "CITATIONS_FILE",
+    "CITATION_KINDS",
+    "KIND_FIELD",
+    "METHOD",
+    "MODEL_DATA",
+    "REFERENCE_DATA",
+    "SOFTWARE",
+    "CitationEntry",
+    "bibtex_field",
+    "doi_key",
+    "merge_citations",
+    "normalise_doi",
+    "parse_citations",
+    "read_citations",
+    "set_bibtex_field",
+    "software_key",
+    "split_bibtex",
+    "without_esgf_data",
+]
+
 CITATIONS_FILE = "citations.bib"
 """File in the output directory that holds the execution's citations as BibTeX."""
 
@@ -60,7 +81,7 @@ METHOD = "method"
 CITATION_KINDS: tuple[str, ...] = (SOFTWARE, METHOD, MODEL_DATA, REFERENCE_DATA)
 """Every kind of citation, in the order they are listed."""
 
-ESGF_DOI_PREFIX = "10.22033/esgf"
+_ESGF_DOI_PREFIX = "10.22033/esgf"
 """
 Prefix of the DOIs of data published on ESGF, such as CMIP6 model output.
 
@@ -428,10 +449,10 @@ def parse_citations(text: str, default_kind: str = METHOD) -> list[CitationEntry
     return entries
 
 
-def is_esgf_data(entry: CitationEntry) -> bool:
-    """Whether an entry cites data published on ESGF, whose DOI starts with :data:`ESGF_DOI_PREFIX`."""
+def _is_esgf_data(entry: CitationEntry) -> bool:
+    """Whether an entry cites data published on ESGF, whose DOI starts with :data:`_ESGF_DOI_PREFIX`."""
     doi = entry.doi
-    return doi is not None and doi.startswith(ESGF_DOI_PREFIX)
+    return doi is not None and doi.startswith(_ESGF_DOI_PREFIX)
 
 
 def without_esgf_data(entries: Iterable[CitationEntry]) -> list[CitationEntry]:
@@ -441,7 +462,7 @@ def without_esgf_data(entries: Iterable[CitationEntry]) -> list[CitationEntry]:
     The REF cites its input datasets itself, from the datasets an execution used,
     so tools that cite them too would only add a second, possibly different, citation.
     """
-    return [entry for entry in entries if not is_esgf_data(entry)]
+    return [entry for entry in entries if not _is_esgf_data(entry)]
 
 
 def merge_citations(entries: Iterable[CitationEntry]) -> list[CitationEntry]:
@@ -458,12 +479,12 @@ def merge_citations(entries: Iterable[CitationEntry]) -> list[CitationEntry]:
     return sorted(unique.values(), key=lambda entry: (order.get(entry.kind, len(order)), entry.index_key))
 
 
-def format_citations(entries: Iterable[CitationEntry]) -> str:
+def _format_citations(entries: Iterable[CitationEntry]) -> str:
     """Return entries as the text of a BibTeX file."""
     return "".join(f"{entry.bibtex}\n\n" for entry in entries)
 
 
-def execution_citations(
+def _execution_citations(
     definition: ExecutionDefinition,
     credited: Iterable[str],
     extra: Sequence[CitationEntry] = (),
@@ -497,7 +518,7 @@ def execution_citations(
     return merge_citations(entries)
 
 
-def write_citations(directory: Path, entries: Iterable[CitationEntry]) -> str:
+def _write_citations(directory: Path, entries: Iterable[CitationEntry]) -> str:
     """
     Write entries to :data:`CITATIONS_FILE` in ``directory``.
 
@@ -507,10 +528,10 @@ def write_citations(directory: Path, entries: Iterable[CitationEntry]) -> str:
         Path of the file relative to ``directory``
     """
     directory.mkdir(parents=True, exist_ok=True)
-    (directory / CITATIONS_FILE).write_text(format_citations(entries), encoding="utf-8")
+    (directory / CITATIONS_FILE).write_text(_format_citations(entries), encoding="utf-8")
     return CITATIONS_FILE
 
 
 def read_citations(path: Path) -> list[CitationEntry]:
-    """Read the entries of a citations file written by :func:`write_citations`."""
+    """Read the entries of an execution's citations file (:data:`CITATIONS_FILE`)."""
     return parse_citations(path.read_text(encoding="utf-8"))

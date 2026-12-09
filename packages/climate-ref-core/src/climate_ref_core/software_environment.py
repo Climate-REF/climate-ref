@@ -11,7 +11,7 @@ An environment is identified by a portable reference:
   by ``software:python/<hash of the installed distributions>`` (:func:`python_environment`).
 
 The worker writes a snapshot of each environment into the execution's output directory
-(:data:`ENVIRONMENT_FILE`, :func:`record_environment`), so a result built later or elsewhere,
+(:data:`ENVIRONMENT_FILE`), so a result built later or elsewhere,
 on reingest for example, still describes the environment that ran.
 
 This module imports nothing from climate-ref-core,
@@ -36,19 +36,27 @@ from urllib.parse import unquote, urlparse
 import attrs
 from loguru import logger
 
+__all__ = [
+    "ENVIRONMENT_FILE",
+    "SoftwareEnvironment",
+    "conda_environment",
+    "distribution_commit",
+    "python_environment",
+]
+
 ENVIRONMENT_FILE = "ref_environment.json"
 """
 File in the output directory that holds a snapshot of each environment the execution's tools ran in,
 keyed by the environment's reference (see :meth:`SoftwareEnvironment.to_record`).
 """
 
-CONDA_PREFIX = "software:conda/"
+_CONDA_PREFIX = "software:conda/"
 """Prefix of the references of conda environments, followed by the environment directory's name."""
 
-PYTHON_PREFIX = "software:python/"
+_PYTHON_PREFIX = "software:python/"
 """Prefix of the references of the REF's Python environment, followed by a hash of its distributions."""
 
-CORE_PACKAGES = frozenset(
+_CORE_PACKAGES = frozenset(
     {
         "python",
         "numpy",
@@ -70,10 +78,10 @@ Packages whose versions a document names for every environment, besides the tool
 These decide most numerical results: the interpreter, the array and data frame libraries and netCDF I/O.
 """
 
-GIT_TIMEOUT = 5
+_GIT_TIMEOUT = 5
 """Seconds to wait for ``git`` when reading the commit of an editable install."""
 
-DIRTY_SUFFIX = "-dirty"
+_DIRTY_SUFFIX = "-dirty"
 """Appended to a commit whose checkout had uncommitted changes, as ``git describe --dirty`` does."""
 
 _LOCAL_GIT_VERSION = re.compile(r"\+g([0-9a-f]{7,40})(?:\.|$)")
@@ -82,7 +90,7 @@ _LOCAL_GIT_VERSION = re.compile(r"\+g([0-9a-f]{7,40})(?:\.|$)")
 _REQUIREMENT_NAME = re.compile(r"^\s*([A-Za-z0-9][A-Za-z0-9._-]*)")
 
 
-def normalise_name(name: str) -> str:
+def _normalise_name(name: str) -> str:
     """Return a package name normalised as in PEP 503, so conda and Python names compare equal."""
     return re.sub(r"[-_.]+", "-", name).lower()
 
@@ -100,21 +108,21 @@ def _git_head(directory: str) -> str | None:
             ["git", "-C", directory, "rev-parse", "HEAD"],  # noqa: S607
             capture_output=True,
             text=True,
-            timeout=GIT_TIMEOUT,
+            timeout=_GIT_TIMEOUT,
             check=True,
         ).stdout.strip()
         status = subprocess.run(  # noqa: S603
             ["git", "-C", directory, "status", "--porcelain", "--untracked-files=no"],  # noqa: S607
             capture_output=True,
             text=True,
-            timeout=GIT_TIMEOUT,
+            timeout=_GIT_TIMEOUT,
             check=True,
         ).stdout.strip()
     except (OSError, subprocess.SubprocessError):
         return None
     if not re.fullmatch(r"[0-9a-f]{40,64}", head):
         return None
-    return f"{head}{DIRTY_SUFFIX}" if status else head
+    return f"{head}{_DIRTY_SUFFIX}" if status else head
 
 
 def distribution_commit(distribution: importlib.metadata.Distribution) -> str | None:
@@ -126,7 +134,7 @@ def distribution_commit(distribution: importlib.metadata.Distribution) -> str | 
     - ``vcs_info.commit_id`` of its PEP 610 ``direct_url.json``, for an install from a VCS URL;
     - the hash in a local version ``+g<hash>``, as setuptools-scm and hatch-vcs write it (abbreviated);
     - for an editable install from a local directory, the commit checked out there,
-      with ``-dirty`` appended (:data:`DIRTY_SUFFIX`) if tracked files have uncommitted changes.
+      with ``-dirty`` appended if tracked files have uncommitted changes.
 
     Parameters
     ----------
@@ -162,7 +170,7 @@ def distribution_commit(distribution: importlib.metadata.Distribution) -> str | 
 
 
 @functools.cache
-def installed_commit(name: str) -> str | None:
+def _installed_commit(name: str) -> str | None:
     """
     Return the git commit of a distribution installed in the running Python, or None.
 
@@ -179,7 +187,7 @@ def installed_commit(name: str) -> str | None:
         return None
 
 
-def ref_commits(names: Iterable[str]) -> dict[str, str]:
+def _ref_commits(names: Iterable[str]) -> dict[str, str]:
     """
     Return the git commits of installed REF packages, by name, for those that record one.
 
@@ -190,7 +198,7 @@ def ref_commits(names: Iterable[str]) -> dict[str, str]:
     """
     commits = {}
     for name in names:
-        commit = installed_commit(name)
+        commit = _installed_commit(name)
         if commit is not None:
             commits[name] = commit
     return commits
@@ -204,7 +212,7 @@ def _requirement_names(requirements: Iterable[str]) -> set[str]:
             continue
         match = _REQUIREMENT_NAME.match(requirement)
         if match:
-            names.add(normalise_name(match.group(1)))
+            names.add(_normalise_name(match.group(1)))
     return names
 
 
@@ -227,7 +235,8 @@ class SoftwareEnvironment:
     selected: tuple[str, ...] = ()
     """
     Names of the packages a PROV document lists:
-    the tools, their direct dependencies and :data:`CORE_PACKAGES`.
+    the tools, their direct dependencies and a core stack (Python, numpy, scipy, pandas, xarray, dask,
+    netCDF and HDF5, cftime and matplotlib).
     """
 
     commits: dict[str, str] = attrs.field(factory=dict)
@@ -241,8 +250,8 @@ class SoftwareEnvironment:
 
     def version(self, name: str) -> str | None:
         """Return the version of a package, matched by its normalised name, or None if it is not installed."""
-        wanted = normalise_name(name)
-        return next((v for n, v in self.packages.items() if normalise_name(n) == wanted), None)
+        wanted = _normalise_name(name)
+        return next((v for n, v in self.packages.items() if _normalise_name(n) == wanted), None)
 
     def to_record(self) -> dict[str, Any]:
         """Return the snapshot as JSON for :data:`ENVIRONMENT_FILE`."""
@@ -260,10 +269,10 @@ def _select(
     packages: Mapping[str, str], focus: Sequence[str], dependencies: Mapping[str, set[str]]
 ) -> tuple[str, ...]:
     """Return the names of the tools, their direct dependencies and the core packages that are installed."""
-    wanted = {normalise_name(name) for name in (*focus, *CORE_PACKAGES)}
+    wanted = {_normalise_name(name) for name in (*focus, *_CORE_PACKAGES)}
     for name in focus:
-        wanted |= dependencies.get(normalise_name(name), set())
-    return tuple(sorted(name for name in packages if normalise_name(name) in wanted))
+        wanted |= dependencies.get(_normalise_name(name), set())
+    return tuple(sorted(name for name in packages if _normalise_name(name) in wanted))
 
 
 def _focus_commits(
@@ -271,7 +280,7 @@ def _focus_commits(
 ) -> dict[str, str]:
     commits = {}
     for name in focus:
-        distribution = distributions.get(normalise_name(name))
+        distribution = distributions.get(_normalise_name(name))
         commit = distribution_commit(distribution) if distribution is not None else None
         if commit is not None:
             commits[name] = commit
@@ -284,7 +293,7 @@ def _python_environment(focus: tuple[str, ...]) -> SoftwareEnvironment:
     for distribution in importlib.metadata.distributions():
         name = distribution.metadata["Name"]
         if name:
-            distributions.setdefault(normalise_name(name), distribution)
+            distributions.setdefault(_normalise_name(name), distribution)
     packages = {str(d.metadata["Name"]): str(d.version) for d in distributions.values()}
     dependencies = {name: _requirement_names(d.requires or ()) for name, d in distributions.items()}
     environment = SoftwareEnvironment(
@@ -297,7 +306,7 @@ def _python_environment(focus: tuple[str, ...]) -> SoftwareEnvironment:
     )
     return attrs.evolve(
         environment,
-        reference=f"{PYTHON_PREFIX}{environment.packages_sha256[:16]}",
+        reference=f"{_PYTHON_PREFIX}{environment.packages_sha256[:16]}",
         selected=_select(environment.packages, focus, dependencies),
     )
 
@@ -353,18 +362,18 @@ def _conda_environment(prefix: Path, focus: tuple[str, ...], modified: int) -> S
     for record in _conda_records(prefix):
         name = str(record["name"])
         packages[name] = str(record["version"])
-        dependencies[normalise_name(name)] = _requirement_names(str(d) for d in record.get("depends") or ())
+        dependencies[_normalise_name(name)] = _requirement_names(str(d) for d in record.get("depends") or ())
         if record.get("subdir") and record["subdir"] != "noarch":
             subdirs.add(str(record["subdir"]))
 
     distributions: dict[str, importlib.metadata.Distribution] = {}
-    known = {normalise_name(name) for name in packages}
+    known = {_normalise_name(name) for name in packages}
     paths = [str(path) for path in _site_packages(prefix)]
     for distribution in importlib.metadata.distributions(path=paths) if paths else ():
         name = distribution.metadata["Name"]
         if not name:
             continue
-        key = normalise_name(name)
+        key = _normalise_name(name)
         distributions.setdefault(key, distribution)
         if key not in known:
             # Installed with pip, so conda does not know it
@@ -373,7 +382,7 @@ def _conda_environment(prefix: Path, focus: tuple[str, ...], modified: int) -> S
         dependencies.setdefault(key, set()).update(_requirement_names(distribution.requires or ()))
 
     return SoftwareEnvironment(
-        reference=f"{CONDA_PREFIX}{prefix.name}",
+        reference=f"{_CONDA_PREFIX}{prefix.name}",
         platform=sorted(subdirs)[0] if subdirs else sysconfig.get_platform(),
         python=packages.get("python", ""),
         packages=packages,
@@ -408,7 +417,7 @@ def conda_environment(prefix: Path, focus: Sequence[str] = ()) -> SoftwareEnviro
     return _conda_environment(prefix, tuple(focus), modified)
 
 
-def record_environment(output_directory: Path, environment: SoftwareEnvironment) -> None:
+def _record_environment(output_directory: Path, environment: SoftwareEnvironment) -> None:
     """
     Add an environment's snapshot to the output directory's :data:`ENVIRONMENT_FILE`.
 
@@ -419,7 +428,7 @@ def record_environment(output_directory: Path, environment: SoftwareEnvironment)
     environment
         The snapshot
     """
-    environments = read_environments(output_directory)
+    environments = _read_environments(output_directory)
     environments[environment.reference] = environment.to_record()
     output_directory.mkdir(parents=True, exist_ok=True)
     (output_directory / ENVIRONMENT_FILE).write_text(
@@ -427,7 +436,7 @@ def record_environment(output_directory: Path, environment: SoftwareEnvironment)
     )
 
 
-def read_environments(output_directory: Path) -> dict[str, dict[str, Any]]:
+def _read_environments(output_directory: Path) -> dict[str, dict[str, Any]]:
     """
     Read the environment snapshots in an output directory.
 

@@ -7,13 +7,13 @@ import pytest
 from sqlalchemy import select
 
 from climate_ref.citations.keys import (
-    cmip6_keys,
-    cmip7_keys,
+    _cmip6_keys,
+    _cmip7_keys,
+    _esmvaltool_reference_key,
+    _obs_key,
     dataset_citation_keys,
-    esmvaltool_reference_key,
-    obs_key,
 )
-from climate_ref.citations.store import link_dataset_citations
+from climate_ref.citations.store import _link_dataset_citations
 from climate_ref.datasets.cmip7 import CMIP7DatasetAdapter
 from climate_ref.models import Citation, dataset_citation
 from climate_ref.models.dataset import CMIP6Dataset, CMIP7Dataset, Dataset
@@ -23,18 +23,18 @@ from climate_ref_core.source_types import SourceDatasetType
 
 class TestCMIP7Keys:
     def test_single_activity(self):
-        assert cmip7_keys("CMIP", "UKNCSP", "UKCM2-0-LL", "piControl") == [
+        assert _cmip7_keys("CMIP", "UKNCSP", "UKCM2-0-LL", "piControl") == [
             "cmip7:CMIP.UKNCSP.UKCM2-0-LL.piControl"
         ]
 
     def test_one_key_per_activity(self):
-        assert cmip7_keys("C4MIP CDRMIP", "CSIRO", "ACCESS-ESM1-6", "esm-flat10") == [
+        assert _cmip7_keys("C4MIP CDRMIP", "CSIRO", "ACCESS-ESM1-6", "esm-flat10") == [
             "cmip7:C4MIP.CSIRO.ACCESS-ESM1-6.esm-flat10",
             "cmip7:CDRMIP.CSIRO.ACCESS-ESM1-6.esm-flat10",
         ]
 
     def test_repeated_activity_and_extra_spaces(self):
-        assert cmip7_keys(" CMIP  CMIP ", "UKNCSP", "UKCM2-0-LL", "amip") == [
+        assert _cmip7_keys(" CMIP  CMIP ", "UKNCSP", "UKCM2-0-LL", "amip") == [
             "cmip7:CMIP.UKNCSP.UKCM2-0-LL.amip"
         ]
 
@@ -49,29 +49,29 @@ class TestCMIP7Keys:
         ],
     )
     def test_missing_facets_give_no_key(self, facets):
-        assert cmip7_keys(*facets) == []
+        assert _cmip7_keys(*facets) == []
 
     def test_matches_the_citation_service_title(self):
         """The service titles its records ``CMIP7.<activity>.<institution>.<source>.<experiment>``."""
-        (key,) = cmip7_keys("CMIP", "UKNCSP", "UKCM2-0-LL", "piControl")
+        (key,) = _cmip7_keys("CMIP", "UKNCSP", "UKCM2-0-LL", "piControl")
 
         assert f"CMIP7.{key.removeprefix('cmip7:')}" == "CMIP7.CMIP.UKNCSP.UKCM2-0-LL.piControl"
 
 
 class TestOtherKeys:
     def test_cmip6_two_activities(self):
-        assert cmip6_keys("C4MIP CDRMIP", "MPI-M", "MPI-ESM1-2-LR", "esm-1pctCO2") == [
+        assert _cmip6_keys("C4MIP CDRMIP", "MPI-M", "MPI-ESM1-2-LR", "esm-1pctCO2") == [
             "cmip6:C4MIP.MPI-M.MPI-ESM1-2-LR.esm-1pctCO2",
             "cmip6:CDRMIP.MPI-M.MPI-ESM1-2-LR.esm-1pctCO2",
         ]
 
     def test_obs(self):
-        assert obs_key("HadISST-1-1") == ["obs:HadISST-1-1"]
-        assert obs_key(None) == []
+        assert _obs_key("HadISST-1-1") == ["obs:HadISST-1-1"]
+        assert _obs_key(None) == []
 
     def test_esmvaltool_reference(self):
-        assert esmvaltool_reference_key("OBS6", "ERA5") == ["esmvaltool-obs:OBS6.ERA5"]
-        assert esmvaltool_reference_key("OBS6", None) == []
+        assert _esmvaltool_reference_key("OBS6", "ERA5") == ["esmvaltool-obs:OBS6.ERA5"]
+        assert _esmvaltool_reference_key("OBS6", None) == []
 
     @pytest.mark.parametrize(
         ("dataset_type", "metadata", "expected"),
@@ -155,9 +155,9 @@ class TestLinkDatasetCitations:
             db.session.add(dataset)
             db.session.flush()
 
-            link_dataset_citations(db.session, dataset)
+            _link_dataset_citations(db.session, dataset)
             # Idempotent
-            link_dataset_citations(db.session, dataset)
+            _link_dataset_citations(db.session, dataset)
 
             assert _links(db.session, dataset.id) == [
                 ("cmip7:C4MIP.CSIRO.ACCESS-ESM1-6.esm-flat10", MODEL_DATA, None),
@@ -170,8 +170,8 @@ class TestLinkDatasetCitations:
             db.session.add_all([first, second])
             db.session.flush()
 
-            link_dataset_citations(db.session, first)
-            link_dataset_citations(db.session, second)
+            _link_dataset_citations(db.session, first)
+            _link_dataset_citations(db.session, second)
 
             citations = db.session.execute(select(Citation)).scalars().all()
             assert [citation.key for citation in citations] == ["cmip7:CMIP.CSIRO.ACCESS-ESM1-6.esm-flat10"]
@@ -190,7 +190,7 @@ class TestLinkDatasetCitations:
             db.session.add(dataset)
             db.session.flush()
 
-            link_dataset_citations(db.session, dataset)
+            _link_dataset_citations(db.session, dataset)
 
             assert [key for key, _, _ in _links(db.session, dataset.id)] == ["doi:10.1/x"]
 
@@ -246,7 +246,7 @@ def test_seeded_datasets_have_citations(db_seeded):
     expected_cmip6 = {
         key
         for dataset in cmip6
-        for key in cmip6_keys(
+        for key in _cmip6_keys(
             dataset.activity_id, dataset.institution_id, dataset.source_id, dataset.experiment_id
         )
     }

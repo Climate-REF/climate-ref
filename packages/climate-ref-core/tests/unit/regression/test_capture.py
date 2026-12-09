@@ -14,14 +14,13 @@ from climate_ref_core.output_files import (
     PlaceholderMap,
 )
 from climate_ref_core.provenance import (
-    COMMIT_PLACEHOLDER,
-    ENVIRONMENT_PLACEHOLDER,
-    FRAGMENT_PLACEHOLDER,
+    _COMMIT_PLACEHOLDER,
+    _ENVIRONMENT_PLACEHOLDER,
+    _FRAGMENT_PLACEHOLDER,
+    _TIME_PLACEHOLDER,
+    _UUID_PLACEHOLDER,
     PROVENANCE_DOCUMENT,
     STEP_LOG,
-    TIME_PLACEHOLDER,
-    UUID_PLACEHOLDER,
-    read_run_uuid,
 )
 from climate_ref_core.pycmec.output import CMECOutput, OutputCV
 from climate_ref_core.regression.capture import (
@@ -416,7 +415,9 @@ def test_redact_step_log(tmp_path):
     redact_step_log(log)
 
     records = [json.loads(line) for line in log.read_text().splitlines()]
-    expected = _step_record(TIME_PLACEHOLDER, TIME_PLACEHOLDER) | {"agent": "climate-ref-example==<VERSION>"}
+    expected = _step_record(_TIME_PLACEHOLDER, _TIME_PLACEHOLDER) | {
+        "agent": "climate-ref-example==<VERSION>"
+    }
     assert records == [expected] * 2
     assert log.read_text().endswith("}\n")
 
@@ -449,16 +450,16 @@ def test_redact_step_log_tool_activities(tmp_path):
     assert redacted["activities"] == [
         activity
         | {
-            "started": TIME_PLACEHOLDER,
-            "ended": TIME_PLACEHOLDER,
+            "started": _TIME_PLACEHOLDER,
+            "ended": _TIME_PLACEHOLDER,
             "tools": ["pcmdi_metrics==<VERSION>"],
-            "commits": {"pcmdi_metrics": COMMIT_PLACEHOLDER},
-            "environment": ENVIRONMENT_PLACEHOLDER,
+            "commits": {"pcmdi_metrics": _COMMIT_PLACEHOLDER},
+            "environment": _ENVIRONMENT_PLACEHOLDER,
             "activities": [
                 callback
                 | {
-                    "started": TIME_PLACEHOLDER,
-                    "ended": TIME_PLACEHOLDER,
+                    "started": _TIME_PLACEHOLDER,
+                    "ended": _TIME_PLACEHOLDER,
                     "tools": ["climate-ref-ilamb==<VERSION>"],
                 }
             ],
@@ -476,9 +477,8 @@ def test_redact_step_log_run_and_commits(tmp_path):
     redact_step_log(log)
 
     run, redacted = [json.loads(line) for line in log.read_text().splitlines()]
-    assert run == {"run": UUID_PLACEHOLDER, "output_fragment": FRAGMENT_PLACEHOLDER}
-    assert redacted["commits"] == {"esmvaltool": COMMIT_PLACEHOLDER}
-    assert read_run_uuid(tmp_path) is None
+    assert run == {"run": _UUID_PLACEHOLDER, "output_fragment": _FRAGMENT_PLACEHOLDER}
+    assert redacted["commits"] == {"esmvaltool": _COMMIT_PLACEHOLDER}
 
 
 def test_redact_step_log_versions(tmp_path):

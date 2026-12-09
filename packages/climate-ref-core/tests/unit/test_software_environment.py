@@ -12,12 +12,12 @@ from climate_ref_core.software_environment import (
     ENVIRONMENT_FILE,
     SoftwareEnvironment,
     _git_head,
+    _read_environments,
+    _record_environment,
+    _ref_commits,
     conda_environment,
     distribution_commit,
     python_environment,
-    read_environments,
-    record_environment,
-    ref_commits,
 )
 
 
@@ -106,10 +106,10 @@ class TestDistributionCommit:
 
     def test_ref_commits_leaves_out_unknown_packages(self, mocker):
         mocker.patch(
-            "climate_ref_core.software_environment.installed_commit", side_effect={"climate-ref": "abc"}.get
+            "climate_ref_core.software_environment._installed_commit", side_effect={"climate-ref": "abc"}.get
         )
 
-        assert ref_commits(["climate-ref", "climate-ref-missing"]) == {"climate-ref": "abc"}
+        assert _ref_commits(["climate-ref", "climate-ref-missing"]) == {"climate-ref": "abc"}
 
 
 def _conda_package(prefix, name, version, depends=(), subdir="linux-64"):
@@ -204,19 +204,19 @@ class TestPythonEnvironment:
 
 def test_record_and_read_environments(tmp_path, conda_prefix):
     output = tmp_path / "out"
-    assert read_environments(output) == {}
+    assert _read_environments(output) == {}
 
     first = conda_environment(conda_prefix, ("tool",))
     second = SoftwareEnvironment(
         reference="software:python/abc", platform="x", python="3", packages={"a": "1"}
     )
-    record_environment(output, first)
-    record_environment(output, second)
+    _record_environment(output, first)
+    _record_environment(output, second)
 
-    environments = read_environments(output)
+    environments = _read_environments(output)
     assert set(environments) == {first.reference, second.reference}
     assert environments[first.reference] == json.loads(json.dumps(first.to_record()))
     assert environments[first.reference]["packages_sha256"] == first.packages_sha256
 
     (output / ENVIRONMENT_FILE).write_text("not json")
-    assert read_environments(output) == {}
+    assert _read_environments(output) == {}

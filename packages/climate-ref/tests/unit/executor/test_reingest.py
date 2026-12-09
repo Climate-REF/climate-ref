@@ -31,10 +31,9 @@ from climate_ref_core.datasets import SourceDatasetType
 from climate_ref_core.diagnostics import ExecutionResult
 from climate_ref_core.metric_values import SeriesMetricValue as TSeries
 from climate_ref_core.provenance import (
-    REBUILD_RESULT_STEP,
+    _REBUILD_RESULT_STEP,
     ExecutionProvenance,
-    read_run_record,
-    read_run_uuid,
+    _read_run_record,
     start_run,
 )
 from climate_ref_core.pycmec.controlled_vocabulary import CV
@@ -641,11 +640,11 @@ class TestReingestExecution:
         assert ok is True
         new_scratch = spy.call_args[0][0].output_directory
         assert new_scratch != scratch_dir_with_results
-        assert read_run_uuid(new_scratch) == run
-        assert read_run_record(new_scratch)["output_fragment"] == reingest_execution_obj.output_fragment
+        assert _read_run_record(new_scratch)["output_fragment"] == reingest_execution_obj.output_fragment
         provenance = ExecutionProvenance(spy.call_args[0][0])
+        assert provenance.run_uuid == run
         assert provenance.fragment != reingest_execution_obj.output_fragment
-        assert provenance.build_step == REBUILD_RESULT_STEP
+        assert provenance.build_step == _REBUILD_RESULT_STEP
 
     @pytest.mark.filterwarnings("ignore:Unknown dimension values.*:UserWarning")
     def test_creates_new_execution(

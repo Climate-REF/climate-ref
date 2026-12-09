@@ -895,7 +895,7 @@ def _build_test_data_spec(  # noqa: PLR0913
     )
 
 
-REGION_MASK_FILES = ("ilamb/regions/GlobalLand.nc", "ilamb/regions/Koppen_coarse.nc")
+_REGION_MASK_FILES = ("ilamb/regions/GlobalLand.nc", "ilamb/regions/Koppen_coarse.nc")
 """Keys of the region mask files ILAMB loads from the region masks registry."""
 
 
@@ -913,7 +913,7 @@ def _set_ilamb3_options(masks_registry: pooch.Pooch | None) -> None:
     ilamb3.conf.reset()  # type: ignore
     if masks_registry is not None:
         ilamb_regions = ilr.Regions()
-        for key in REGION_MASK_FILES:
+        for key in _REGION_MASK_FILES:
             ilamb_regions.add_netcdf(masks_registry.fetch(key))
         ilamb3.conf.set(regions=["global", "tropical"])
     # REF's data requirement correctly will add measure data from another
@@ -1298,7 +1298,7 @@ class ILAMBStandard(Diagnostic):
                 reference_data=ref_datasets,
                 options=ilamb_kwargs,
                 configuration=ilamb3.conf,
-                region_masks=[registry_reference(self.region_masks, key) for key in REGION_MASK_FILES]
+                region_masks=[registry_reference(self.region_masks, key) for key in _REGION_MASK_FILES]
                 if self.region_masks is not None
                 else [],
             )

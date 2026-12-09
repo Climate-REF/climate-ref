@@ -22,7 +22,7 @@ from climate_ref_core.diagnostics import (
     ExecutionResult,
     ensure_relative_path,
 )
-from climate_ref_core.provenance import STEP_LOG, ProvenanceStep, read_run_uuid, read_step_log
+from climate_ref_core.provenance import STEP_LOG, ProvenanceStep, read_step_log
 from climate_ref_core.providers import CommandLineDiagnosticProvider, DiagnosticProvider
 from climate_ref_core.pycmec.metric import CMECMetric
 from climate_ref_core.pycmec.output import CMECOutput, OutputCV
@@ -224,7 +224,6 @@ class TestCommandLineDiagnostic:
         run, line = (tmp_path / "out" / STEP_LOG).read_text().splitlines()
         assert uuid.UUID(json.loads(run)["run"]).version == 4
         assert json.loads(run)["output_fragment"] == "out"
-        assert read_run_uuid(tmp_path / "out") == uuid.UUID(json.loads(run)["run"])
         step = ProvenanceStep.from_record(json.loads(line))
         assert step.name == "run-provider"
         assert step.agent == "climate-ref-provider_name==v0.23"

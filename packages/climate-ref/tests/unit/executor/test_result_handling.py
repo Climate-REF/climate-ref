@@ -35,9 +35,9 @@ from climate_ref_core.citations import (
     REFERENCE_DATA,
     SOFTWARE,
     CitationEntry,
+    _write_citations,
     merge_citations,
     parse_citations,
-    write_citations,
 )
 from climate_ref_core.diagnostics import ExecutionResult
 from climate_ref_core.exceptions import InvalidProviderException, ResultValidationError
@@ -1300,7 +1300,7 @@ _ILAMB_REFERENCES = """@ARTICLE{Harris2014,
 }"""
 
 
-def _write_citations(scratch_dir):
+def _record_citations(scratch_dir):
     """Write a citations.bib as a worker does, and name it in the output bundle."""
     entries = [
         CitationEntry.for_software("climate-ref==0.20.5"),
@@ -1308,7 +1308,7 @@ def _write_citations(scratch_dir):
         CitationEntry.from_doi("10.1029/2018MS001354", METHOD),
         *parse_citations(_ILAMB_REFERENCES, REFERENCE_DATA),
     ]
-    write_citations(scratch_dir, merge_citations(entries))
+    _write_citations(scratch_dir, merge_citations(entries))
     bundle = json.loads((scratch_dir / "output.json").read_text())
     bundle["provenance"][OutputCV.CITATIONS.value] = CITATIONS_FILE
     (scratch_dir / "output.json").write_text(json.dumps(bundle))
@@ -1347,7 +1347,7 @@ class TestIngestCitations:
     def test_entries_are_stored_and_linked(
         self, config, _ingestion_db, ingestion_execution, scratch_dir_with_data, mock_result_factory
     ):
-        _write_citations(scratch_dir_with_data)
+        _record_citations(scratch_dir_with_data)
         # Already looked up: its details are kept
         _ingestion_db.session.add(
             Citation(key="doi:10.1029/2018ms001354", kind=METHOD, doi="10.1029/2018ms001354", title="ILAMB")
@@ -1375,7 +1375,7 @@ class TestIngestCitations:
     def test_reingest_links_the_new_execution(
         self, config, _ingestion_db, ingestion_execution, scratch_dir_with_data, mock_result_factory
     ):
-        _write_citations(scratch_dir_with_data)
+        _record_citations(scratch_dir_with_data)
         self._ingest(_ingestion_db, ingestion_execution, scratch_dir_with_data, mock_result_factory, config)
         with _ingestion_db.session.begin():
             reingested = Execution(
@@ -1397,7 +1397,7 @@ class TestIngestCitations:
     def test_missing_file_does_not_fail_ingest(
         self, config, _ingestion_db, ingestion_execution, scratch_dir_with_data, mock_result_factory
     ):
-        _write_citations(scratch_dir_with_data)
+        _record_citations(scratch_dir_with_data)
         (scratch_dir_with_data / CITATIONS_FILE).unlink()
 
         self._ingest(_ingestion_db, ingestion_execution, scratch_dir_with_data, mock_result_factory, config)

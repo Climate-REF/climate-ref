@@ -40,12 +40,12 @@ from prov.model import (
 )
 
 from climate_ref_core.software_environment import (
-    DIRTY_SUFFIX,
+    _DIRTY_SUFFIX,
     ENVIRONMENT_FILE,
     SoftwareEnvironment,
-    read_environments,
-    record_environment,
-    ref_commits,
+    _read_environments,
+    _record_environment,
+    _ref_commits,
 )
 
 if TYPE_CHECKING:
@@ -53,6 +53,82 @@ if TYPE_CHECKING:
     from climate_ref_core.diagnostics import ExecutionDefinition
     from climate_ref_core.providers import DiagnosticProvider
     from climate_ref_core.pycmec.output import CMECOutput
+
+__all__ = [
+    "CACHE",
+    "CACHE_REFERENCE",
+    "CALLBACK",
+    "CALLBACK_SETTINGS",
+    "CITATION_ATTRIBUTE",
+    "DATASET_TYPE",
+    "DCTERMS",
+    "DIAGNOSTIC",
+    "ENVIRONMENT_ROLE",
+    "ESGF",
+    "EXECUTION_PREFIX",
+    "EXECUTION_REFERENCE",
+    "FIGURE",
+    "HANDLE",
+    "ID_URI",
+    "INPUT_DATA",
+    "INTERMEDIATE_DATA",
+    "PACKAGE",
+    "PARAMETER",
+    "PROVENANCE_DOCUMENT",
+    "RDF_JSON",
+    "REF",
+    "REGISTRY",
+    "RESULT_DATA",
+    "RUN_PROVIDER_STEP",
+    "SCHEMA",
+    "SETTINGS",
+    "SHARED_NAMESPACES",
+    "SOFTWARE",
+    "SOFTWARE_ENVIRONMENT",
+    "STEP_LOG",
+    "VERSION_PLACEHOLDER",
+    "ActivityRecord",
+    "ExecutionNamespaces",
+    "ExecutionProvenance",
+    "ProvenanceStep",
+    "ToolActivity",
+    "attribute_value",
+    "build_provenance",
+    "cache_reference",
+    "callback_activity",
+    "calling_activity",
+    "clear_step_log",
+    "copy_records",
+    "current_step",
+    "deduplicated",
+    "encode_local_name",
+    "execute_step",
+    "execution_namespaces",
+    "input_file_identifiers",
+    "input_paths",
+    "iter_activity_records",
+    "json_compatible",
+    "json_value",
+    "lineage",
+    "log_provenance_failure",
+    "note_used",
+    "package_reference",
+    "portable_identifier",
+    "portable_path",
+    "provenance_step",
+    "provider_agent",
+    "read_step_log",
+    "ref_agent",
+    "ref_label",
+    "registry_reference",
+    "run_of_namespace",
+    "software_attributes",
+    "software_identifier",
+    "software_name",
+    "start_run",
+    "tool_activity",
+    "utc_now",
+]
 
 REF = Namespace("ref", "https://climate-ref.org/ns#")
 """
@@ -158,7 +234,7 @@ The namespaces that do not depend on the run, which every document the REF write
 before a provider's namespaces, so that a provider's namespace with the same prefix is the one renamed.
 """
 
-EXECUTION_URI = f"{ID_URI}execution/"
+_EXECUTION_URI = f"{ID_URI}execution/"
 """
 Base of the namespaces of an execution, which continue with ``<run uuid>/``
 (see :func:`execution_namespaces`).
@@ -169,10 +245,10 @@ These are identifiers, not addresses to fetch.
 EXECUTION_PREFIX = "ref-execution"
 """Prefix of the namespace of what belongs to an execution and is neither an activity nor a file."""
 
-ACTIVITY_PREFIX = "ref-activity"
+_ACTIVITY_PREFIX = "ref-activity"
 """Prefix of the namespace of an execution's activities."""
 
-ENTITY_PREFIX = "ref-entity"
+_ENTITY_PREFIX = "ref-entity"
 """Prefix of the namespace of an execution's files."""
 
 EXECUTION_REFERENCE = "execution:"
@@ -197,7 +273,7 @@ FIGURE = REF["Figure"]
 DATASET_TYPE = REF["Dataset"]
 """Type of an input dataset, which is also a ``prov:Collection`` of its files."""
 
-ESGF_SOURCE_TYPES = frozenset({"cmip6", "cmip7", "obs4mips"})
+_ESGF_SOURCE_TYPES = frozenset({"cmip6", "cmip7", "obs4mips"})
 """Values of the source types whose datasets are published on ESGF, and so identified in :data:`ESGF`."""
 
 STEP_LOG = "ref_provenance_steps.jsonl"
@@ -206,13 +282,13 @@ File in the output directory that logged steps are appended to, one JSON object 
 
 The first line of a log written by :func:`start_run` is the run record,
 ``{"run": "<run uuid>", "output_fragment": "<fragment>"}``,
-which :func:`read_run_record` reads and :func:`read_step_log` skips.
+which :func:`read_step_log` skips.
 """
 
-RUN_RECORD = "run"
+_RUN_RECORD = "run"
 """Key of the line of the :data:`STEP_LOG` that holds the UUID of the run (see :func:`start_run`)."""
 
-RUN_FRAGMENT = "output_fragment"
+_RUN_FRAGMENT = "output_fragment"
 """Key of the run record that holds the output fragment the run wrote to (see :func:`start_run`)."""
 
 PROVENANCE_DOCUMENT = "provenance.json"
@@ -221,22 +297,22 @@ PROVENANCE_DOCUMENT = "provenance.json"
 RUN_PROVIDER_STEP = "run-provider"
 """Name of the step that runs a provider's command, logged by command line diagnostics."""
 
-EXECUTE_STEP = "execute"
+_EXECUTE_STEP = "execute"
 """
 Name of the step logged for a diagnostic whose ``execute`` logged none, such as one that computes in Python
 (see :func:`execute_step`).
 """
 
-BUILD_RESULT_STEP = "build-result"
+_BUILD_RESULT_STEP = "build-result"
 """Name of the step that builds an execution's bundles from its outputs."""
 
-REBUILD_RESULT_STEP = "rebuild-result"
+_REBUILD_RESULT_STEP = "rebuild-result"
 """
 Name of the step that builds the bundles again from a run that wrote to another output fragment,
 as reingest does (see :attr:`ExecutionProvenance.build_step`).
 """
 
-REF_LABEL_PREFIX = "ref/"
+_REF_LABEL_PREFIX = "ref/"
 """Prefix of the labels and identifiers of the activities the REF performs, such as ``ref/run-provider``."""
 
 SOFTWARE_ENVIRONMENT = REF["SoftwareEnvironment"]
@@ -275,18 +351,18 @@ Portable references, mapped to the namespaces of their identifiers.
 and ``package:<name>==<version>/<file>`` a file that ships with a Python package.
 """
 
-TIME_PLACEHOLDER = "<TIME>"
+_TIME_PLACEHOLDER = "<TIME>"
 """
 Value that regression capture writes over the times in a step log, so that baselines are deterministic.
 
 Steps with this value get no times in the document.
 """
 
-UUID_PLACEHOLDER = "<UUID>"
+_UUID_PLACEHOLDER = "<UUID>"
 """
 Value that regression capture writes over the run UUID in a step log, so that baselines are deterministic.
 
-A run with this value has its UUID derived from the execution (see :func:`derived_run_uuid`).
+A run with this value has its UUID derived from the execution (see :func:`_derived_run_uuid`).
 """
 
 VERSION_PLACEHOLDER = "<VERSION>"
@@ -296,21 +372,21 @@ Value that regression capture writes over the software versions in a step log.
 Software with this value gets no ``schema:softwareVersion`` in the document.
 """
 
-COMMIT_PLACEHOLDER = "<COMMIT>"
+_COMMIT_PLACEHOLDER = "<COMMIT>"
 """
 Value that regression capture writes over the git commits in a step log.
 
 Software with this value gets no commit in the document.
 """
 
-ENVIRONMENT_PLACEHOLDER = "<ENVIRONMENT>"
+_ENVIRONMENT_PLACEHOLDER = "<ENVIRONMENT>"
 """
 Value that regression capture writes over the environment of a tool activity in a step log.
 
 An activity with this value used no environment in the document.
 """
 
-FRAGMENT_PLACEHOLDER = "<OUTPUT_FRAGMENT>"
+_FRAGMENT_PLACEHOLDER = "<OUTPUT_FRAGMENT>"
 """
 Value that regression capture writes over the output fragment of the run record.
 
@@ -359,7 +435,7 @@ def _time(text: str) -> datetime.datetime | None:
         return None
 
 
-def ref_distribution() -> tuple[str, str]:
+def _ref_distribution() -> tuple[str, str]:
     """
     Return the distribution of the REF that is installed, and its version.
 
@@ -371,9 +447,9 @@ def ref_distribution() -> tuple[str, str]:
         return "climate-ref-core", importlib.metadata.version("climate-ref-core")
 
 
-def ref_version() -> str:
+def _ref_version() -> str:
     """Return the installed version of climate-ref, or of climate-ref-core on a worker without it."""
-    return ref_distribution()[1]
+    return _ref_distribution()[1]
 
 
 def ref_agent(version: str | None = None) -> str:
@@ -384,9 +460,9 @@ def ref_agent(version: str | None = None) -> str:
     ----------
     version
         The version that ran, such as a step's :attr:`ProvenanceStep.ref_version`,
-        or None for the installed one (:func:`ref_version`)
+        or None for the installed one
     """
-    return f"climate-ref=={ref_version() if version is None else version}"
+    return f"climate-ref=={_ref_version() if version is None else version}"
 
 
 def provider_agent(provider: DiagnosticProvider) -> str:
@@ -467,7 +543,7 @@ def attribute_value(value: Any) -> Any:
     return value if isinstance(value, str) else json_value(value)
 
 
-def diagnostic_identifier(provider: str, diagnostic: str, version: int | str) -> QualifiedName:
+def _diagnostic_identifier(provider: str, diagnostic: str, version: int | str) -> QualifiedName:
     """
     Return the identifier of a diagnostic version, the plan its executions follow.
 
@@ -488,7 +564,7 @@ def diagnostic_identifier(provider: str, diagnostic: str, version: int | str) ->
     return DIAGNOSTIC[f"{encode_local_name(provider)}/{encode_local_name(diagnostic)}@{version}"]
 
 
-def derived_run_uuid(output_fragment: str) -> uuid.UUID:
+def _derived_run_uuid(output_fragment: str) -> uuid.UUID:
     """
     Return the UUID of a run that logged none, derived from its output fragment.
 
@@ -504,7 +580,7 @@ def derived_run_uuid(output_fragment: str) -> uuid.UUID:
     output_fragment
         The execution's output fragment
     """
-    return uuid.uuid5(uuid.NAMESPACE_URL, f"{EXECUTION_URI}{output_fragment}")
+    return uuid.uuid5(uuid.NAMESPACE_URL, f"{_EXECUTION_URI}{output_fragment}")
 
 
 @attrs.frozen
@@ -539,11 +615,11 @@ def execution_namespaces(run: uuid.UUID | str) -> ExecutionNamespaces:
     run
         The run UUID
     """
-    base = f"{EXECUTION_URI}{run}/"
+    base = f"{_EXECUTION_URI}{run}/"
     return ExecutionNamespaces(
         execution=Namespace(EXECUTION_PREFIX, base),
-        activity=Namespace(ACTIVITY_PREFIX, f"{base}activity/"),
-        entity=Namespace(ENTITY_PREFIX, f"{base}entity/"),
+        activity=Namespace(_ACTIVITY_PREFIX, f"{base}activity/"),
+        entity=Namespace(_ENTITY_PREFIX, f"{base}entity/"),
     )
 
 
@@ -556,9 +632,9 @@ def run_of_namespace(uri: str) -> str | None:
     uri
         A namespace URI, such as ``https://climate-ref.org/id/execution/<run uuid>/``
     """
-    if not uri.startswith(EXECUTION_URI):
+    if not uri.startswith(_EXECUTION_URI):
         return None
-    local = uri.removeprefix(EXECUTION_URI).rstrip("/")
+    local = uri.removeprefix(_EXECUTION_URI).rstrip("/")
     run = _as_uuid(local) if "/" not in local else None
     return str(run) if run is not None else None
 
@@ -589,7 +665,7 @@ def portable_identifier(reference: str) -> QualifiedName | None:
     return None
 
 
-def dataset_reference(source_type: str, slug: str, instance_id: str | None = None) -> str:
+def _dataset_reference(source_type: str, slug: str, instance_id: str | None = None) -> str:
     """
     Return the portable reference of an input dataset.
 
@@ -607,14 +683,14 @@ def dataset_reference(source_type: str, slug: str, instance_id: str | None = Non
     Returns
     -------
     :
-        ``esgf:<instance_id>`` for a source type published on ESGF (:data:`ESGF_SOURCE_TYPES`),
+        ``esgf:<instance_id>`` for a source type published on ESGF (:data:`_ESGF_SOURCE_TYPES`),
         otherwise ``registry:<source type>/<slug>``.
         An obs4REF dataset, whose ``instance_id`` starts with ``obs4REF.``, is not on ESGF
         even when it stands in for obs4MIPs data, so it is ``registry:obs4ref/<slug>``.
     """
     if (instance_id or slug).partition(".")[0] == "obs4REF":
         source_type = "obs4ref"
-    if source_type in ESGF_SOURCE_TYPES:
+    if source_type in _ESGF_SOURCE_TYPES:
         return f"esgf:{instance_id or slug}"
     return registry_reference(source_type, slug)
 
@@ -704,7 +780,7 @@ def portable_path(path: str, roots: Mapping[str, str]) -> str | None:
     return None
 
 
-def file_handle(tracking_id: object) -> str | None:
+def _file_handle(tracking_id: object) -> str | None:
     """
     Return the handle in a file's ``tracking_id``, without its ``hdl:`` prefix.
 
@@ -725,7 +801,7 @@ def file_handle(tracking_id: object) -> str | None:
 
 
 @attrs.frozen
-class InputDataset:
+class _InputDataset:
     """An input dataset of an execution, with the identifiers of the dataset and its files."""
 
     source_type: str
@@ -735,7 +811,7 @@ class InputDataset:
     """The dataset's slug."""
 
     reference: str
-    """The dataset's portable reference (see :func:`dataset_reference`)."""
+    """The dataset's portable reference (see :func:`_dataset_reference`)."""
 
     files: dict[str, QualifiedName]
     """Paths of the dataset's files mapped to their identifiers."""
@@ -749,7 +825,7 @@ class InputDataset:
         return identifier
 
 
-def input_datasets(datasets: Any, tracking_ids: Mapping[str, str] | None = None) -> list[InputDataset]:
+def _input_datasets(datasets: Any, tracking_ids: Mapping[str, str] | None = None) -> list[_InputDataset]:
     """
     Identify the input datasets of an execution and their files.
 
@@ -778,13 +854,13 @@ def input_datasets(datasets: Any, tracking_ids: Mapping[str, str] | None = None)
         for slug, rows in frame.groupby(collection.slug_column):
             instance_ids = rows["instance_id"].dropna().tolist() if "instance_id" in rows else []
             instance_id = str(instance_ids[0]) if instance_ids else None
-            reference = dataset_reference(source, str(slug), instance_id)
+            reference = _dataset_reference(source, str(slug), instance_id)
             files: dict[str, QualifiedName] = {}
             column = rows["tracking_id"] if "tracking_id" in rows else [None] * len(rows)
             for path, tracking_id in zip(rows.get("path", ()), column):
                 handle = None
                 if reference.startswith("esgf:"):
-                    handle = file_handle(tracking_id) or file_handle(tracking_ids.get(str(path)))
+                    handle = _file_handle(tracking_id) or _file_handle(tracking_ids.get(str(path)))
                 identifier = (
                     HANDLE[encode_local_name(handle)]
                     if handle
@@ -792,7 +868,7 @@ def input_datasets(datasets: Any, tracking_ids: Mapping[str, str] | None = None)
                 )
                 if identifier is not None:  # pragma: no branch
                     files[str(path)] = identifier
-            found.append(InputDataset(source, str(slug), reference, files))
+            found.append(_InputDataset(source, str(slug), reference, files))
     return found
 
 
@@ -808,10 +884,13 @@ def input_file_identifiers(datasets: Any) -> dict[str, QualifiedName]:
     Returns
     -------
     :
-        Input file paths mapped to their identifiers (see :func:`input_datasets`)
+        Input file paths mapped to their identifiers: ``hdl:<handle>`` for a file of a dataset on ESGF
+        whose ``tracking_id`` is a handle, otherwise its dataset's reference followed by ``/<file name>``
     """
     return {
-        path: identifier for dataset in input_datasets(datasets) for path, identifier in dataset.files.items()
+        path: identifier
+        for dataset in _input_datasets(datasets)
+        for path, identifier in dataset.files.items()
     }
 
 
@@ -867,7 +946,7 @@ def ref_label(name: str) -> str:
     name
         Name of the activity, such as ``run-provider``
     """
-    return name if name.startswith(REF_LABEL_PREFIX) else f"{REF_LABEL_PREFIX}{name}"
+    return name if name.startswith(_REF_LABEL_PREFIX) else f"{_REF_LABEL_PREFIX}{name}"
 
 
 def _pairs(values: Iterable[Sequence[str]]) -> list[tuple[str, str]]:
@@ -989,7 +1068,7 @@ class ProvenanceStep(ActivityRecord):
     agent: str = attrs.field(kw_only=True)
     """The wrapper package that did it, as ``name==version``."""
 
-    ref_version: str = attrs.field(factory=ref_version)
+    ref_version: str = attrs.field(factory=_ref_version)
     """Version of climate-ref that ran the step."""
 
     produces_data: bool = True
@@ -1024,7 +1103,7 @@ without being passed the activity.
 """
 
 
-def iter_files(directory: Path) -> Iterator[Path]:
+def _iter_files(directory: Path) -> Iterator[Path]:
     """
     Yield every file below a directory, symlinks to files included, without following symlinked directories.
 
@@ -1051,7 +1130,7 @@ def _file_states(directory: Path) -> dict[str, tuple[int, int]]:
     if not directory.is_dir():
         return {}
     states = {}
-    for path in iter_files(directory):
+    for path in _iter_files(directory):
         if path.is_symlink():
             continue
         stat = path.stat()
@@ -1079,8 +1158,8 @@ def _states_before(output: Path, name: str, track_outputs: bool) -> dict[str, tu
 
 def _step_commits(agent: str) -> dict[str, str]:
     """Return the git commits of a step's wrapper and of climate-ref, by the names their agents have."""
-    commits = ref_commits([software_name(agent)])
-    commit = ref_commits([ref_distribution()[0]])
+    commits = _ref_commits([software_name(agent)])
+    commit = _ref_commits([_ref_distribution()[0]])
     if commit:
         commits["climate-ref"] = next(iter(commit.values()))
     return commits
@@ -1152,7 +1231,7 @@ def _append_record(output: Path, record: Mapping[str, Any]) -> None:
 @contextmanager
 def execute_step(definition: ExecutionDefinition) -> Iterator[None]:
     """
-    Log the ``execute`` step (:data:`EXECUTE_STEP`) after the block, if the block logged no step itself.
+    Log the ``execute`` step after the block, if the block logged no step itself.
 
     [Diagnostic.run][climate_ref_core.diagnostics.Diagnostic.run] runs ``execute`` inside it,
     so that the outputs of a diagnostic that logs no steps, such as one that computes in Python,
@@ -1169,19 +1248,19 @@ def execute_step(definition: ExecutionDefinition) -> Iterator[None]:
         The execution
     """
     output = definition.output_directory
-    before = _states_before(output, EXECUTE_STEP, True)
+    before = _states_before(output, _EXECUTE_STEP, True)
     started = utc_now()
     yield
     try:
         if read_step_log(output):
             return
         agent = provider_agent(definition.diagnostic.provider)
-        step = ProvenanceStep(name=EXECUTE_STEP, agent=agent, started=started, used=input_paths(definition))
+        step = ProvenanceStep(name=_EXECUTE_STEP, agent=agent, started=started, used=input_paths(definition))
         step.commits = _step_commits(agent)
         _finish_step(step, output, before)
         _append_record(output, attrs.asdict(step))
     except Exception:
-        log_provenance_failure(f"Could not record the provenance of the {EXECUTE_STEP!r} step")
+        log_provenance_failure(f"Could not record the provenance of the {_EXECUTE_STEP!r} step")
 
 
 def _tool_versions(
@@ -1251,7 +1330,7 @@ def tool_activity(  # noqa: PLR0913
     try:
         activity.tools, activity.commits = _tool_versions(tools, environment)
         if environment is not None:
-            record_environment(output, environment)
+            _record_environment(output, environment)
             activity.environment = environment.reference
     except Exception:
         log_provenance_failure(f"Could not record the environment of {name!r}")
@@ -1442,7 +1521,8 @@ def start_run(output_directory: Path, output_fragment: str | None = None) -> uui
     The run UUID scopes the identifiers of the execution (see :func:`execution_namespaces`).
     The output fragment tells a build in another fragment, such as a reingest, that it rebuilds the result
     (see :attr:`ExecutionProvenance.build_step`).
-    A failure to write the record is logged, and the document then uses :func:`derived_run_uuid`.
+    A failure to write the record is logged,
+    and the document then derives the run UUID from the output fragment.
 
     Parameters
     ----------
@@ -1457,9 +1537,9 @@ def start_run(output_directory: Path, output_fragment: str | None = None) -> uui
         The run UUID
     """
     run = uuid.uuid4()
-    record = {RUN_RECORD: str(run)}
+    record = {_RUN_RECORD: str(run)}
     if output_fragment is not None:
-        record[RUN_FRAGMENT] = output_fragment
+        record[_RUN_FRAGMENT] = output_fragment
     try:
         _append_record(output_directory, record)
     except Exception:
@@ -1469,7 +1549,7 @@ def start_run(output_directory: Path, output_fragment: str | None = None) -> uui
 
 def _is_run_record(record: object) -> bool:
     """Whether a parsed line of the step log is the run record rather than a step."""
-    return isinstance(record, dict) and RUN_RECORD in record and "name" not in record
+    return isinstance(record, dict) and _RUN_RECORD in record and "name" not in record
 
 
 def _read_records(output_directory: Path) -> list[Any]:
@@ -1493,7 +1573,7 @@ def _read_records(output_directory: Path) -> list[Any]:
     return records
 
 
-def read_run_record(output_directory: Path) -> dict[str, Any]:
+def _read_run_record(output_directory: Path) -> dict[str, Any]:
     """
     Read the run record that :func:`start_run` logged.
 
@@ -1510,23 +1590,6 @@ def read_run_record(output_directory: Path) -> dict[str, Any]:
         [Diagnostic.run][climate_ref_core.diagnostics.Diagnostic.run]
     """
     return next((dict(record) for record in _read_records(output_directory) if _is_run_record(record)), {})
-
-
-def read_run_uuid(output_directory: Path) -> uuid.UUID | None:
-    """
-    Read the run UUID that :func:`start_run` logged.
-
-    Parameters
-    ----------
-    output_directory
-        The execution's output directory
-
-    Returns
-    -------
-    :
-        The run UUID, or None for a log without one (see :func:`read_run_record`) or a redacted one
-    """
-    return _as_uuid(read_run_record(output_directory).get(RUN_RECORD))
 
 
 def clear_step_log(output_directory: Path) -> None:
@@ -1612,7 +1675,8 @@ class ExecutionProvenance:
     files and directories are ``ref-entity:<path>`` (:meth:`id`),
     activities ``ref-activity:<name>`` (:meth:`activity_id`), as ``ref/<step>`` for the REF's steps,
     and other things of the execution ``ref-execution:<name>`` (:meth:`execution_id`).
-    The run UUID is the one :func:`start_run` logged, or :func:`derived_run_uuid` for a log without one.
+    The run UUID is the one :func:`start_run` logged,
+    or for a log without one derived from the output fragment.
     Every activity the REF performs carries the facts of this execution (:attr:`execution_attributes`).
 
     Parameters
@@ -1621,7 +1685,7 @@ class ExecutionProvenance:
         The execution
     tracking_ids
         Tracking ids of input files whose dataset row has none, by path,
-        such as those a provider's own records name (see :func:`input_datasets`)
+        such as those a provider's own records name (see :func:`input_file_identifiers`)
     """
 
     def __init__(
@@ -1632,17 +1696,19 @@ class ExecutionProvenance:
         self.fragment = definition.output_fragment().as_posix()
         """The execution's output fragment."""
 
-        run = read_run_record(self.output_directory)
-        self.run_uuid: uuid.UUID = _as_uuid(run.get(RUN_RECORD)) or derived_run_uuid(self.fragment)
+        run = _read_run_record(self.output_directory)
+        self.run_uuid: uuid.UUID = _as_uuid(run.get(_RUN_RECORD)) or _derived_run_uuid(self.fragment)
         """
         UUID of the run, which scopes the identifiers of the execution (see :func:`execution_namespaces`).
 
         A reingest copies the step log, so it keeps the identifiers of the run.
         """
 
-        logged = run.get(RUN_FRAGMENT)
+        logged = run.get(_RUN_FRAGMENT)
         self.run_fragment: str = (
-            logged if isinstance(logged, str) and logged and logged != FRAGMENT_PLACEHOLDER else self.fragment
+            logged
+            if isinstance(logged, str) and logged and logged != _FRAGMENT_PLACEHOLDER
+            else self.fragment
         )
         """The output fragment the run wrote to, which differs from :attr:`fragment` after a reingest."""
 
@@ -1665,9 +1731,6 @@ class ExecutionProvenance:
 
         self.steps: dict[str, QualifiedName] = {}
         """Names of the REF steps added so far mapped to their activities."""
-
-        self.tool_activities: dict[str, QualifiedName] = {}
-        """Names of the tool activities added so far mapped to their activities."""
 
         self.credited: set[str] = set()
         """Software, as ``name==version``, that ran steps producing data."""
@@ -1712,7 +1775,7 @@ class ExecutionProvenance:
         the rebuild is then a new activity of the run rather than the original build,
         which its document does not hold.
         """
-        return BUILD_RESULT_STEP if self.run_fragment == self.fragment else REBUILD_RESULT_STEP
+        return _BUILD_RESULT_STEP if self.run_fragment == self.fragment else _REBUILD_RESULT_STEP
 
     def id(self, name: str) -> QualifiedName:
         """
@@ -1765,8 +1828,7 @@ class ExecutionProvenance:
         Replace every known absolute directory in ``text``, so no worker paths leak.
 
         The output directory is removed from paths below it and is itself replaced with ``.``,
-        input dataset directories become their datasets' references (see :func:`dataset_reference`),
-        such as ``esgf:<instance_id>/``,
+        input dataset directories become their datasets' references, such as ``esgf:<instance_id>/``,
         and the provider's software directories become the references of
         [provenance_roots][climate_ref_core.providers.DiagnosticProvider.provenance_roots].
         """
@@ -1815,9 +1877,9 @@ class ExecutionProvenance:
         if credit:
             self.credited.add(name_version)
         attributes = software_attributes(name_version)
-        if commit and commit != COMMIT_PLACEHOLDER:
-            dirty = commit.endswith(DIRTY_SUFFIX)
-            attributes.append((REF["git_commit"], commit.removesuffix(DIRTY_SUFFIX)))
+        if commit and commit != _COMMIT_PLACEHOLDER:
+            dirty = commit.endswith(_DIRTY_SUFFIX)
+            attributes.append((REF["git_commit"], commit.removesuffix(_DIRTY_SUFFIX)))
             if dirty:
                 attributes.append((REF["git_dirty"], True))
         agent = self.document.agent(software_identifier(name_version), attributes)
@@ -1842,11 +1904,11 @@ class ExecutionProvenance:
         """
         Add the diagnostic as the plan every step follows, and each input dataset and file.
 
-        The plan is ``ref-diagnostic:<provider>/<diagnostic>@<version>`` (:func:`diagnostic_identifier`),
+        The plan is ``ref-diagnostic:<provider>/<diagnostic>@<version>`` (:func:`_diagnostic_identifier`),
         with the provider, the diagnostic's slug and version as attributes, and its name as ``dcterms:title``,
         so that every execution of the diagnostic version names the same plan.
         Each dataset is a ``ref:Dataset`` and a ``prov:Collection`` of its files,
-        which are ``ref:InputData`` (see :func:`input_datasets` for their identifiers).
+        which are ``ref:InputData`` (see :func:`_input_datasets` for their identifiers).
 
         Returns
         -------
@@ -1858,7 +1920,7 @@ class ExecutionProvenance:
         diagnostic = definition.diagnostic
         provider = diagnostic.provider.slug
         plan = self.document.entity(
-            diagnostic_identifier(provider, diagnostic.slug, diagnostic.version),
+            _diagnostic_identifier(provider, diagnostic.slug, diagnostic.version),
             {
                 PROV_TYPE: PROV["Plan"],
                 PROV_LABEL: f"{provider}/{diagnostic.slug}@{diagnostic.version}",
@@ -1872,7 +1934,7 @@ class ExecutionProvenance:
         """Identifier of the diagnostic version, the plan of the REF's steps."""
 
         directories = {}
-        for found in input_datasets(definition.datasets, tracking_ids):
+        for found in _input_datasets(definition.datasets, tracking_ids):
             dataset = self.document.collection(
                 found.identifier,
                 [
@@ -2038,12 +2100,12 @@ class ExecutionProvenance:
             Identifier of the environment, or None if ``reference`` is empty, redacted or not portable
         """
         identifier = (
-            portable_identifier(reference) if reference and reference != ENVIRONMENT_PLACEHOLDER else None
+            portable_identifier(reference) if reference and reference != _ENVIRONMENT_PLACEHOLDER else None
         )
         if identifier is None:
             return None
         if self._environments is None:
-            self._environments = read_environments(self.output_directory)
+            self._environments = _read_environments(self.output_directory)
         snapshot = self._environments.get(reference) or {}
         attributes: list[tuple[Any, Any]] = [(PROV_TYPE, SOFTWARE_ENVIRONMENT)]
         found = snapshot.get("packages")
@@ -2114,7 +2176,6 @@ class ExecutionProvenance:
         self._add_usage(activity, record)
         if starter is not None:
             self.document.wasStartedBy(activity, starter=starter)
-        self.tool_activities.setdefault(record.name, activity.identifier)
         for nested in record.activities:
             callback_id = self.add_tool_activity(nested, activity.identifier, callback=True)
             self.document.wasInformedBy(activity, callback_id)

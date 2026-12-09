@@ -33,16 +33,16 @@ MODEL_SOURCE_TYPES = (SourceDatasetType.CMIP7, SourceDatasetType.CMIP6)
 # to rebuild the bundle, but which the CMEC output bundle does not reference
 PMP_RECONSTRUCTION_INPUTS: tuple[str, ...] = ("*_cmec.json",)
 
-PMP_SOFTWARE = "pcmdi_metrics"
+_PMP_SOFTWARE = "pcmdi_metrics"
 """Name of PMP's Python distribution, under which it is credited in provenance documents."""
 
-PMP_TOOL_PACKAGES = (PMP_SOFTWARE,)
+PMP_TOOL_PACKAGES = (_PMP_SOFTWARE,)
 """
 The tools PMP's commands run, whose versions, commits and dependencies the environment's snapshot records
 (see [tool_packages][climate_ref_core.diagnostics.CommandLineDiagnostic.tool_packages]).
 """
 
-PMP_ACTIVITY_PREFIX = "pmp/"
+_PMP_ACTIVITY_PREFIX = "pmp/"
 """Prefix of the names of the tool activities that run PMP's drivers, such as ``pmp/enso_driver``."""
 
 _PMP_PACKAGE_KEY = "PMP"
@@ -159,7 +159,7 @@ def process_json_result(
     return CMECOutput(**cmec_output), CMECMetric(**cmec_metric)
 
 
-def pmp_versions(pmp_provenance: Mapping[str, Any] | None) -> tuple[str | None, dict[str, str]]:
+def _pmp_versions(pmp_provenance: Mapping[str, Any] | None) -> tuple[str | None, dict[str, str]]:
     """
     Read the software versions from the provenance block PMP writes into its CMEC JSON.
 
@@ -208,7 +208,7 @@ def pmp_activity_name(cmd: Sequence[str]) -> str:
         ``pmp/`` followed by the driver's name without its suffix, such as ``pmp/mean_climate_driver``
     """
     driver = next((arg for arg in cmd if arg.endswith(".py")), cmd[0] if cmd else "driver")
-    return f"{PMP_ACTIVITY_PREFIX}{pathlib.PurePath(driver).stem}"
+    return f"{_PMP_ACTIVITY_PREFIX}{pathlib.PurePath(driver).stem}"
 
 
 def _add_intermediate_data(provenance: ExecutionProvenance, steps: Sequence[ProvenanceStep]) -> None:
@@ -224,7 +224,7 @@ def _add_intermediate_data(provenance: ExecutionProvenance, steps: Sequence[Prov
 def _has_version(tools: Sequence[str]) -> bool:
     """Whether the tools name a version of PMP, which regression capture may have redacted."""
     return any(
-        name == PMP_SOFTWARE and version and version != VERSION_PLACEHOLDER
+        name == _PMP_SOFTWARE and version and version != VERSION_PLACEHOLDER
         for name, _, version in (tool.partition("==") for tool in tools)
     )
 
@@ -239,7 +239,7 @@ def build_pmp_provenance(
     Each REF step that runs a PMP command made one ``pmp/<driver>`` tool activity
     (see :func:`pmp_activity_name`), associated with ``pcmdi_metrics==<version>``:
     the version the environment's snapshot found when the command ran,
-    or else the one in PMP's own provenance block (see :func:`pmp_versions`).
+    or else the one in PMP's own provenance block (see :func:`_pmp_versions`).
     The versions of the libraries PMP reports, by name, are the attribute ``ref:dependencies``
     of its software agent, as JSON.
     Files that an earlier activity generated and a later one used, such as the climatology
@@ -263,21 +263,21 @@ def build_pmp_provenance(
     def credit_version(steps: list[ProvenanceStep]) -> None:
         # The version PMP reports, for driver runs whose environment gave none
         nonlocal dependencies
-        version, dependencies = pmp_versions(cmec_output.provenance.model_dump())
+        version, dependencies = _pmp_versions(cmec_output.provenance.model_dump())
         if version is None:
             return
         for step in steps:
             for activity in step.activities:
-                if activity.name.startswith(PMP_ACTIVITY_PREFIX) and not _has_version(activity.tools):
-                    tools = [tool for tool in activity.tools if software_name(tool) != PMP_SOFTWARE]
-                    activity.tools = [*tools, f"{PMP_SOFTWARE}=={version}"]
+                if activity.name.startswith(_PMP_ACTIVITY_PREFIX) and not _has_version(activity.tools):
+                    tools = [tool for tool in activity.tools if software_name(tool) != _PMP_SOFTWARE]
+                    activity.tools = [*tools, f"{_PMP_SOFTWARE}=={version}"]
 
     def extend(provenance: ExecutionProvenance, steps: list[ProvenanceStep]) -> None:
         _add_intermediate_data(provenance, steps)
         if not dependencies:
             return
         for name_version in sorted(provenance.ran):
-            if software_name(name_version) == PMP_SOFTWARE:
+            if software_name(name_version) == _PMP_SOFTWARE:
                 provenance.document.agent(
                     software_identifier(name_version), {REF["dependencies"]: json_value(dependencies)}
                 )

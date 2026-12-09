@@ -41,7 +41,7 @@ class Citation(CreatedUpdatedMixin, Base):
     or ``software:climate-ref==0.20.5``.
     A row with such a key whose DOI has been found keeps its key,
     so that it can be found again, but stands for the row of that DOI,
-    which holds the links (see [climate_ref.citations.store.canonical_citation]).
+    which holds the links (see [climate_ref.citations.store]).
     """
 
     kind: Mapped[str] = mapped_column(String(32), index=True)

@@ -7,21 +7,21 @@ import attrs
 import pandas as pd
 import pytest
 from climate_ref_esmvaltool.provenance import (
+    _ESMVALTOOL_URI,
     ESMVALCORE,
     ESMVALTOOL,
     ESMVALTOOL_RUN,
-    ESMVALTOOL_URI,
-    esmvaltool_kind,
-    esmvaltool_software,
+    _esmvaltool_kind,
+    _esmvaltool_software,
+    _native_parts,
+    _rename_esmvaltool_identifiers,
+    _staged_input_links,
+    _staged_inputs,
     import_esmvaltool_provenance,
-    native_parts,
     native_tracking_ids,
     read_esmvaltool_provenance,
     read_esmvaltool_versions,
-    rename_esmvaltool_identifiers,
     staged_file_table,
-    staged_input_links,
-    staged_inputs,
 )
 from prov.constants import PROV, PROV_LABEL, PROV_TYPE
 from prov.identifier import Namespace
@@ -45,12 +45,12 @@ from climate_ref_core.provenance import (
 
 
 def _esmvaltool(kind: str) -> Namespace:
-    return Namespace(kind, f"{ESMVALTOOL_URI}{kind}")
+    return Namespace(kind, f"{_ESMVALTOOL_URI}{kind}")
 
 
 def _document(*records: str) -> str:
     namespaces = " ".join(
-        f'xmlns:{kind}="{ESMVALTOOL_URI}{kind}"' for kind in ("file", "task", "recipe", "software", "author")
+        f'xmlns:{kind}="{_ESMVALTOOL_URI}{kind}"' for kind in ("file", "task", "recipe", "software", "author")
     )
     return (
         "<?xml version='1.0' encoding='UTF-8'?>\n"
@@ -100,7 +100,7 @@ def _datasets() -> ExecutionDatasetCollection:
 
 
 def test_staged_input_links():
-    assert staged_input_links(_datasets()) == {
+    assert _staged_input_links(_datasets()) == {
         "climate_data/CMIP6/C4MIP CDRMIP/MPI-M/MPI-ESM1-2-LR/esm-1pctCO2/r1i1p1f1/Amon/tas/gn/v1/tas_1.nc": (
             "/data/cmip6/tas_1.nc"
         ),
@@ -114,9 +114,9 @@ def test_staged_input_links():
 def _native(output, *files, tracking_id=None):
     """ESMValTool's records of the files it read from the output directory, each derived into ``out.nc``."""
     native = ProvDocument()
-    file = native.add_namespace("file", f"{ESMVALTOOL_URI}file")
-    attribute = native.add_namespace("attribute", f"{ESMVALTOOL_URI}attribute")
-    task = native.add_namespace("task", f"{ESMVALTOOL_URI}task")
+    file = native.add_namespace("file", f"{_ESMVALTOOL_URI}file")
+    attribute = native.add_namespace("attribute", f"{_ESMVALTOOL_URI}attribute")
+    task = native.add_namespace("task", f"{_ESMVALTOOL_URI}task")
     native.activity(task["diag/script1"])
     for path in files:
         attributes = {attribute["short_name"]: "tas"}
@@ -134,8 +134,8 @@ def test_staged_inputs_without_staged_directories(metric_definition):
     definition = attrs.evolve(metric_definition, datasets=_datasets())
     assert not (definition.output_directory / "climate_data").exists()
 
-    assert staged_inputs(definition) == staged_input_links(definition.datasets)
-    assert staged_file_table(definition, None) == staged_input_links(definition.datasets)
+    assert _staged_inputs(definition) == _staged_input_links(definition.datasets)
+    assert staged_file_table(definition, None) == _staged_input_links(definition.datasets)
 
 
 def test_staged_inputs_reads_the_links(metric_definition):
@@ -150,8 +150,8 @@ def test_staged_inputs_reads_the_links(metric_definition):
     (output / "climate_data/extra.nc").symlink_to(output / "elsewhere/extra.nc")
 
     reference_link = "reference_data/OBS/Tier2/CERES-EBAF/OBS_CERES-EBAF_rlut.nc"
-    recomputed = staged_input_links(definition.datasets)[reference_link]
-    assert staged_inputs(definition) == {
+    recomputed = _staged_input_links(definition.datasets)[reference_link]
+    assert _staged_inputs(definition) == {
         "climate_data/CMIP6/C4MIP CDRMIP/old/tas_1.nc": "/data/cmip6/tas_1.nc",
         "climate_data/extra.nc": str(output / "elsewhere/extra.nc"),
         # reference_data/ does not exist, so its link is recomputed
@@ -178,7 +178,7 @@ def test_staged_file_table_matches_by_name(metric_definition):
             {SourceDatasetType.CMIP6: DatasetCollection(rows, "instance_id")}
         ),
     )
-    staged = {link: path for link, path in staged_input_links(definition.datasets).items()}
+    staged = {link: path for link, path in _staged_input_links(definition.datasets).items()}
     native = _native(
         definition.output_directory,
         "climate_data/x/tas.nc",
@@ -209,7 +209,7 @@ def test_staged_files_are_renamed_to_the_input_files(metric_definition):
         {**dict(datasets.items()), SourceDatasetType.CMIP6: DatasetCollection(frame, "instance_id")}
     )
     definition = attrs.evolve(metric_definition, datasets=datasets)
-    links = {path: link for link, path in staged_input_links(definition.datasets).items()}
+    links = {path: link for link, path in _staged_input_links(definition.datasets).items()}
     output = definition.output_directory
     native = _native(output, *links.values())
     staged = staged_file_table(definition, native)
@@ -235,7 +235,9 @@ def test_staged_files_are_renamed_to_the_input_files(metric_definition):
     assert not list(document.get_records(ProvSpecialization))
     # ESMValTool's attributes are on the input file, next to its role
     (record,) = document.get_record(cmip6)
-    assert record.get_attribute(Namespace("attribute", f"{ESMVALTOOL_URI}attribute")["short_name"]) == {"tas"}
+    assert record.get_attribute(Namespace("attribute", f"{_ESMVALTOOL_URI}attribute")["short_name"]) == {
+        "tas"
+    }
     assert record.get_attribute(PROV_TYPE) == {INPUT_DATA}
     explained = {record.identifier for record in lineage(document, provenance.id("out.nc")).get_records()}
     assert {cmip6, ESGF[encode_local_name(frame["instance_id"].iloc[0])]} <= explained
@@ -244,7 +246,7 @@ def test_staged_files_are_renamed_to_the_input_files(metric_definition):
 def test_tracking_ids_from_esmvaltool(metric_definition):
     """A file whose row has no tracking id takes the one ESMValTool recorded, before identifiers are made."""
     definition = attrs.evolve(metric_definition, datasets=_datasets())
-    links = {path: link for link, path in staged_input_links(definition.datasets).items()}
+    links = {path: link for link, path in _staged_input_links(definition.datasets).items()}
     native = _native(
         definition.output_directory, links["/data/cmip6/tas_1.nc"], tracking_id="hdl:21.14100/abc"
     )
@@ -262,7 +264,7 @@ def test_tracking_ids_from_esmvaltool(metric_definition):
 def test_rename_esmvaltool_identifiers(metric_definition):
     provenance = ExecutionProvenance(metric_definition)
     staged = {"climate_data/CMIP6/C4MIP CDRMIP/x.nc": next(iter(provenance.input_files))}
-    rename = rename_esmvaltool_identifiers(provenance, staged)
+    rename = _rename_esmvaltool_identifiers(provenance, staged)
     output = metric_definition.output_directory
     file = _esmvaltool("file")
 
@@ -316,13 +318,13 @@ def test_import_labels_activities_and_associates_the_run_with_the_plan(metric_de
     provenance = ExecutionProvenance(metric_definition)
     output = metric_definition.output_directory
     native = ProvDocument()
-    file = native.add_namespace("file", f"{ESMVALTOOL_URI}file")
-    software = native.add_namespace("software", f"{ESMVALTOOL_URI}software")
-    task = native.add_namespace("task", f"{ESMVALTOOL_URI}task")
-    preprocessor = native.add_namespace("preprocessor", f"{ESMVALTOOL_URI}preprocessor")
-    author = native.add_namespace("author", f"{ESMVALTOOL_URI}author")
-    project = native.add_namespace("project", f"{ESMVALTOOL_URI}project")
-    native.add_namespace("recipe", f"{ESMVALTOOL_URI}recipe")
+    file = native.add_namespace("file", f"{_ESMVALTOOL_URI}file")
+    software = native.add_namespace("software", f"{_ESMVALTOOL_URI}software")
+    task = native.add_namespace("task", f"{_ESMVALTOOL_URI}task")
+    preprocessor = native.add_namespace("preprocessor", f"{_ESMVALTOOL_URI}preprocessor")
+    author = native.add_namespace("author", f"{_ESMVALTOOL_URI}author")
+    project = native.add_namespace("project", f"{_ESMVALTOOL_URI}project")
+    native.add_namespace("recipe", f"{_ESMVALTOOL_URI}recipe")
     run = native.activity(software["esmvaltool==2.15.0"])
     for name in ("tcre/tas", "tcre/calculate", "tcre/plot"):
         native.activity(task[name])
@@ -373,7 +375,7 @@ def test_import_labels_activities_and_associates_the_run_with_the_plan(metric_de
     assert not {"file", "task", "recipe"} & set(prefixes)
     assert not [prefix for prefix in prefixes if "_" in prefix]
     # Preprocessor settings are attributes named in ESMValTool's namespace
-    assert prefixes["preprocessor"] == f"{ESMVALTOOL_URI}preprocessor"
+    assert prefixes["preprocessor"] == f"{_ESMVALTOOL_URI}preprocessor"
 
 
 def test_import_credits_the_logged_tools_and_commits(metric_definition, tmp_path):
@@ -390,13 +392,13 @@ def test_import_credits_the_logged_tools_and_commits(metric_definition, tmp_path
     provenance = ExecutionProvenance(metric_definition)
     provenance.add_logged_steps()
 
-    parts = native_parts(native)
-    software = esmvaltool_software(provenance, parts, session)
+    parts = _native_parts(native)
+    software = _esmvaltool_software(provenance, parts, session)
     import_esmvaltool_provenance(provenance, native, session_dir=session)
 
     assert parts.versions == {ESMVALCORE: "2.16.2"}
     assert software == {ESMVALTOOL: ("2.16.0", "edddf5f"), ESMVALCORE: ("2.16.1", "3e9a372")}
-    assert esmvaltool_software(provenance, parts) == {
+    assert _esmvaltool_software(provenance, parts) == {
         ESMVALTOOL: ("2.16.0", "edddf5f"),
         ESMVALCORE: ("2.16.2", "3e9a372"),
     }
@@ -406,7 +408,7 @@ def test_import_credits_the_logged_tools_and_commits(metric_definition, tmp_path
         assert agent.get_attribute(REF["git_commit"]) == {commit}
     run = provenance.activity_id(ESMVALTOOL_RUN)
     # The logged tool activity and ESMValTool's run are one activity
-    assert provenance.tool_activities.get(ESMVALTOOL_RUN, run) == run
+    assert not document.get_record(provenance.activity_id(f"{ESMVALTOOL_RUN}-2"))
     assert len(document.get_record(run)) == 1
     # The REF step started ESMValTool's run
     assert (run, provenance.steps["run-provider"]) in {
@@ -443,20 +445,20 @@ def test_read_esmvaltool_versions_without_a_log(tmp_path):
 
 
 def test_esmvaltool_kind():
-    assert esmvaltool_kind(_esmvaltool("file")["x"]) == "file"
+    assert _esmvaltool_kind(_esmvaltool("file")["x"]) == "file"
     for uri in (
         "http://esmvaltool.org/task",
         "https://esmvaltool.org/task/",
         "https://www.esmvaltool.org/task",
     ):
-        assert esmvaltool_kind(Namespace("t", uri)["x"]) == "task"
-    assert esmvaltool_kind(SOFTWARE["x"]) is None
-    assert esmvaltool_kind("file:x") is None
+        assert _esmvaltool_kind(Namespace("t", uri)["x"]) == "task"
+    assert _esmvaltool_kind(SOFTWARE["x"]) is None
+    assert _esmvaltool_kind("file:x") is None
 
 
 def test_authors_already_typed_are_not_typed_twice(metric_definition):
     native = ProvDocument()
-    author = native.add_namespace("author", f"{ESMVALTOOL_URI}author")
+    author = native.add_namespace("author", f"{_ESMVALTOOL_URI}author")
     native.agent(author["Doe"], {PROV_TYPE: PROV["Person"]})
     provenance = ExecutionProvenance(metric_definition)
 
@@ -475,7 +477,7 @@ def test_future_formats_are_recognised(metric_definition):
     output = metric_definition.output_directory
     native = ProvDocument()
     file = native.add_namespace("file", "http://esmvaltool.org/file/")
-    software = native.add_namespace("software", f"{ESMVALTOOL_URI}software")
+    software = native.add_namespace("software", f"{_ESMVALTOOL_URI}software")
     uuid_ns = native.add_namespace("uuid", "urn:uuid:")
     handle = native.add_namespace("handle", "http://hdl.handle.net/")
     other = native.add_namespace("orcid", "https://orcid.org/")
@@ -494,7 +496,7 @@ def test_future_formats_are_recognised(metric_definition):
     native.wasAttributedTo(out, native.agent(other["0000-0001"], {PROV_TYPE: PROV["Person"]}))
     provenance = ExecutionProvenance(metric_definition)
 
-    parts = native_parts(native)
+    parts = _native_parts(native)
     import_esmvaltool_provenance(provenance, native)
 
     assert parts.runs == {run.identifier}
@@ -592,7 +594,7 @@ def test_read_esmvaltool_provenance_merges_and_encodes(tmp_path):
     assert len(records) == len(set(records)) == 6
     identifiers = {record.identifier for record in records if record.identifier is not None}
     assert _esmvaltool("file")[encode_local_name("/data/C4MIP CDRMIP/in & out.nc")] in identifiers
-    assert native_parts(document).versions == {ESMVALCORE: "2.15.0"}
+    assert _native_parts(document).versions == {ESMVALCORE: "2.15.0"}
 
 
 def test_read_esmvaltool_provenance_without_documents(tmp_path):
@@ -620,7 +622,7 @@ def test_recorded_versions_ignore_other_activities(tmp_path):
     document = read_esmvaltool_provenance(tmp_path)
     assert document is not None
     # ESMValTool names its run after ESMValCore's version
-    assert native_parts(document).versions == {ESMVALCORE: "2.15.0.dev47+gd7569120c"}
+    assert _native_parts(document).versions == {ESMVALCORE: "2.15.0.dev47+gd7569120c"}
 
 
 def test_import_states_what_derivations_imply(metric_definition):
@@ -628,8 +630,8 @@ def test_import_states_what_derivations_imply(metric_definition):
     provenance = ExecutionProvenance(metric_definition)
     output = metric_definition.output_directory
     native = ProvDocument()
-    file = native.add_namespace("file", f"{ESMVALTOOL_URI}file")
-    task = native.add_namespace("task", f"{ESMVALTOOL_URI}task")
+    file = native.add_namespace("file", f"{_ESMVALTOOL_URI}file")
+    task = native.add_namespace("task", f"{_ESMVALTOOL_URI}task")
     source = file[f"{output}/executions/recipe/preproc/tcre/tas/tas.nc"]
     out = file[f"{output}/executions/recipe/work/out.nc"]
     native.wasDerivedFrom(out, source, task["tcre/calculate"])

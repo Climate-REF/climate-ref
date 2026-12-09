@@ -6,6 +6,8 @@ import pytest
 import xarray as xr
 
 from climate_ref.datasets.netcdf_utils import (
+    find_doi,
+    read_citation_doi,
     read_global_attrs,
     read_mandatory_attr,
     read_time_bounds,
@@ -355,3 +357,96 @@ def test_read_tracking_id(tmp_path, value, expected):
 
     with netCDF4.Dataset(filepath, "r") as ds:
         assert read_tracking_id(ds) == expected
+
+
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        # As obs4REF, PMP climatology and ESMValTool files write it
+        ("10.25921/va26-hv25", "10.25921/va26-hv25"),
+        ("doi: 10.1175/JCLI-D-17-0523.1", "10.1175/jcli-d-17-0523.1"),
+        ("doi:10.1175/jcli-d-17-0208.1", "10.1175/jcli-d-17-0208.1"),
+        ("doi:https://doi.org/10.1029/2019JD032361", "10.1029/2019jd032361"),
+        ("https://doi.org/10.1002/qj.3803", "10.1002/qj.3803"),
+        (
+            "Stengel et al., Earth Syst. Sci. Data, doi:10.5194/essd-9-881-2017, 2017",
+            "10.5194/essd-9-881-2017",
+        ),
+        (
+            "Rayner, N. A. et al. J. Geophys. Res .Vol. 108, No. D14, 4407 10.1029/2002JD002670",
+            "10.1029/2002jd002670",
+        ),
+        (
+            "Clim Dyn 38, 1521-1543 (2012). https://doi.org/10.1007/s00382-011-1115-0, Praveen Kumar, B. "
+            "Clim Dyn 40, 2049-2071 (2013). https://doi.org/10.1007/s00382-012-1455-4,",
+            "10.1007/s00382-011-1115-0",
+        ),
+        (
+            "NOAA Atlas NESDIS 90, https://doi.org/10.25923/70qt-9574.",
+            "10.25923/70qt-9574",
+        ),
+        # Brackets that belong to the DOI are kept, those around it are not
+        (
+            "Huffman 1997, http://dx.doi.org/10.1175/1520-0477(1997)078<0005:TGPCPG>2.0.CO;2; Adler 2003",
+            "10.1175/1520-0477(1997)078<0005:tgpcpg>2.0.co;2",
+        ),
+        (
+            "(doi:10.1175/1520-0477(1997)078<2539:GPAYMA>2.0.CO;2)",
+            "10.1175/1520-0477(1997)078<2539:gpayma>2.0.co;2",
+        ),
+        ("<https://doi.org/10.5194/bg-14-4101-2017>", "10.5194/bg-14-4101-2017"),
+        (
+            "https://doi.org/10.1175/1520-0477%281997%29078%3C2539%3AGPAYMA%3E2.0.CO%3B2",
+            ("10.1175/1520-0477(1997)078<2539:gpayma>2.0.co;2"),
+        ),
+        # No DOI
+        ("N/A", None),
+        ("to be added", None),
+        ("", None),
+        ("https://amt.copernicus.org/articles/8/3923/2015/amt-8-3923-2015.pdf", None),
+        (
+            "https://docserver.gesdisc.eosdis.nasa.gov/public/project/MEaSUREs/GPCP/GPCP_ATBD_V3.2_Monthly.pdf",
+            None,
+        ),
+        ("version 2010.1234/5", None),
+        (None, None),
+        (5, None),
+    ],
+)
+def test_find_doi(text, expected):
+    assert find_doi(text) == expected
+
+
+@pytest.mark.parametrize(
+    "attributes, expected",
+    [
+        pytest.param(
+            {"doi": "10.25921/va26-hv25", "references": "https://doi.org/10.25923/70qt-9574."},
+            "10.25921/va26-hv25",
+            id="doi-first",
+        ),
+        pytest.param(
+            {
+                "doi": "N/A",
+                "references": "Biogeosciences, 14, https://doi.org/10.5194/bg-14-4101-2017, 2017.",
+            },
+            "10.5194/bg-14-4101-2017",
+            id="not-applicable-falls-back-to-references",
+        ),
+        pytest.param(
+            {"reference": "doi:10.1175/jcli-d-17-0208.1"}, "10.1175/jcli-d-17-0208.1", id="esmvaltool"
+        ),
+        pytest.param(
+            {"references": "Hobeichi, S., 2018: Linear Optimal Runoff Aggregate"}, None, id="free-text"
+        ),
+        pytest.param({}, None, id="none"),
+    ],
+)
+def test_read_citation_doi(tmp_path, attributes, expected):
+    filepath = tmp_path / "citation.nc"
+    with netCDF4.Dataset(filepath, "w") as ds:
+        for name, value in attributes.items():
+            ds.setncattr(name, value)
+
+    with netCDF4.Dataset(filepath, "r") as ds:
+        assert read_citation_doi(ds) == expected

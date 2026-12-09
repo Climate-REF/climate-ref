@@ -1,0 +1,76 @@
+{
+ "responseCode": 1,
+ "handle": "21.14100/194fe939-4d95-373b-b744-c035ba3a8927",
+ "values": [
+  {
+   "index": 1,
+   "type": "URL",
+   "data": {
+    "format": "string",
+    "value": "https://handle-esgf.dkrz.de/lp/21.14100/194fe939-4d95-373b-b744-c035ba3a8927"
+   },
+   "ttl": 86400,
+   "timestamp": "2020-02-04T22:28:47Z"
+  },
+  {
+   "index": 2,
+   "type": "AGGREGATION_LEVEL",
+   "data": {
+    "format": "string",
+    "value": "DATASET"
+   },
+   "ttl": 86400,
+   "timestamp": "2020-02-04T22:28:47Z"
+  },
+  {
+   "index": 3,
+   "type": "FIXED_CONTENT",
+   "data": {
+    "format": "string",
+    "value": "TRUE"
+   },
+   "ttl": 86400,
+   "timestamp": "2020-02-04T22:28:47Z"
+  },
+  {
+   "index": 4,
+   "type": "DRS_ID",
+   "data": {
+    "format": "string",
+    "value": "CMIP6.C4MIP.CSIRO.ACCESS-ESM1-5.esm-1pct-brch-1000PgC.r1i1p1f1.Amon.tas.gn"
+   },
+   "ttl": 86400,
+   "timestamp": "2020-02-04T22:28:47Z"
+  },
+  {
+   "index": 5,
+   "type": "HAS_PARTS",
+   "data": {
+    "format": "string",
+    "value": "hdl:21.14100/a0a30848-5810-467b-822a-1a11fa994e15"
+   },
+   "ttl": 86400,
+   "timestamp": "2020-02-04T22:28:47Z"
+  },
+  {
+   "index": 6,
+   "type": "VERSION_NUMBER",
+   "data": {
+    "format": "string",
+    "value": "20191206"
+   },
+   "ttl": 86400,
+   "timestamp": "2020-02-04T22:28:47Z"
+  },
+  {
+   "index": 9,
+   "type": "IS_PART_OF",
+   "data": {
+    "format": "string",
+    "value": "doi:10.22033/ESGF/CMIP6.10481"
+   },
+   "ttl": 86400,
+   "timestamp": "2022-12-03T01:16:51Z"
+  }
+ ]
+}

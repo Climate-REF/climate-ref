@@ -7,6 +7,7 @@ import pytest
 from sqlalchemy import select
 
 from climate_ref.citations.keys import (
+    CITATION_DOI_COLUMN,
     _cmip6_keys,
     _cmip7_keys,
     _esmvaltool_reference_key,
@@ -14,7 +15,10 @@ from climate_ref.citations.keys import (
     dataset_citation_keys,
 )
 from climate_ref.citations.store import _link_dataset_citations
+from climate_ref.datasets import ingest_datasets
+from climate_ref.datasets.base import _files_citation_doi
 from climate_ref.datasets.cmip7 import CMIP7DatasetAdapter
+from climate_ref.datasets.obs4mips import Obs4REFDatasetAdapter
 from climate_ref.models import Citation, dataset_citation
 from climate_ref.models.dataset import CMIP6Dataset, CMIP7Dataset, Dataset
 from climate_ref_core.citations import MODEL_DATA, REFERENCE_DATA
@@ -193,6 +197,71 @@ class TestLinkDatasetCitations:
             _link_dataset_citations(db.session, dataset)
 
             assert [key for key, _, _ in _links(db.session, dataset.id)] == ["doi:10.1/x"]
+
+    def test_the_doi_of_the_files_is_kept_with_the_link(self, db):
+        def link_dois():
+            return (
+                db.session.execute(
+                    select(dataset_citation.c.doi).where(dataset_citation.c.dataset_id == dataset.id)
+                )
+                .scalars()
+                .all()
+            )
+
+        with db.session.begin():
+            dataset = _cmip7("CMIP")
+            db.session.add(dataset)
+            db.session.flush()
+
+            _link_dataset_citations(db.session, dataset, "10.1/first")
+            assert link_dois() == ["10.1/first"]
+            # Linking again without a DOI keeps it, as a catalog loaded from the database has none
+            _link_dataset_citations(db.session, dataset)
+            assert link_dois() == ["10.1/first"]
+            # Files that give another DOI replace it
+            _link_dataset_citations(db.session, dataset, "10.1/second")
+            assert link_dois() == ["10.1/second"]
+
+
+class TestFilesCitationDoi:
+    def test_the_most_common_doi(self, caplog):
+        catalog = pd.DataFrame({CITATION_DOI_COLUMN: ["10.1/b", None, "10.1/a", "10.1/b", math.nan]})
+
+        assert _files_citation_doi(catalog, "obs4REF.X") == "10.1/b"
+        assert "The files of obs4REF.X give different DOIs" in caplog.text
+        assert "10.1/b (2), 10.1/a (1)" in caplog.text
+
+    def test_files_that_agree_are_not_logged(self, caplog):
+        catalog = pd.DataFrame({CITATION_DOI_COLUMN: ["10.1/a", "10.1/a"]})
+
+        assert _files_citation_doi(catalog, "obs4REF.X") == "10.1/a"
+        assert "different DOIs" not in caplog.text
+
+    def test_none(self):
+        assert _files_citation_doi(pd.DataFrame({CITATION_DOI_COLUMN: [None]}), "x") is None
+        # Such as model data, or a catalog loaded from the database
+        assert _files_citation_doi(pd.DataFrame({"path": ["a.nc"]}), "x") is None
+
+
+def test_obs4ref_ingest_stores_the_doi_of_the_files(db, sample_data_dir):
+    """The DOI an obs4REF file gives, in ``doi`` or else ``references``, is stored with its citation link."""
+    ingest_datasets(Obs4REFDatasetAdapter(), sample_data_dir / "obs4REF", db)
+
+    with db.session.begin():
+        rows = db.session.execute(
+            select(Citation.key, dataset_citation.c.doi).join(
+                dataset_citation, dataset_citation.c.citation_id == Citation.id
+            )
+        ).all()
+    dois = {}
+    for key, doi in rows:
+        dois.setdefault(key, set()).add(doi)
+    # In the ``doi`` attribute
+    assert dois["obs:WOA2023"] == {"10.25921/va26-hv25"}
+    # ``doi`` is N/A, and ``references`` holds a DOI URL
+    assert dois["obs:WECANN-1-0"] == {"10.5194/bg-14-4101-2017"}
+    # Files that name no citation
+    assert dois["obs:AVISO-1-0"] == {None}
 
 
 DRS = {

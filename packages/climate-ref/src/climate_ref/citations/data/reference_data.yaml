@@ -1,4 +1,4 @@
-# Citations of reference datasets, which carry no DOI of their own in their files.
+# Citations of reference datasets.
 #
 # Each section is one registry family, keyed by the dataset's ``source_id``:
 #
@@ -8,16 +8,44 @@
 # An entry gives either the ``doi`` of the dataset or of the paper that describes it,
 # or the ``bibtex`` to cite when there is no DOI.
 # Every DOI below was checked with DOI content negotiation at doi.org.
-# Datasets that are not listed stay unresolved ("citation pending") until an entry is added.
+#
+# A dataset that is not listed is cited by the DOI its files give in their ``doi``, ``references``
+# or ``reference`` attribute, if any. An entry here takes precedence, so it also corrects a file's DOI.
+# Datasets with neither stay unresolved ("citation pending") until an entry is added.
+# Entries are listed for every dataset the providers request, so that datasets ingested
+# before their files' DOIs were read are cited too.
 
 obs:
+  20CR:
+    # Compo and others, 2011: The Twentieth Century Reanalysis Project (the files hold version 2)
+    doi: 10.1002/qj.776
+  20CR-V2:
+    # Compo and others, 2011: The Twentieth Century Reanalysis Project
+    doi: 10.1002/qj.776
+  C3S-GTO-ECV-9-0:
+    # Coldewey-Egbers and others, 2015: The GOME-type Total Ozone Essential Climate Variable (GTO-ECV)
+    # data record, as the files' references give it
+    doi: 10.5194/amt-8-3923-2015
+  CALIPSO-ICECLOUD-1-0:
+    # CALIPSO Lidar Level 3 Ice Cloud Data, Standard V1-00 (the files' doi)
+    doi: 10.5067/CALIOP/CALIPSO/L3_ICE_CLOUD-STANDARD-V1-00
+  CCI-CryoClim-FSC-1:
+    # ESA Snow CCI: Fractional Snow Cover in CryoClim, v1.0 (the files' doi)
+    doi: 10.5285/f4654030223445b0bac63a23aaa60620
   CERES-EBAF-4-2:
     doi: 10.5067/TERRA-AQUA-NOAA20/CERES/EBAF_L3B004.2
+  CERES-EBAF-4-2-1:
+    # CERES Energy Balanced and Filled (EBAF) TOA and Surface Monthly means, Edition 4.2.1
+    doi: 10.5067/TERRA-AQUA-NOAA20/CERES/EBAF_L3B004.2.1
   CMAP-V1902:
     doi: 10.1175/1520-0477(1997)078<2539:GPAYMA>2.0.CO;2
   ERA-5:
     doi: 10.1002/qj.3803
   FLUXNET2015-1-0:
+    doi: 10.1038/s41597-020-0534-3
+  Fluxnet-2015:
+    # Pastorello and others, 2020: The FLUXNET2015 dataset and the ONEFlux processing pipeline
+    # (the obs4REF files' source_id is Fluxnet-2015)
     doi: 10.1038/s41597-020-0534-3
   GFED-5-0:
     doi: 10.5194/essd-15-5227-2023
@@ -27,6 +55,9 @@ obs:
     doi: 10.5067/MEASURES/GPCP/DATA306
   GPCP-Monthly-3-2:
     doi: 10.5067/MEASURES/GPCP/DATA304
+  HWSD-2-0:
+    # FAO and IIASA, 2023: Harmonized World Soil Database version 2.0, as the files' references give it
+    doi: 10.4060/cc3823en
   HadISST-1-1:
     doi: 10.1029/2002JD002670
   Hoffman:
@@ -37,18 +68,49 @@ obs:
     doi: 10.5194/hess-23-851-2019
   LORA-1-1:
     doi: 10.5194/hess-23-851-2019
+  NOAA-NCEI-LAI-AVHRR-5-0:
+    # NOAA Climate Data Record of AVHRR Leaf Area Index and FAPAR, Version 5
+    doi: 10.7289/V5TT4P69
+  RAPID:
+    # Moat and others, 2024: AMOC observed by the RAPID-MOCHA-WBTS array at 26N from 2004 to 2023 (v2023.1).
+    # The files' doi attribute lacks the dashes and does not resolve; their references give this one
+    doi: 10.5285/223b34a3-2dc5-c945-e063-7086abc0f274
+  RAPID-2023-1a:
+    # Moat and others, 2025: AMOC observed by the RAPID-MOCHA-WBTS array at 26N from 2004 to 2023
+    # (v2023.1a), the files' doi
+    doi: 10.5285/33826d6e-801c-b0a7-e063-7086abc0b9db
+  SAGE-CCI-OMPS-v0008:
+    # Sofieva and others, 2023: Updated merged SAGE-CCI-OMPS+ dataset, as the files' references give it
+    doi: 10.5194/amt-16-1881-2023
   TRMM-3B43v-7:
     doi: 10.5067/TRMM/TMPA/MONTH/7
   TropFlux-1-0:
     doi: 10.1007/s00382-011-1115-0
   WECANN-1-0:
     doi: 10.5194/bg-14-4101-2017
+  WOA-23:
+    # Reagan and others, 2023: World Ocean Atlas 2023, NOAA NCEI (the files' doi)
+    doi: 10.25921/va26-hv25
+  WOA2023:
+    # Reagan and others, 2023: World Ocean Atlas 2023, NOAA NCEI (the files' doi)
+    doi: 10.25921/va26-hv25
 
 esmvaltool-obs:
+  CALIPSO-ICECLOUD:
+    # CALIPSO Lidar Level 3 Ice Cloud Data, Standard V1-00 (the files' reference)
+    doi: 10.5067/CALIOP/CALIPSO/L3_ICE_CLOUD-STANDARD-V1-00
   CERES-EBAF:
     doi: 10.1175/JCLI-D-17-0208.1
   ERA5:
     doi: 10.1002/qj.3803
+  ESACCI-CLOUD:
+    # Stengel and others, 2017: Cloud property datasets retrieved from AVHRR, MODIS, AATSR and MERIS
+    # in the framework of the Cloud_cci project (the files' reference)
+    doi: 10.5194/essd-9-881-2017
+  ESACCI-OZONE:
+    # C3S, 2020: Ozone monthly gridded data from 1970 to present derived from satellite observations
+    # (the files' reference)
+    doi: 10.24381/cds.4ebfe4eb
   GPCP-V2.3:
     doi: 10.3390/atmos9040138
   GPCP-V3.3:
@@ -57,5 +119,11 @@ esmvaltool-obs:
     doi: 10.1029/2019JD032361
   ISCCP-FH:
     doi: 10.1029/2003JD004457
+  OSI-450-nh:
+    # EUMETSAT OSI SAF, 2022: Global Sea Ice Concentration Climate Data Record v3.0 (the files' reference)
+    doi: 10.15770/EUM_SAF_OSI_0013
+  OSI-450-sh:
+    # EUMETSAT OSI SAF, 2022: Global Sea Ice Concentration Climate Data Record v3.0 (the files' reference)
+    doi: 10.15770/EUM_SAF_OSI_0013
   TROPFLUX:
     doi: 10.1007/s00382-011-1115-0

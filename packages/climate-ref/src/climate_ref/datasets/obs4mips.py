@@ -9,9 +9,11 @@ import netCDF4
 import pandas as pd
 from loguru import logger
 
+from climate_ref.citations.keys import CITATION_DOI_COLUMN
 from climate_ref.datasets.base import DatasetAdapter, SkipFunction
 from climate_ref.datasets.catalog_builder import build_catalog, iter_built_catalogs
 from climate_ref.datasets.netcdf_utils import (
+    read_citation_doi,
     read_global_attrs,
     read_time_bounds,
     read_tracking_id,
@@ -103,6 +105,7 @@ def parse_obs4mips(file: str, **kwargs: Any) -> dict[str, Any]:
             info["start_time"] = start_time
             info["end_time"] = end_time
             info["tracking_id"] = read_tracking_id(ds)
+            info[CITATION_DOI_COLUMN] = read_citation_doi(ds)
             if not (start_time and end_time):
                 info["time_range"] = None
             else:

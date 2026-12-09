@@ -14,6 +14,11 @@ Each kind of dataset is cited at the granularity at which its citations are publ
 
 ``activity_id`` can name several activities separated by spaces, such as ``C4MIP CDRMIP``,
 and each activity publishes its own citation, so such a dataset gets one key per activity.
+
+Reference data is often cited in its files too, by a ``doi`` or ``references`` attribute.
+The parsers of these datasets read that DOI into the catalog column :data:`CITATION_DOI_COLUMN`,
+and ingest stores it with the dataset's citation link
+(see [climate_ref.citations.store] and [climate_ref.citations.resolve]).
 """
 
 from collections.abc import Callable, Mapping
@@ -23,6 +28,7 @@ from climate_ref_core.citations import MODEL_DATA, REFERENCE_DATA
 from climate_ref_core.source_types import SourceDatasetType
 
 __all__ = [
+    "CITATION_DOI_COLUMN",
     "CMIP6_PREFIX",
     "CMIP7_PREFIX",
     "ESMVALTOOL_OBS_PREFIX",
@@ -34,6 +40,15 @@ CMIP7_PREFIX = "cmip7:"
 CMIP6_PREFIX = "cmip6:"
 OBS_PREFIX = "obs:"
 ESMVALTOOL_OBS_PREFIX = "esmvaltool-obs:"
+
+CITATION_DOI_COLUMN = "citation_doi"
+"""
+Column of a data catalog holding the DOI a file gives for its citation, or None.
+
+The parsers of obs4MIPs, obs4REF, PMP climatology and ESMValTool reference files fill it
+([read_citation_doi][climate_ref.datasets.netcdf_utils.read_citation_doi]).
+It is not a column of the dataset tables: ingest stores the dataset's DOI with its citation links.
+"""
 
 
 def _text(value: Any) -> str | None:

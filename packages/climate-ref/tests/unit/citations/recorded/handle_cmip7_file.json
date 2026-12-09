@@ -1,0 +1,76 @@
+{
+ "responseCode": 1,
+ "handle": "21.14107/00b0ee7b-3485-4dd5-a0a2-d1807364cb05",
+ "values": [
+  {
+   "index": 1,
+   "type": "URL",
+   "data": {
+    "format": "string",
+    "value": "https://handle-esgf.dkrz.de/lp/21.14107/00b0ee7b-3485-4dd5-a0a2-d1807364cb05"
+   },
+   "ttl": 86400,
+   "timestamp": "2026-11-03T15:46:59Z"
+  },
+  {
+   "index": 2,
+   "type": "AGGREGATION_LEVEL",
+   "data": {
+    "format": "string",
+    "value": "FILE"
+   },
+   "ttl": 86400,
+   "timestamp": "2026-11-03T15:46:59Z"
+  },
+  {
+   "index": 3,
+   "type": "FILE_NAME",
+   "data": {
+    "format": "string",
+    "value": "tas_tavg-h2m-hxy-u_mon_glb_g115_ACCESS-ESM1-6_piControl_r1i1p1f1_039001-039912.nc"
+   },
+   "ttl": 86400,
+   "timestamp": "2026-11-03T15:46:59Z"
+  },
+  {
+   "index": 4,
+   "type": "IS_PART_OF",
+   "data": {
+    "format": "string",
+    "value": "hdl:21.14107/0d0de3ee-2ea5-3b73-8bd6-22237f54b75d"
+   },
+   "ttl": 86400,
+   "timestamp": "2026-11-03T15:46:59Z"
+  },
+  {
+   "index": 5,
+   "type": "CHECKSUM",
+   "data": {
+    "format": "string",
+    "value": "52b8a4eb518a20348dd0d8ff43d633e67b35decfd23ba8a44381783c5b1ab82f"
+   },
+   "ttl": 86400,
+   "timestamp": "2026-11-03T15:46:59Z"
+  },
+  {
+   "index": 6,
+   "type": "CHECKSUM_METHOD",
+   "data": {
+    "format": "string",
+    "value": "sha2-256"
+   },
+   "ttl": 86400,
+   "timestamp": "2026-11-03T15:46:59Z"
+  },
+  {
+   "index": 7,
+   "type": "FILE_SIZE",
+   "data": {
+    "format": "string",
+    "value": "7455146"
+   },
+   "ttl": 86400,
+   "timestamp": "2026-11-03T15:46:59Z"
+  }
+ ]
+}

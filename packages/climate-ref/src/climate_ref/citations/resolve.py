@@ -11,7 +11,11 @@ Citations are recorded under keys computed without network access
 - ``cmip6:<activity>.<institution>.<source>.<experiment>``: the CMIP6 citation service at DKRZ.
   Some CMIP6 citations have only a landing page and no DOI.
 - ``obs:<source_id>`` and ``esmvaltool-obs:<project>.<source_id>``: the DOI or BibTeX
-  in the packaged citations of reference data (``data/reference_data.yaml``).
+  in the packaged citations of reference data (``data/reference_data.yaml``),
+  else the DOI the dataset's files give (``dataset_citation.doi``, read at ingest from their
+  ``doi``, ``references`` or ``reference`` attribute; the most common one if datasets disagree).
+  The packaged citation takes precedence, so it can correct a file's DOI.
+  A key with neither stays unresolved.
 - ``software:<name>==<version>``: the DOI in the packaged citations of software (``data/software.yaml``).
   Where the project publishes its releases on Zenodo, the DOI of the release of that version is cited.
   Otherwise the project's DOI is cited with the version set, and the citation gets no DOI of its own,
@@ -45,8 +49,8 @@ from sqlalchemy.orm import Session
 from climate_ref import __version__
 from climate_ref.citations.formats import csl_to_bibtex
 from climate_ref.citations.keys import CMIP6_PREFIX, CMIP7_PREFIX, ESMVALTOOL_OBS_PREFIX, OBS_PREFIX
-from climate_ref.citations.store import get_or_create_citation, move_links
-from climate_ref.models.citation import Citation
+from climate_ref.citations.store import get_or_create_citation, most_common_doi, move_links
+from climate_ref.models.citation import Citation, dataset_citation
 from climate_ref_core.citations import (
     bibtex_field,
     doi_key,
@@ -479,20 +483,44 @@ _RESOLVERS: dict[str, Callable[[requests.Session, str, _Timeout], _Resolution | 
 
 
 def _resolve_key(
-    http: requests.Session, key: str, timeout: _Timeout = _DEFAULT_TIMEOUT
+    http: requests.Session, key: str, timeout: _Timeout = _DEFAULT_TIMEOUT, file_doi: str | None = None
 ) -> _Resolution | None:
     """
     Look up a citation key in the service that knows it.
+
+    Parameters
+    ----------
+    http
+        The session to use
+    key
+        The citation key
+    timeout
+        Seconds to wait, as for ``requests``
+    file_doi
+        The DOI the files of the key's datasets give, cited when the service has no way to look the key up,
+        such as reference data without a packaged citation
 
     Returns
     -------
     :
         What was found, or None if there is no way to look the key up,
-        such as a reference dataset that is not in the packaged citations
+        such as a reference dataset that is neither in the packaged citations nor cited by its files,
+        or whose files give a DOI that doi.org does not know
     """
     prefix, separator, name = key.partition(":")
     resolver = _RESOLVERS.get(f"{prefix}{separator}")
-    return resolver(http, name, timeout) if resolver is not None else None
+    found = resolver(http, name, timeout) if resolver is not None else None
+    if found is not None or file_doi is None:
+        return found
+    found = _fetch_doi(http, file_doi, timeout)
+    if not found.found:
+        logger.warning(
+            f"The files of {key} give the DOI {file_doi}, which doi.org does not know; "
+            "add the citation to the packaged citations of reference data"
+        )
+        return None
+    logger.info(f"Citing {key} by the DOI its files give, {file_doi}")
+    return found
 
 
 def _fill(
@@ -572,7 +600,10 @@ class ResolveSummary:
     """Citations found with a DOI under another key, whose links moved to the row of the DOI."""
 
     unknown: int = 0
-    """Citations there is no way to look up, such as reference data without a packaged citation."""
+    """
+    Citations there is no way to look up, such as reference data without a packaged citation
+    whose files give no DOI.
+    """
 
     failed: int = 0
     """Lookups that failed, such as on a timeout, which are tried again on the next run."""
@@ -586,6 +617,35 @@ def _select_unresolved(refresh: bool = False) -> Select[tuple[int, str]]:
     if refresh:
         condition = or_(condition, Citation.doi.is_(None))
     return select(Citation.id, Citation.key).where(condition).order_by(Citation.id)
+
+
+def _file_dois(session: Session, keys: Mapping[int, str]) -> dict[int, str]:
+    """
+    Return the DOI the files of each citation's datasets give, by citation id.
+
+    Datasets of one key that give different DOIs are logged, and the most common DOI is used.
+
+    Parameters
+    ----------
+    session
+        The database session
+    keys
+        The citations to look up, their keys by id
+    """
+    rows = session.execute(
+        select(dataset_citation.c.citation_id, dataset_citation.c.doi)
+        .where(dataset_citation.c.doi.is_not(None))
+        .order_by(dataset_citation.c.citation_id, dataset_citation.c.dataset_id)
+    ).all()
+    given: dict[int, list[str]] = {}
+    for citation_id, doi in rows:
+        if citation_id in keys:
+            given.setdefault(citation_id, []).append(doi)
+    chosen = {
+        citation_id: most_common_doi(dois, f"The datasets of {keys[citation_id]}")
+        for citation_id, dois in given.items()
+    }
+    return {citation_id: doi for citation_id, doi in chosen.items() if doi is not None}
 
 
 def resolve_citations(  # noqa: PLR0913
@@ -629,6 +689,7 @@ def resolve_citations(  # noqa: PLR0913
     """
     own_transactions = not session.in_transaction()
     rows = session.execute(_select_unresolved(refresh)).all()
+    file_dois = _file_dois(session, {citation_id: key for citation_id, key in rows})
     if own_transactions:
         # End the transaction the read began, so that each result is committed on its own
         session.commit()
@@ -637,17 +698,20 @@ def resolve_citations(  # noqa: PLR0913
     opened: list[requests.Session] = []
     lock = threading.Lock()
 
-    def look_up(key: str) -> _Resolution | None:
+    def look_up(key: str, file_doi: str | None) -> _Resolution | None:
         http = getattr(local, "http", None)
         if http is None:
             http = local.http = session_factory()
             with lock:
                 opened.append(http)
-        return _resolve_key(http, key, timeout)
+        return _resolve_key(http, key, timeout, file_doi)
 
     try:
         with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
-            futures = {pool.submit(look_up, key): (citation_id, key) for citation_id, key in rows}
+            futures = {
+                pool.submit(look_up, key, file_dois.get(citation_id)): (citation_id, key)
+                for citation_id, key in rows
+            }
             for future in as_completed(futures):
                 citation_id, key = futures[future]
                 outcome = _store(session, summary, citation_id, key, future)

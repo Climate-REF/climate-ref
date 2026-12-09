@@ -15,6 +15,11 @@ climate-ref:
 esmvaltool:
   # Righi and others, 2020: ESMValTool v2.0, technical overview
   doi: 10.5194/gmd-13-1179-2020
+esmvalcore:
+  # ESMValCore, the software on Zenodo, which ESMValCore's CITATION.cff and ESMValTool's documentation
+  # ask to cite with the version used
+  doi: 10.5281/zenodo.3387139
+  zenodo_concept: "3387139"
 pcmdi_metrics:
   # Lee and others, 2024: PCMDI Metrics Package (PMP) version 3
   doi: 10.5194/gmd-17-3919-2024

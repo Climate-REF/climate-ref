@@ -8,6 +8,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from climate_ref.citations.keys import CITATION_DOI_COLUMN
 from climate_ref.datasets.obs4mips import Obs4MIPsDatasetAdapter, parse_obs4mips
 from climate_ref.datasets.utils import sort_data_catalog
 from climate_ref.models.dataset import Obs4MIPsDataset
@@ -37,6 +38,8 @@ def test_empty_dir():
             / "ts_mon_HadISST-1-1_PCMDI_gn_187001-201907.nc",
             {
                 "activity_id": "obs4MIPs",
+                # This version of the file names no citation
+                CITATION_DOI_COLUMN: None,
                 "end_time": "2019-07-16 12:00:00",
                 "frequency": "mon",
                 "grid": "1x1 degree latitude x longitude",
@@ -135,8 +138,14 @@ class Testobs4MIPsAdapter:
         data_catalog = adapter.find_local_datasets(str(sample_data_dir / "obs4REF"))
 
         # TODO: add time_range to the db?
+        # The DOI the files give is stored with the dataset's citations
         assert sorted(data_catalog.columns.tolist()) == sorted(
-            [*adapter.dataset_specific_metadata, *adapter.file_specific_metadata, "time_range"]
+            [
+                *adapter.dataset_specific_metadata,
+                *adapter.file_specific_metadata,
+                "time_range",
+                CITATION_DOI_COLUMN,
+            ]
         )
 
         catalog_regression(

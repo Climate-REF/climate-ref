@@ -8,7 +8,8 @@ from loguru import logger
 from sqlalchemy import Select
 from sqlalchemy.orm import selectinload
 
-from climate_ref.citations.store import safely_link_dataset_citations
+from climate_ref.citations.keys import CITATION_DOI_COLUMN
+from climate_ref.citations.store import most_common_doi, safely_link_dataset_citations
 from climate_ref.database import Database, ModelState
 from climate_ref.datasets.utils import _is_na, _to_db_str, coerce_catalog_times, validate_path
 from climate_ref.models.dataset import Dataset, DatasetFile
@@ -59,6 +60,18 @@ def _log_duplicate_metadata(
         logger.error(
             f"Dataset {instance_id} has varying metadata:\n{data_catalog_subset[invalid_dataset_columns]}"
         )
+
+
+def _files_citation_doi(data_catalog_dataset: pd.DataFrame, slug: str) -> str | None:
+    """
+    Return the DOI a dataset's files give for their citation, the most common one if they disagree.
+
+    Catalogs without the column, such as those of model data or loaded from the database, give None.
+    """
+    if CITATION_DOI_COLUMN not in data_catalog_dataset.columns:
+        return None
+    dois = [None if _is_na(doi) else str(doi) for doi in data_catalog_dataset[CITATION_DOI_COLUMN]]
+    return most_common_doi(dois, f"The files of {slug}")
 
 
 class DatasetParsingFunction(Protocol):
@@ -325,7 +338,7 @@ class DatasetAdapter(Protocol):
             logger.info(f"Updating existing dataset: {dataset}")
         db.session.flush()
         # Without network access, so that ingest works offline; `ref citations resolve` looks them up
-        safely_link_dataset_citations(db.session, dataset)
+        safely_link_dataset_citations(db.session, dataset, _files_citation_doi(data_catalog_dataset, slug))
 
         # Initialize result tracking
         files_added: list[str] = []

@@ -600,6 +600,41 @@ class TestDoiIdentifiers:
         assert ProvDocument.deserialize(content=to_prov_json(document), format="json") == document
 
 
+TAS_HANDLE = "21.14100/194fe939-4d95-373b-b744-c035ba3a8927"
+
+
+def _set_handle(chart, slug, handle):
+    session = chart["db"].session
+    with session.begin():
+        session.query(CMIP6Dataset).filter_by(slug=slug).one().handle = handle
+
+
+class TestHandleIdentifiers:
+    def test_dataset_handle(self, chart):
+        _set_handle(chart, TAS, TAS_HANDLE)
+
+        document = chart["reader"].provenance.for_execution(chart["first"])
+
+        assert _dois(document, ESGF[TAS]) == {f"https://hdl.handle.net/{TAS_HANDLE}"}
+        assert _dois(document, ESGF[PR]) == set()
+        # The dataset keeps its identifier
+        assert ESGF[TAS] in _entities(document)
+
+    def test_next_to_the_dois(self, resolved):
+        _set_handle(resolved, TAS, TAS_HANDLE)
+
+        document = resolved["reader"].provenance.for_output(resolved["first_outputs"]["tas.png"])
+
+        assert _dois(document, ESGF[TAS]) == {*TAS_DOIS, f"https://hdl.handle.net/{TAS_HANDLE}"}
+
+    def test_looked_up_without_a_handle(self, chart):
+        _set_handle(chart, TAS, "")
+
+        document = chart["reader"].provenance.for_execution(chart["first"])
+
+        assert "dcterms:identifier" not in to_prov_json(document)
+
+
 class TestSerialisation:
     def test_json_round_trips(self, chart):
         document = chart["reader"].provenance.for_output(chart["first_outputs"]["tas.png"])

@@ -1,0 +1,27 @@
+{
+ "type": "dataset",
+ "id": "https://doi.org/10.5285/33826d6e-801c-b0a7-e063-7086abc0b9db",
+ "author": [
+  {
+   "literal": "Moat, Ben I"
+  },
+  {
+   "literal": "Smeed, David"
+  },
+  {
+   "literal": "Rayner, Darren"
+  }
+ ],
+ "issued": {
+  "date-parts": [
+   [
+    2025
+   ]
+  ]
+ },
+ "DOI": "10.5285/33826D6E-801C-B0A7-E063-7086ABC0B9DB",
+ "publisher": "NERC EDS British Oceanographic Data Centre NOC",
+ "title": "Atlantic meridional overturning circulation observed by the RAPID-MOCHA-WBTS (RAPID-Meridional Overturning Circulation and Heatflux Array-Western Boundary Time Series) array at 26N from 2004 to 2023 (v2023.1a).",
+ "URL": "https://www.bodc.ac.uk/data/published_data_library/catalogue/10.5285/33826d6e-801c-b0a7-e063-7086abc0b9db/",
+ "version": "10"
+}

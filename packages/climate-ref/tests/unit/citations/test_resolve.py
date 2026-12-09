@@ -3,6 +3,7 @@
 import datetime
 import json
 from pathlib import Path
+from urllib.parse import unquote_plus
 
 import pytest
 import requests
@@ -19,20 +20,26 @@ from climate_ref.citations.resolve import (
     _ZENODO_RECORDS_URL,
     _apply_resolution,
     _fetch_doi,
+    _reference_data_citations,
     _Resolution,
     _resolve_cmip6,
     _resolve_cmip7,
     _resolve_key,
     _resolve_software,
+    _software_citations,
     resolve_citations,
 )
 from climate_ref.citations.store import _link_dataset_citations, get_or_create_citation
 from climate_ref.models import Citation, dataset_citation, execution_citation
 from climate_ref.models.dataset import CMIP6Dataset
-from climate_ref_core.citations import MODEL_DATA, REFERENCE_DATA, SOFTWARE
+from climate_ref_core.citations import MODEL_DATA, REFERENCE_DATA, SOFTWARE, normalise_doi
 
 RECORDED = Path(__file__).parent / "recorded"
-"""Responses recorded from the live services on 2026-12-01, trimmed and without e-mail addresses."""
+"""
+Responses recorded from the live services on 2026-12-01, trimmed and without e-mail addresses.
+
+The ESMValCore release, the RAPID dataset and the Handle records were recorded on 2026-12-09.
+"""
 
 
 def recorded_json(name):
@@ -51,6 +58,8 @@ CMIP6_DOI = "10.22033/esgf/cmip6.10736"
 CMIP6_URL_KEY = "CDRMIP.MPI-M.MPI-ESM1-2-LR.esm-1pctCO2"
 WDC_URL = "https://www.wdc-climate.de/ui/cerarest/exportcmip6"
 CLIMATE_REF_RELEASE_DOI = "10.5281/zenodo.24150257"
+ESMVALCORE_RELEASE_DOI = "10.5281/zenodo.21367848"
+RAPID_DOI = "10.5285/33826d6e-801c-b0a7-e063-7086abc0b9db"
 
 
 def _cmip7_url(key):
@@ -243,6 +252,17 @@ class TestSoftwareAndReferenceData:
         assert _resolve_software(http, "some-tool==1.0") is None
         assert recorded.requests == []
 
+    def test_esmvalcore_release_doi_from_zenodo(self, http, recorded):
+        recorded.add(_ZENODO_RECORDS_URL, recorded_json("zenodo_esmvalcore_2.15.0.json"))
+        add_doi(recorded, ESMVALCORE_RELEASE_DOI, "10.5281_zenodo.21367848")
+
+        found = _resolve_software(http, "esmvalcore==2.15.0")
+
+        assert found.doi == ESMVALCORE_RELEASE_DOI
+        assert found.version == "2.15.0"
+        assert found.title == "ESMValCore"
+        assert 'conceptrecid:"3387139"' in unquote_plus(recorded.requests[0].url)
+
     def test_reference_data(self, http, recorded):
         add_doi(recorded, "10.1029/2002jd002670", "10.22033_ESGF_CMIP6.10736")
 
@@ -251,6 +271,26 @@ class TestSoftwareAndReferenceData:
         assert found.doi == "10.1029/2002jd002670"
         assert _resolve_key(http, "obs:Not-Listed-1-0") is None
         assert _resolve_key(http, "unknown:key") is None
+
+
+@pytest.mark.parametrize(
+    "family, name, entry",
+    [
+        pytest.param(family, name, entry, id=f"{family}:{name}")
+        for family, entries in _reference_data_citations().items()
+        for name, entry in entries.items()
+    ]
+    + [
+        pytest.param("software", name, entry, id=f"software:{name}")
+        for name, entry in _software_citations().items()
+    ],
+)
+def test_packaged_citations_are_well_formed(family, name, entry):
+    """Every packaged citation names a DOI (each checked at doi.org when added) or gives BibTeX."""
+    assert set(entry) <= {"doi", "bibtex", "zenodo_concept", "prefix"}
+    assert normalise_doi(entry.get("doi")) is not None or entry.get("bibtex")
+    if "zenodo_concept" in entry:
+        assert str(entry["zenodo_concept"]).isdigit()
 
 
 def _citation(session, key, kind=MODEL_DATA, **values):
@@ -394,3 +434,61 @@ class TestResolveCitations:
             assert citation.version == "0.1.0"
             assert citation.doi is None
             assert citation.title == "Rapid Evaluation Framework"
+
+
+class TestDoiOfTheFiles:
+    """Reference data without a packaged citation is cited by the DOI its files give."""
+
+    def test_used_when_nothing_else_knows_the_key(self, http, recorded):
+        add_doi(recorded, RAPID_DOI, f"{RAPID_DOI.replace('/', '_')}")
+
+        found = _resolve_key(http, "obs:Not-Listed-1-0", file_doi=RAPID_DOI)
+
+        assert found.doi == RAPID_DOI
+        assert found.title.startswith("Atlantic meridional overturning circulation observed by the RAPID")
+
+    def test_the_packaged_citation_takes_precedence(self, http, recorded):
+        add_doi(recorded, "10.1029/2002jd002670", "10.22033_ESGF_CMIP6.10736")
+
+        found = _resolve_key(http, "obs:HadISST-1-1", file_doi=RAPID_DOI)
+
+        assert found.doi == "10.1029/2002jd002670"
+        assert [request.url for request in recorded.requests] == [f"{_DOI_URL}10.1029/2002jd002670"] * 2
+
+    def test_a_doi_that_doi_org_does_not_know_stays_unresolved(self, http, recorded, caplog):
+        recorded.add(f"{_DOI_URL}10.5285/223b34a32dc5c945e0637086abc0f274", status=404, accept=_CSL_JSON)
+
+        assert (
+            _resolve_key(http, "obs:Not-Listed-1-0", file_doi="10.5285/223b34a32dc5c945e0637086abc0f274")
+            is None
+        )
+        assert "which doi.org does not know" in caplog.text
+
+    def test_not_used_for_keys_a_service_knows(self, http, recorded):
+        recorded.add(_cmip7_url("CMIP.NOPE.NOPE.piControl"), status=404)
+
+        assert _resolve_key(http, "cmip7:CMIP.NOPE.NOPE.piControl", file_doi=RAPID_DOI) == _NOT_FOUND
+
+    def test_resolve_uses_the_most_common_doi_of_the_datasets(self, db, recorded, factory, caplog):
+        add_doi(recorded, RAPID_DOI, f"{RAPID_DOI.replace('/', '_')}")
+        with db.session.begin():
+            citation = _citation(db.session, "obs:Not-Listed-1-0", REFERENCE_DATA)
+            for dataset_id, doi in ((1, RAPID_DOI), (2, "10.1/other"), (3, RAPID_DOI), (4, None)):
+                db.session.execute(
+                    dataset_citation.insert().values(dataset_id=dataset_id, citation_id=citation.id, doi=doi)
+                )
+
+        summary = resolve_citations(db.session, session_factory=factory)
+
+        assert (summary.looked_up, summary.with_doi, summary.merged, summary.unknown) == (1, 1, 1, 0)
+        assert "The datasets of obs:Not-Listed-1-0 give different DOIs" in caplog.text
+        with db.session.begin():
+            rows = {c.key: c for c in db.session.execute(select(Citation)).scalars()}
+            assert rows["obs:Not-Listed-1-0"].doi == RAPID_DOI
+            assert rows[f"doi:{RAPID_DOI}"].kind == REFERENCE_DATA
+            linked = db.session.execute(
+                select(dataset_citation.c.dataset_id).where(
+                    dataset_citation.c.citation_id == rows[f"doi:{RAPID_DOI}"].id
+                )
+            ).scalars()
+            assert sorted(linked) == [1, 2, 3, 4]

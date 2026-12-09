@@ -1,0 +1,17 @@
+{
+ "hits": {
+  "total": 1,
+  "hits": [
+   {
+    "id": 21367848,
+    "doi": "10.5281/zenodo.21367848",
+    "conceptdoi": "10.5281/zenodo.3387139",
+    "conceptrecid": "3387139",
+    "metadata": {
+     "version": "v2.15.0",
+     "title": "ESMValCore"
+    }
+   }
+  ]
+ }
+}

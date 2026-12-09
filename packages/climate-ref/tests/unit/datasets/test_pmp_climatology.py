@@ -4,6 +4,7 @@ import warnings
 
 import pytest
 
+from climate_ref.citations.keys import CITATION_DOI_COLUMN
 from climate_ref.datasets.pmp_climatology import PMPClimatologyDatasetAdapter
 from climate_ref.datasets.utils import sort_data_catalog
 
@@ -28,8 +29,14 @@ class TestPMPClimatologyAdapter:
         data_catalog = adapter.find_local_datasets(sample_data_dir / "obs4REF")
 
         # TODO: add time_range to the db?
+        # The DOI the files give is stored with the dataset's citations
         assert sorted(data_catalog.columns.tolist()) == sorted(
-            [*adapter.dataset_specific_metadata, *adapter.file_specific_metadata, "time_range"]
+            [
+                *adapter.dataset_specific_metadata,
+                *adapter.file_specific_metadata,
+                "time_range",
+                CITATION_DOI_COLUMN,
+            ]
         )
 
         catalog_regression(

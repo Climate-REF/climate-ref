@@ -10,7 +10,8 @@ and describes how the values of a chart were read.
 Executions from before provenance was recorded have no document.
 For them, the reads return ``None``, which means "not recorded" rather than an error.
 
-Documents are served with the DOIs the database knows for their input datasets and software
+Documents are served with the DOIs the database knows for their input datasets and software,
+and the handles of their CMIP6 and CMIP7 datasets,
 as ``dcterms:identifier`` (see :data:`_DCTERMS_IDENTIFIER`); the files on disk are not changed.
 
 Write a document out with [to_prov_json][climate_ref.results.provenance.to_prov_json]
@@ -76,6 +77,7 @@ from climate_ref_core.provenance import (
     DATASET_TYPE,
     DCTERMS,
     EXECUTION_PREFIX,
+    HANDLE,
     ID_URI,
     REF,
     SCHEMA,
@@ -115,15 +117,23 @@ _QUERY_PREFIX = "ref-query"
 
 _DCTERMS_IDENTIFIER = DCTERMS["identifier"]
 """
-Attribute holding a DOI of an input dataset or a software agent, added when a document is served.
+Attribute holding a persistent identifier of an input dataset or a software agent,
+added when a document is served.
 
-The value is the string ``https://doi.org/<doi>``, the DOI's resolvable form,
-which fills the ``var:doi`` of a provenance template that has ``dcterms:identifier='var:doi'``.
-A dataset can have several, one for each resolved citation (``ref citations resolve``) with a DOI.
+The value is a string in the identifier's resolvable form:
+``https://doi.org/<doi>`` for a DOI, which fills the ``var:doi`` of a provenance template
+that has ``dcterms:identifier='var:doi'``,
+and ``https://hdl.handle.net/<prefix>/<suffix>`` for the handle of a CMIP6 or CMIP7 dataset.
+A dataset can have several: one for each resolved citation (``ref citations resolve``) with a DOI,
+and its handle once ``ref citations resolve`` has found it.
+The record's own identifier is not changed.
 """
 
 _DOI_RESOLVER = "https://doi.org/"
 """Prefix of the DOIs in :data:`_DCTERMS_IDENTIFIER`."""
+
+_HANDLE_RESOLVER = HANDLE.uri
+"""Prefix of the handles in :data:`_DCTERMS_IDENTIFIER`, ``https://hdl.handle.net/``."""
 
 
 def _query_namespace(digest: str) -> Namespace:
@@ -318,13 +328,15 @@ class ProvenanceReader:
 
     def _with_identifiers(self, document: ProvDocument) -> ProvDocument:
         """
-        Add the DOIs of a document's input datasets and software agents as ``dcterms:identifier``.
+        Add the DOIs and handles of a document's input datasets and software agents as ``dcterms:identifier``.
 
         A dataset (``ref:Dataset``) is matched to the database by its ``ref:slug``
-        and gets the DOIs of its citations that have one.
+        and gets the DOIs of its citations that have one, and its handle if it has one
+        (CMIP6 and CMIP7 datasets, once ``ref citations resolve`` has found it).
         A software agent ``software:<name>==<version>`` gets the DOI of the citation
         ``software:<name>==<version>`` once ``ref citations resolve`` has found one.
-        Records without a known DOI are left as they are.
+        Each is added in its resolvable form (see :data:`_DCTERMS_IDENTIFIER`).
+        Records without a known DOI or handle are left as they are.
         """
         datasets: dict[str, list[ProvElement]] = {}
         software: dict[str, list[ProvElement]] = {}
@@ -336,7 +348,7 @@ class ProvenanceReader:
             elif isinstance(record, ProvAgent) and identifier.namespace.uri == SOFTWARE.uri:
                 software.setdefault(software_key(unquote(identifier.localpart)), []).append(record)
 
-        dois: list[tuple[list[ProvElement], str]] = []
+        found: list[tuple[list[ProvElement], str]] = []
         if datasets:
             rows = self.session.execute(
                 select(Dataset.slug, Citation.doi)
@@ -344,22 +356,29 @@ class ProvenanceReader:
                 .join(Citation, Citation.id == dataset_citation.c.citation_id)
                 .where(Dataset.slug.in_(datasets), Citation.doi.is_not(None))
             ).all()
-            dois += [(datasets[slug], doi) for slug, doi in rows]
+            found += [(datasets[slug], f"{_DOI_RESOLVER}{doi}") for slug, doi in rows]
+            # An empty handle means looked up and none found
+            rows = self.session.execute(
+                select(Dataset.slug, Dataset.handle).where(
+                    Dataset.slug.in_(datasets), Dataset.handle.is_not(None), Dataset.handle != ""
+                )
+            ).all()
+            found += [(datasets[slug], f"{_HANDLE_RESOLVER}{handle}") for slug, handle in rows]
         if software:
             rows = self.session.execute(
                 select(Citation.key, Citation.doi).where(
                     Citation.key.in_(software), Citation.doi.is_not(None)
                 )
             ).all()
-            dois += [(software[key], doi) for key, doi in rows]
-        if not dois:
+            found += [(software[key], f"{_DOI_RESOLVER}{doi}") for key, doi in rows]
+        if not found:
             return document
 
         # A dataset with several slugs, or a DOI found twice, gets each identifier once
         identifiers: dict[QualifiedName, tuple[ProvElement, set[str]]] = {}
-        for records, doi in dois:
+        for records, value in found:
             for record in records:
-                identifiers.setdefault(record.identifier, (record, set()))[1].add(f"{_DOI_RESOLVER}{doi}")
+                identifiers.setdefault(record.identifier, (record, set()))[1].add(value)
         document.add_namespace(DCTERMS)
         for record, values in identifiers.values():
             record.add_attributes([(_DCTERMS_IDENTIFIER, value) for value in sorted(values)])

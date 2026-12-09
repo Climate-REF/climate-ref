@@ -5,6 +5,8 @@ ESMValTool reference data is *not* CMOR/obs4MIPs compliant, so metadata cannot b
 from global attributes the way :mod:`climate_ref.datasets.obs4mips` does. Instead it is
 parsed from the ESMValCore DRS path and filename templates by
 :mod:`climate_ref_core.esmvaltool_reference`, which describes the layouts.
+Only the DOI a file gives for its citation is read from the file itself
+(see :data:`climate_ref.citations.keys.CITATION_DOI_COLUMN`).
 """
 
 from __future__ import annotations
@@ -14,11 +16,14 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
+import netCDF4
 import pandas as pd
 from loguru import logger
 
+from climate_ref.citations.keys import CITATION_DOI_COLUMN
 from climate_ref.datasets.base import DatasetAdapter, SkipFunction
 from climate_ref.datasets.catalog_builder import build_catalog, iter_built_catalogs
+from climate_ref.datasets.netcdf_utils import read_citation_doi
 from climate_ref.datasets.utils import (
     build_instance_id,
     parse_cftime_dates,
@@ -33,12 +38,27 @@ _SLUG_PREFIX = "esmvaltool-reference"
 _INSTANCE_ID_FACETS = ("project", "source_id", "frequency", "variable_id", "version")
 
 
+def _citation_doi(file: str) -> str | None:
+    """
+    Read the DOI a file gives for its citation, such as ``reference = "doi:10.1175/JCLI-D-17-0208.1"``.
+
+    Only the header is read. A file that cannot be read gives None, since the path carries the metadata.
+    """
+    try:
+        with netCDF4.Dataset(file, "r") as ds:
+            return read_citation_doi(ds)
+    except Exception:
+        logger.debug(f"Could not read the citation of {file}")
+        return None
+
+
 def parse_esmvaltool_reference(file: str, **kwargs: Any) -> dict[str, Any]:
     """
     Parse a single ESMValTool reference file into a metadata record.
 
     Metadata comes from the path rather than the file contents,
     because the data is not CMOR compliant.
+    The file is opened only for the DOI it gives for its citation, if any.
     """
     try:
         info = parse_reference_path(file)._asdict()
@@ -48,6 +68,7 @@ def parse_esmvaltool_reference(file: str, **kwargs: Any) -> dict[str, Any]:
         info["path"] = str(file)
         info["long_name"] = None
         info["units"] = None
+        info[CITATION_DOI_COLUMN] = _citation_doi(file)
         return info
     except (ValueError, IndexError) as err:
         logger.warning(str(err))

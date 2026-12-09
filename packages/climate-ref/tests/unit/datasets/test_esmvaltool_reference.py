@@ -3,13 +3,17 @@
 import importlib.resources
 from pathlib import Path
 
+import netCDF4
 import pytest
+from sqlalchemy import select
 
+from climate_ref.citations.keys import CITATION_DOI_COLUMN
 from climate_ref.datasets import ingest_datasets
 from climate_ref.datasets.esmvaltool_reference import (
     ESMValToolReferenceDatasetAdapter,
     parse_esmvaltool_reference,
 )
+from climate_ref.models import Citation, dataset_citation
 
 
 @pytest.mark.parametrize(
@@ -199,3 +203,49 @@ def test_bundled_data_registry_fully_parses():
 
     invalid = [p for p in paths if "INVALID_ASSET" in parse_esmvaltool_reference(p)]
     assert not invalid, f"{len(invalid)} of {len(paths)} registry entries failed to parse: {invalid[:5]}"
+
+
+def _write(path: Path, **attributes: str) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with netCDF4.Dataset(path, "w") as ds:
+        for name, value in attributes.items():
+            ds.setncattr(name, value)
+    return path
+
+
+class TestCitationDoi:
+    """The DOI an ESMValTool reference file gives for its citation, in its ``reference`` attribute."""
+
+    def test_read_from_the_file(self, tmp_path):
+        path = _write(
+            tmp_path / "ESMValTool/OBS/Tier2/CERES-EBAF/OBS_CERES-EBAF_sat_Ed4.2_Amon_rlut_200003-202311.nc",
+            reference="doi:10.1175/jcli-d-17-0208.1",
+        )
+
+        assert parse_esmvaltool_reference(str(path))[CITATION_DOI_COLUMN] == "10.1175/jcli-d-17-0208.1"
+
+    def test_a_file_that_cannot_be_read_has_none(self, reference_tree):
+        path = reference_tree / "OBS/Tier2/CERES-EBAF/OBS_CERES-EBAF_sat_Ed4.2_Amon_rlut_200003-202311.nc"
+
+        result = parse_esmvaltool_reference(str(path))
+
+        assert "INVALID_ASSET" not in result
+        assert result[CITATION_DOI_COLUMN] is None
+
+    def test_stored_with_the_citation_at_ingest(self, tmp_path, db):
+        root = tmp_path / "ESMValTool"
+        for year in (1979, 1980):
+            _write(
+                root / f"OBS/Tier2/OSI-450-nh/OBS_OSI-450-nh_reanaly_v3_SImon_siconc_{year}01-{year}12.nc",
+                reference="doi:10.15770/EUM_SAF_OSI_0013",
+            )
+
+        ingest_datasets(ESMValToolReferenceDatasetAdapter(), root, db, skip_invalid=True)
+
+        with db.session.begin():
+            rows = db.session.execute(
+                select(Citation.key, dataset_citation.c.doi).join(
+                    dataset_citation, dataset_citation.c.citation_id == Citation.id
+                )
+            ).all()
+        assert rows == [("esmvaltool-obs:OBS.OSI-450-nh", "10.15770/eum_saf_osi_0013")]

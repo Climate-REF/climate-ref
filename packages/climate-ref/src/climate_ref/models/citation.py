@@ -87,8 +87,18 @@ dataset_citation = Table(
     Base.metadata,
     Column("dataset_id", ForeignKey("dataset.id", ondelete="CASCADE"), primary_key=True),
     Column("citation_id", ForeignKey("citation.id", ondelete="CASCADE"), primary_key=True, index=True),
+    Column("doi", String, nullable=True),
 )
-"""Which citations each dataset has, computed from its metadata when it is ingested."""
+"""
+Which citations each dataset has, computed from its metadata when it is ingested.
+
+``doi`` is the DOI the dataset's files give for the citation, in lowercase, or NULL.
+Reference data is often cited in its files, by a ``doi`` or ``references`` attribute,
+and ``ref citations resolve`` cites that DOI for a key with no packaged citation
+(see [climate_ref.citations.resolve]).
+It is kept with the link rather than on the citation,
+so that datasets of one key that disagree can be counted.
+"""
 
 execution_citation = Table(
     "execution_citation",

@@ -1,0 +1,46 @@
+{
+ "responseCode": 1,
+ "handle": "21.14107/0d0de3ee-2ea5-3b73-8bd6-22237f54b75d",
+ "values": [
+  {
+   "index": 1,
+   "type": "URL",
+   "data": {
+    "format": "string",
+    "value": "https://handle-esgf.dkrz.de/lp/21.14107/0d0de3ee-2ea5-3b73-8bd6-22237f54b75d"
+   },
+   "ttl": 86400,
+   "timestamp": "2026-11-03T15:46:58Z"
+  },
+  {
+   "index": 2,
+   "type": "AGGREGATION_LEVEL",
+   "data": {
+    "format": "string",
+    "value": "DATASET"
+   },
+   "ttl": 86400,
+   "timestamp": "2026-11-03T15:46:58Z"
+  },
+  {
+   "index": 3,
+   "type": "DATASET_ID",
+   "data": {
+    "format": "string",
+    "value": "MIP-DRS7.CMIP7.CMIP.ACCESS-Consortium.ACCESS-ESM1-6.piControl.r1i1p1f1.glb.mon.tas.tavg-h2m-hxy-u.g115"
+   },
+   "ttl": 86400,
+   "timestamp": "2026-11-03T15:46:58Z"
+  },
+  {
+   "index": 4,
+   "type": "DATASET_VERSION",
+   "data": {
+    "format": "string",
+    "value": "v20261002"
+   },
+   "ttl": 86400,
+   "timestamp": "2026-11-03T15:46:58Z"
+  }
+ ]
+}

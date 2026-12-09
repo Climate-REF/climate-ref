@@ -108,7 +108,7 @@ a failure there is logged.
   Every execution of that version names the same plan, so documents merge on it.
   A dataset is a `ref:Dataset` and a `prov:Collection` with `ref:slug` and `ref:source_type`, holding its files;
   `_input_datasets()` names datasets and files (see below); `input_file_identifiers()` gives the files' identifiers
-  to code outside the document, such as ILAMB's cache.
+  to code outside the document, such as ILAMB's cache. The files are not typed (see [Types of files](#types-of-files)).
 - The run UUID (`run_uuid`) is the logged one, or for logs without one (logs redacted for regression
   baselines, `execute` called without `run`) `_derived_run_uuid()`: `uuid5(NAMESPACE_URL, "https://climate-ref.org/id/execution/<fragment>")`.
   Output fragments are unique only per deployment, so a derived UUID is too.
@@ -146,11 +146,11 @@ a failure there is logged.
 - `add_logged_steps()` reads the step log (`read_step_log()`) and returns the steps it added;
   `import_native()` copies another document's records through a rename function (`copy_records()`),
   declaring only the namespaces the renamed records still use.
-- `add_types(path, *types)` adds types, such as roles, to a file.
+- `add_types(path, *types)` adds types, which say what a file is, such as `ref:Figure`.
 - `add_build_step(cmec_output, bundles, derivations)` adds the build step: it used every output the bundle names
   (`CMECOutput.output_filenames()`), generated the bundles (`output.json`, `diagnostic.json` and `series.json`),
   each derived from every output unless `derivations` name its sources, with `produces_data=False`.
-  `build_from_output_bundle` adds it unless the caller already did, and types the outputs by role.
+  `build_from_output_bundle` adds it unless the caller already did, and types the bundle's figures `ref:Figure`.
 - `relative()` replaces the output directory, the input dataset directories and the provider's
   `provenance_roots()` in every path and parameter, longest first, so no worker path leaks.
 - `write()` merges, deduplicates and sorts records (`deduplicated()`), so the same steps give the same file.
@@ -232,13 +232,13 @@ Things the REF names are below `https://climate-ref.org/id/` (`ID_URI`), so one 
 | `ref-entity:`     | `https://climate-ref.org/id/execution/<run uuid>/entity/`   | The run's files by path: `recipe.yml`, `executions/recipe/plots/x.png` |
 | `ref-execution:`  | `https://climate-ref.org/id/execution/<run uuid>/`          | Other things of the run: `ilamb/setup`, `esmvaltool/preprocessor/<name>` |
 | `software:`       | `https://climate-ref.org/id/software/`                      | Agents `<name>==<version>`; environments `conda/<env>`, `python/<hash>`; installed files `conda/<env>/…` |
-| `esgf:`           | `https://climate-ref.org/id/esgf/`                          | ESGF datasets (CMIP6, CMIP7, obs4MIPs) by `instance_id`; their files without a handle as `<instance_id>/<file>` |
+| `esgf:`           | `https://climate-ref.org/id/esgf/`                          | ESGF datasets (CMIP6, CMIP7, obs4MIPs) by `instance_id`; their files as `<instance_id>/<file>`, unless a CMIP6 or CMIP7 file has a handle |
 | `registry:`       | `https://climate-ref.org/id/registry/`                      | Other datasets as `<source type>/<slug>`, their files as `…/<file>`; registry files as `<registry>/<key>` |
 | `ref-diagnostic:` | `https://climate-ref.org/id/diagnostic/`                    | Plans: diagnostic versions as `<provider>/<diagnostic>@<version>` |
 | `ref-cache:`      | `https://climate-ref.org/id/cache/`                         | Cached files as `<cache>/<file>`, which outlive the run, and the activities that made them, `<cache>/<file>/activity` |
 | `ref-package:`    | `https://climate-ref.org/id/package/`                       | Files that ship with a package, as `<name>==<version>/<file>` |
 | `ref-query:`      | `https://climate-ref.org/id/query/<digest>/`                | A chart read: `activity/query-values`           |
-| `hdl:`            | `https://hdl.handle.net/`                                   | Input files with a `tracking_id` handle, without `hdl:` |
+| `hdl:`            | `https://hdl.handle.net/`                                   | CMIP6 and CMIP7 input files with a `tracking_id` handle, without `hdl:` |
 
 `execution_namespaces(run)` gives the three run namespaces; nothing depends on the deployment.
 The others are `SHARED_NAMESPACES`, which every document the REF writes declares, ILAMB's cache records included.
@@ -249,9 +249,18 @@ namespace, so the prefixes of all but the first run are numbered (`ref-entity_1`
 Readers take the run from the declared `ref-execution` namespace (`_execution_namespace()`, `_execution_run()` in `climate_ref.results.provenance`);
 a document that declares none is treated as not recorded.
 
-An input file is `hdl:<handle>` when its dataset is on ESGF and its `tracking_id` (from the dataset's
-`tracking_id` column, or else from the tool's records, see ESMValTool) is a `hdl:` handle;
+An input file is `hdl:<handle>` when it is a CMIP6 or CMIP7 file whose `tracking_id` is a `hdl:` handle;
 otherwise it is its dataset's identifier followed by `/<file name>`.
+Only these handles are used because they are registered (prefix `21.14100`) and name the file.
+obs4MIPs and obs4REF tracking ids (`21.14102`) are mostly not registered, and derived files,
+such as PMP climatologies or the REF's sample data, carry a handle inherited from another file,
+so obs4MIPs files are always `esgf:<instance_id>/<file name>` and obs4REF and other registry files `registry:…`.
+The tracking id comes from the dataset's `tracking_id` column; for a CMIP6 or CMIP7 row without one,
+from the tool's records (`tracking_ids`, see ESMValTool), or else from the file's `tracking_id` global attribute
+(`_read_tracking_id()`, which reads only the header, and only for those rows).
+A file that is missing or unreadable there, as in a reingest or regression replay on another machine,
+falls back to `esgf:<instance_id>/<file name>`, so such a build can name a file differently
+from one where the file was readable; rows with the column filled are named alike everywhere.
 The column is `DatasetFile.tracking_id`, a `file_specific_metadata` column of the CMIP6, CMIP7 and obs4MIPs
 (and so obs4REF and PMP climatology) adapters, read by the parsers that open files (`read_tracking_id()`).
 The CMIP6 DRS parser leaves it empty until finalisation; rows ingested before are filled by
@@ -271,16 +280,15 @@ and `execution:<name>` is `ref-execution:<name>`.
 a document, such as ILAMB's cache records.
 Local names are percent-encoded (`encode_local_name`), since CMIP activity ids and ESMValTool author names contain spaces.
 
-### Roles of files
+### Types of files
 
-| Type                   | Given to                                                                  |
-| ---------------------- | ------------------------------------------------------------------------- |
-| `ref:InputData`        | Files of the input datasets                                               |
-| `ref:IntermediateData` | ESMValTool preprocessed files, PMP's climatology, ILAMB's coarsened cache files |
-| `ref:ResultData`       | Outputs in the bundle's `data`, `html` and `plots`, and `output.json`, `diagnostic.json`, `series.json` |
-| `ref:Figure`           | Outputs in the bundle's `plots`                                           |
-
-A file can have more than one, such as PMP's climatology when the bundle also registers it.
+Files are typed by what they are, not by their role:
+`ref:Figure` marks the bundle's `plots`, and `ref:CachedFile` a file in a REF cache, such as ILAMB's coarsened
+references (besides `ref:Dataset`, `ref:Settings`, `ref:SoftwareEnvironment` and `ref:Callback` for other records).
+Roles such as input, intermediate or result data are deliberately not recorded: they hold for one execution only,
+and stop being true once another execution or step adds to the graph and uses a result as its input.
+A file's role follows from the relations instead: an activity `used` it, or it `wasGeneratedBy` one,
+and a file both generated and used within the execution was intermediate.
 
 ## ESMValTool
 
@@ -302,7 +310,8 @@ since staging paths change with the code; links recomputed from the definition (
 for a directory that is gone, as in a regression replay; and, for a staged file in ESMValTool's records
 that matches neither, the input file of the same name if that name is unique.
 Only links to input files are kept. ESMValTool's `attribute:tracking_id` of those files
-(`native_tracking_ids`) is passed to `ExecutionProvenance` for rows without one, before any identifier is made,
+(`native_tracking_ids`) is passed to `ExecutionProvenance` for rows without one, before any identifier is made
+(it names CMIP6 and CMIP7 files only, as above),
 so this reading comes before `build_provenance`, and a failure in it is logged the same way.
 `build_provenance` then adds the logged steps, and its `extend` imports ESMValTool's records and adds the build
 step, whose `series.json` derives only from the files the series were extracted from.
@@ -346,7 +355,6 @@ are funding projects, programmes and agencies, collective agents as schema.org's
 unless already typed.
 ESMValTool's `file`, `recipe`, `task` and `software` namespaces are not declared, so no prefix such as
 `software_1` appears; `preprocessor` stays declared, as ESMValTool names preprocessor settings in it.
-Files in the session's `preproc/` are `ref:IntermediateData`.
 
 `*_citation.bibtex` entries are added as method citations, without ESGF data (`without_esgf_data`).
 If any of this fails, `None` is passed and the default document is written.
@@ -361,7 +369,7 @@ Tests feed synthetic records of each change through the import (`test_future_for
 | Software as a `prov:SoftwareAgent`, versions of ESMValTool and ESMValCore each recorded | Agents merge into `software:`; the version quirk and reading the main log become unnecessary; the run is found by `wasStartedBy` |
 | Run and tasks with UUIDs and labels | The run is still `ref-activity:esmvaltool/run`; tasks keep their UUIDs; labels kept |
 | Authors typed `prov:Person`, projects `prov:Organization` | The typing becomes a no-op |
-| Files as `hdl:` handles | Kept as `hdl:`, merging with input files that have a `tracking_id`; staging links and `native_tracking_ids` become unnecessary for them, but a file whose row has no `tracking_id` no longer merges |
+| Files as `hdl:` handles | Kept as `hdl:`, merging with CMIP6 and CMIP7 input files named by their handle; staging links and `native_tracking_ids` become unnecessary for them, but a file named otherwise (obs4MIPs, or a CMIP file whose tracking id could not be found) no longer merges |
 | Files as relative paths | Resolved against the session first; absolute-path stripping becomes unnecessary for them |
 | New namespaces | Kept as declared; nothing to change |
 | Git commits recorded | Commits would come from the records too; the wrapper's pins stay a fallback |
@@ -379,7 +387,7 @@ and one tool activity, started by it, for each call into the tool, associated wi
   Its outputs derive from the inputs, not from the parameter files (see above).
   `compute-metrics` generated `obs_dict.json`, which the REF writes for the driver;
   `pmp/mean_climate_driver` used the climatology files (`*.nc`) `pmp/pcmdi_compute_climatologies` generated,
-  which are intermediate data, but not the figure of the climatology it also drew. `build_pmp_provenance` associates each driver run with `pcmdi_metrics==<version>`:
+  but not the figure of the climatology it also drew. `build_pmp_provenance` associates each driver run with `pcmdi_metrics==<version>`:
   the logged version, or PMP's own provenance block when none was logged or it was redacted,
   with the libraries PMP reports, by name, as the JSON attribute `ref:dependencies`.
 - **ILAMB.** `ref/prepare-inputs` resolves the sources and reference files, builds the data frames, options and
@@ -418,6 +426,10 @@ and one tool activity, started by it, for each call into the tool, associated wi
   the cache key and the sources cover all of them (`source_files`).
   The transform's activity and the ilamb3 call used `cache:ilamb-coarsened/<file>` (`note_cache_used`), and
   `build_ilamb_provenance` imports the record as it is.
+  The cached file is a new file: it does not keep its source's `tracking_id` (no handle is made for it),
+  and a line appended to its `history` says the REF coarsened it, with the transform, the target resolution and
+  the number of source files. The field returned to ilamb3 is described alike whether computed or read from the
+  cache, so ilamb3's `Reference.nc` does not inherit the source's tracking id either.
   A change to how the cache or its record is written bumps `_CoarsenSpatial._CACHE_VERSION`, which is part of the
   cache key, so earlier files and their records are recomputed rather than upgraded.
   Each reference file's `references` attribute becomes `dcterms:bibliographicCitation`, cited as reference data.

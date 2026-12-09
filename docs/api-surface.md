@@ -158,7 +158,7 @@ Vocabulary and file names:
 | `REF`, `PARAMETER`, `SCHEMA`, `DCTERMS`, `SOFTWARE`, `ESGF`, `REGISTRY`, `HANDLE`, `DIAGNOSTIC`, `CACHE`, `PACKAGE` | Namespaces | Terms and identifiers that do not depend on the run |
 | `SHARED_NAMESPACES`                                                       | Constant  | Those namespaces, which every document the REF writes declares    |
 | `ID_URI`, `EXECUTION_PREFIX`                                              | Constants | Base URI of the REF's identifiers; prefix of the `ref-execution` namespace |
-| `INPUT_DATA`, `INTERMEDIATE_DATA`, `RESULT_DATA`, `FIGURE`                | Constants | Types of files by their role                                      |
+| `FIGURE`                                                                  | Constant  | Type of the figures an output bundle registers                    |
 | `DATASET_TYPE`, `SOFTWARE_ENVIRONMENT`, `SETTINGS`, `CALLBACK`            | Constants | Types of datasets, environments, prepared settings and callbacks  |
 | `ENVIRONMENT_ROLE`, `CITATION_ATTRIBUTE`, `RDF_JSON`                      | Constants | Role of an environment; attribute holding BibTeX; datatype of JSON values |
 | `STEP_LOG`, `PROVENANCE_DOCUMENT`                                         | Constants | File names of the step log and the PROV document                  |

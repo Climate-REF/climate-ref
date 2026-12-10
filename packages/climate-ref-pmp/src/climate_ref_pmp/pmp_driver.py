@@ -9,6 +9,7 @@ from typing import Any
 from loguru import logger
 from rich.pretty import pretty_repr
 
+from climate_ref_core.citations import METHOD, CitationEntry
 from climate_ref_core.datasets import SourceDatasetType
 from climate_ref_core.diagnostics import ExecutionDefinition
 from climate_ref_core.provenance import (
@@ -38,6 +39,18 @@ PMP_TOOL_PACKAGES = (_PMP_SOFTWARE,)
 """
 The tools PMP's commands run, whose versions, commits and dependencies the environment's snapshot records
 (see [tool_packages][climate_ref_core.diagnostics.CommandLineDiagnostic.tool_packages]).
+"""
+
+PMP_CITATIONS: tuple[CitationEntry, ...] = (
+    # Lee and others, 2024: Systematic and objective evaluation of Earth system models: PMP version 3
+    CitationEntry.from_doi("10.5194/gmd-17-3919-2024", METHOD),
+    # PMP on Zenodo, which PMP's CITATION.cff asks to cite: the concept DOI,
+    # from which the release that ran is found
+    CitationEntry.for_software(_PMP_SOFTWARE, doi="10.5281/zenodo.592790"),
+)
+"""
+What every PMP execution cites: the paper describing PMP and PMP's software DOI
+(see [climate_ref_core.citations]).
 """
 
 _PMP_ACTIVITY_PREFIX = "pmp/"

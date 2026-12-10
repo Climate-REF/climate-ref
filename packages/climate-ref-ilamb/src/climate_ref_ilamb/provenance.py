@@ -37,7 +37,13 @@ from prov.constants import PROV_LABEL, PROV_TYPE
 from prov.identifier import QualifiedName
 from prov.model import ProvDocument
 
-from climate_ref_core.citations import REFERENCE_DATA, CitationEntry, merge_citations, parse_citations
+from climate_ref_core.citations import (
+    METHOD,
+    REFERENCE_DATA,
+    CitationEntry,
+    merge_citations,
+    parse_citations,
+)
 from climate_ref_core.data import resolve_cache_dir
 from climate_ref_core.dataset_registry import dataset_registry_manager
 from climate_ref_core.datasets import ExecutionDatasetCollection, SourceDatasetType
@@ -76,6 +82,7 @@ from climate_ref_core.provenance import (
 
 __all__ = [
     "ILAMB_ACTIVITY",
+    "ILAMB_CITATIONS",
     "ILAMB_TOOLS",
     "PREPARE_STEP",
     "SETUP",
@@ -102,6 +109,18 @@ ILAMB_TOOLS = ("ilamb3",)
 """
 The tools the ilamb3 call runs, by name, whose versions and commits the environment's snapshot records
 (see [tool_activity][climate_ref_core.provenance.tool_activity]).
+"""
+
+ILAMB_CITATIONS: tuple[CitationEntry, ...] = (
+    # Collier and others, 2018: The International Land Model Benchmarking (ILAMB) System
+    CitationEntry.from_doi("10.1029/2018MS001354", METHOD),
+    # ilamb3 on Zenodo, as the badge in ilamb3's README names it: the concept DOI,
+    # from which the release that ran is found
+    CitationEntry.for_software(ILAMB_TOOLS[0], doi="10.5281/zenodo.23890985"),
+)
+"""
+What every ILAMB execution cites besides its reference data: the paper describing ILAMB
+and ilamb3's software DOI (see [climate_ref_core.citations]).
 """
 
 SETUP = "ilamb/setup"

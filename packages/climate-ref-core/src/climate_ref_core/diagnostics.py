@@ -348,14 +348,20 @@ class ExecutionResult:
             it is ``rebuild-result`` when the run wrote to another output fragment, as on reingest
             (see [build_step][climate_ref_core.provenance.ExecutionProvenance.build_step]).
         citations
-            Entries the provider adds to the execution's citations,
-            such as the references a tool reports itself.
+            Entries the provider adds to the execution's citations, the only way it passes them:
+            the papers describing its tool and methods
+            ([CitationEntry.from_doi][climate_ref_core.citations.CitationEntry.from_doi] with ``METHOD``),
+            the references a tool reports itself,
+            and the DOIs of the software it runs, as entries without a version
+            ([CitationEntry.for_software][climate_ref_core.citations.CitationEntry.for_software]
+            with a name and ``doi=``), which give their DOI to the credited versions of that software.
+            Of several entries with the same DOI the first is kept, so list full entries before bare DOIs.
 
             The citations always hold the software the provenance credits
             ([ExecutionProvenance.cited][climate_ref_core.provenance.ExecutionProvenance.cited]:
             what produced data, or the wrapper and climate-ref that built the result
-            when no logged step produced data)
-            and the references the provider and the diagnostic declare (their ``references``).
+            when no logged step produced data);
+            climate-ref and its wrappers are cited by the REF's DOI.
 
         Returns
         -------
@@ -528,7 +534,7 @@ def _write_provenance_artefacts(
         else:
             # No document could be built; the wrapper and climate-ref still built the result
             cited = {provider_agent(definition.diagnostic.provider), ref_agent()}
-        entries = _execution_citations(definition, cited, citations)
+        entries = _execution_citations(cited, citations)
         artefacts[OutputCV.CITATIONS.value] = _write_citations(definition.output_directory, entries)
     except Exception:
         log_provenance_failure(f"Could not write the citations in {definition.output_directory}")
@@ -786,16 +792,6 @@ class Diagnostic(AbstractDiagnostic):
     series: Sequence[SeriesDefinition] = tuple()
     files: Sequence[FileDefinition] = tuple()
     test_data_spec: TestDataSpecification | None = None
-
-    references: tuple[str, ...] = ()
-    """
-    DOIs of the papers that describe this diagnostic's method, cited by each of its executions.
-
-    List here what is specific to the diagnostic;
-    papers about the provider's tool as a whole belong in
-    [DiagnosticProvider.references][climate_ref_core.providers.DiagnosticProvider.references].
-    They are written to the execution's citations (see [climate_ref_core.citations]).
-    """
 
     reconstruction_inputs: tuple[str, ...] = ()
     """

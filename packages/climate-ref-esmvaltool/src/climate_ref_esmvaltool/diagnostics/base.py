@@ -44,6 +44,7 @@ from climate_ref_esmvaltool.provenance import (
     CLIMATE_DATA_DIR,
     ESMVALCORE,
     ESMVALTOOL,
+    ESMVALTOOL_CITATIONS,
     ESMVALTOOL_RUN,
     PROVENANCE_GLOBS,
     REFERENCE_DATA_DIR,
@@ -662,7 +663,8 @@ class ESMValToolDiagnostic(CommandLineDiagnostic):
                 output_bundle,
                 series_sources=[filename for filename, values in series_by_file.items() if values],
             ),
-            citations=self._read_citations(result_dir),
+            # ESMValTool's own entries first, so its full entry of a paper wins over a bare DOI
+            citations=[*self._read_citations(result_dir), *ESMVALTOOL_CITATIONS],
         )
 
     @staticmethod

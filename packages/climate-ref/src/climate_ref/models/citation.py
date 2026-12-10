@@ -51,7 +51,13 @@ class Citation(CreatedUpdatedMixin, Base):
     """The DOI of exactly this work, in lowercase, or None if it has none or it is not known yet."""
 
     url: Mapped[str | None] = mapped_column(nullable=True)
-    """Landing page of the work."""
+    """
+    Landing page of the work.
+
+    For software ``software:<name>==<version>`` without a release DOI, ``https://doi.org/<doi>``
+    of the software's DOI that its provider declared in the execution's ``citations.bib``,
+    stored at ingest and kept by ``ref citations resolve``, which looks up the release that ran from it.
+    """
 
     title: Mapped[str | None] = mapped_column(nullable=True)
     """Title of the work."""

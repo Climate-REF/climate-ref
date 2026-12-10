@@ -179,6 +179,28 @@ class TestCitationEntry:
         assert entry.field("version") == "0.20.5"
         assert entry.kind == SOFTWARE
         assert entry.index_key == entry.key
+        assert entry.field("url") is None
+        assert entry.software_doi is None
+
+    def test_for_software_with_a_doi(self):
+        """The software's DOI is its URL, so the entry stays keyed by name and version."""
+        entry = CitationEntry.for_software("esmvaltool==2.15.0", doi="https://doi.org/10.5281/ZENODO.3401363")
+
+        assert entry.field("url") == "https://doi.org/10.5281/zenodo.3401363"
+        assert entry.software_doi == "10.5281/zenodo.3401363"
+        assert entry.doi is None
+        assert entry.index_key == "software:esmvaltool==2.15.0"
+        assert parse_citations(entry.bibtex) == [entry]
+
+    def test_for_software_needs_a_doi(self):
+        with pytest.raises(ValueError, match="Not a DOI"):
+            CitationEntry.for_software("esmvaltool", doi="not a doi")
+
+    def test_only_software_has_a_software_doi(self):
+        entry = CitationEntry.from_doi("10.5194/gmd-17-3919-2024", METHOD)
+
+        assert entry.field("url") == "https://doi.org/10.5194/gmd-17-3919-2024"
+        assert entry.software_doi is None
 
     def test_unknown_kind(self):
         with pytest.raises(ValueError, match="Unknown citation kind"):
@@ -226,7 +248,6 @@ class CitedDiagnostic(Diagnostic):
     name = "Cited"
     slug = "cited"
     data_requirements = (DataRequirement(source_type=SourceDatasetType.CMIP6, filters=(), group_by=None),)
-    references = ("10.1000/DIAGNOSTIC",)
 
     def execute(self, definition):
         """No-op execute."""
@@ -235,13 +256,19 @@ class CitedDiagnostic(Diagnostic):
         """Unused."""
 
 
-class CitedProvider(DiagnosticProvider):
-    references = ("10.1000/provider", "10.1000/diagnostic")
+TOOL_DOI = "10.5281/zenodo.3401363"
+REF_DOI = "10.5281/zenodo.15103441"
+
+# What a provider passes: its tool's paper and the tool's software DOI
+PROVIDER_CITATIONS = (
+    CitationEntry.from_doi("10.1000/PROVIDER", METHOD),
+    CitationEntry.for_software("tool", doi=TOOL_DOI),
+)
 
 
 @pytest.fixture
 def definition(tmp_path):
-    provider = CitedProvider("Cited", "1.0")
+    provider = DiagnosticProvider("Cited", "1.0")
     provider.register(CitedDiagnostic())
     datasets = ExecutionDatasetCollection(
         {
@@ -266,19 +293,57 @@ def _bundles():
 
 
 class TestExecutionCitations:
-    def test_software_references_and_extras(self, definition):
-        extra = parse_citations(ILAMB_BIBTEX, REFERENCE_DATA)
+    def test_software_methods_and_extras(self):
+        extra = [*parse_citations(ILAMB_BIBTEX, REFERENCE_DATA), *PROVIDER_CITATIONS]
 
-        entries = _execution_citations(definition, {"tool==2.0", "climate-ref==1.0"}, extra)
+        entries = _execution_citations({"tool==2.0", "climate-ref==1.0"}, extra)
 
         assert [(entry.index_key, entry.kind) for entry in entries] == [
             ("software:climate-ref==1.0", SOFTWARE),
             ("software:tool==2.0", SOFTWARE),
-            ("doi:10.1000/diagnostic", METHOD),
             ("doi:10.1000/provider", METHOD),
             ("Wang2021a", REFERENCE_DATA),
             ("doi:10.1002/joc.3711", REFERENCE_DATA),
         ]
+
+    def test_declared_software_dois(self):
+        """
+        A software entry without a version gives its DOI to every credited version of that software,
+        and is not cited itself; the REF's own software has the REF's DOI.
+        """
+        extra = [
+            *PROVIDER_CITATIONS,
+            # Names compare as Python distributions do
+            CitationEntry.for_software("PCMDI-Metrics", doi="10.5281/zenodo.592790"),
+            # Software that did not run is not cited
+            CitationEntry.for_software("unused", doi="10.5281/zenodo.1"),
+            # The first declaration wins, and one without a DOI declares nothing
+            CitationEntry.for_software("tool", doi="10.5281/zenodo.2"),
+            CitationEntry.for_software("other"),
+        ]
+        credited = {
+            "tool==2.0",
+            "tool==2.1",
+            "tool",
+            "pcmdi_metrics==4.2.1",
+            "other==1.0",
+            "climate-ref==1.0",
+            "climate-ref-cited==1.0",
+        }
+
+        entries = _execution_citations(credited, extra)
+
+        dois = {entry.index_key: entry.software_doi for entry in entries if entry.kind == SOFTWARE}
+        assert dois == {
+            "software:climate-ref-cited==1.0": REF_DOI,
+            "software:climate-ref==1.0": REF_DOI,
+            "software:other==1.0": None,
+            "software:pcmdi_metrics==4.2.1": "10.5281/zenodo.592790",
+            "software:tool": TOOL_DOI,
+            "software:tool==2.0": TOOL_DOI,
+            "software:tool==2.1": TOOL_DOI,
+        }
+        assert entries[-1].index_key == "doi:10.1000/provider"
 
     def test_written_with_the_result(self, definition):
         provenance = ExecutionProvenance(definition)
@@ -290,7 +355,7 @@ class TestExecutionCitations:
             cmec_output_bundle=output,
             cmec_metric_bundle=metric,
             provenance=provenance,
-            citations=parse_citations(ESMVALTOOL_BIBTEX),
+            citations=[*parse_citations(ESMVALTOOL_BIBTEX), *PROVIDER_CITATIONS],
         )
 
         bundle = json.loads(result.to_output_path(result.output_bundle_filename).read_text())
@@ -298,12 +363,13 @@ class TestExecutionCitations:
         entries = read_citations(result.to_output_path(CITATIONS_FILE))
         keys = {entry.index_key for entry in entries}
         # The build step only repackages results, so the versions it ran are not credited twice
-        assert {key for key in keys if key.startswith("software:")} == {
-            "software:climate-ref-cited==1.0",
-            f"software:{ref_agent()}",
-            "software:tool==2.0",
+        software = {entry.index_key: entry.software_doi for entry in entries if entry.kind == SOFTWARE}
+        assert software == {
+            "software:climate-ref-cited==1.0": REF_DOI,
+            f"software:{ref_agent()}": REF_DOI,
+            "software:tool==2.0": TOOL_DOI,
         }
-        assert {"doi:10.1000/provider", "doi:10.1000/diagnostic", "doi:10.5194/gmd-13-1179-2020"} <= keys
+        assert {"doi:10.1000/provider", "doi:10.5194/gmd-13-1179-2020"} <= keys
 
     def test_failure_does_not_fail_the_result(self, definition, mocker):
         mocker.patch("climate_ref_core.diagnostics._write_citations", side_effect=OSError("disk full"))

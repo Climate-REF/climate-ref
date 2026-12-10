@@ -9,11 +9,18 @@ It holds:
 - the software that produced the data, at the versions that ran,
   as ``@software`` entries keyed ``software:<name>==<version>``;
   when no logged step produced data, the wrapper package and climate-ref that built the result
-  (see [ExecutionProvenance.cited][climate_ref_core.provenance.ExecutionProvenance.cited])
-- the method papers that the provider and the diagnostic declare in code
-  ([DiagnosticProvider.references][climate_ref_core.providers.DiagnosticProvider.references] and
-  [Diagnostic.references][climate_ref_core.diagnostics.Diagnostic.references])
-- entries that the provider adds, such as the references that a tool reports itself
+  (see [ExecutionProvenance.cited][climate_ref_core.provenance.ExecutionProvenance.cited]).
+  Each names the software's own DOI, if known, as its ``url`` (see :meth:`CitationEntry.for_software`)
+- the entries the provider passes to
+  [build_from_output_bundle][climate_ref_core.diagnostics.ExecutionResult.build_from_output_bundle]
+  as ``citations=``, the only way a provider passes citations:
+  the papers describing its tool and methods (``CitationEntry.from_doi(doi, METHOD)``),
+  the references that a tool reports itself,
+  and the DOIs of the software it runs, as entries without a version
+  (``CitationEntry.for_software("<name>", doi=...)``),
+  which are not cited themselves but give their DOI to the credited versions of that software.
+  The REF's own software, climate-ref and its provider wrappers ``climate-ref-<provider>``,
+  gets the REF's DOI from here.
 
 Each entry says what kind of work it credits in the REF-specific field ``refkind``,
 one of :data:`CITATION_KINDS`.
@@ -32,12 +39,8 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable, Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 from attrs import frozen
-
-if TYPE_CHECKING:
-    from climate_ref_core.diagnostics import ExecutionDefinition
 
 __all__ = [
     "CITATIONS_FILE",
@@ -80,6 +83,20 @@ METHOD = "method"
 
 CITATION_KINDS: tuple[str, ...] = (SOFTWARE, METHOD, MODEL_DATA, REFERENCE_DATA)
 """Every kind of citation, in the order they are listed."""
+
+_REF_SOFTWARE = "climate-ref"
+"""Name of the REF's own software; its provider wrappers are named ``climate-ref-<provider>``."""
+
+_REF_SOFTWARE_DOI = "10.5281/zenodo.15103441"
+"""
+The REF's software DOI, the concept DOI of climate-ref on Zenodo.
+
+It is cited for climate-ref and for every provider wrapper ``climate-ref-<provider>``,
+which are released together from one repository, so a release of climate-ref has the wrappers' versions.
+"""
+
+_SOFTWARE_PREFIX = "software:"
+"""Prefix of the keys of software entries, ``software:<name>==<version>``."""
 
 _ESGF_DOI_PREFIX = "10.22033/esgf"
 """
@@ -380,19 +397,46 @@ class CitationEntry:
         return cls.from_bibtex(bibtex, kind)
 
     @classmethod
-    def for_software(cls, name_version: str) -> CitationEntry:
+    def for_software(cls, name_version: str, doi: str | None = None) -> CitationEntry:
         """
-        Make an entry for software that produced data.
+        Make an entry for software.
+
+        With a version, the entry cites the software that produced data.
+        Without one, passed to
+        [build_from_output_bundle][climate_ref_core.diagnostics.ExecutionResult.build_from_output_bundle]
+        as one of its ``citations``, it declares the DOI of software a provider runs:
+        the DOI is given to every credited version of that software, and the entry itself is not cited.
+
+        The DOI is written as the entry's ``url``, ``https://doi.org/<doi>``, and not as its ``doi``:
+        it names the project rather than the version that ran,
+        and an entry with a ``doi`` is stored under that DOI (:attr:`index_key`),
+        which would make every version of the software one citation.
+        ``ref citations resolve`` looks up the release of the version that ran from it.
 
         Parameters
         ----------
         name_version
-            The software, as ``name==version``
+            The software, as ``name==version``, or its name alone
+        doi
+            The software's own DOI, which the project asks to be cited by.
+            For software released on Zenodo, the concept DOI, ``10.5281/zenodo.<concept record id>``,
+            which stands for every version, so that the release of the version that ran can be found.
+
+        Examples
+        --------
+        >>> entry = CitationEntry.for_software("esmvaltool==2.15.0", doi="10.5281/zenodo.3401363")
+        >>> entry.key, entry.field("version"), entry.software_doi, entry.doi
+        ('software:esmvaltool==2.15.0', '2.15.0', '10.5281/zenodo.3401363', None)
         """
         name, _, version = name_version.partition("==")
         fields = [f"  title = {{{name}}}"]
         if version:
             fields.append(f"  version = {{{version}}}")
+        if doi is not None:
+            normalised = normalise_doi(doi)
+            if normalised is None:
+                raise ValueError(f"Not a DOI: {doi!r}")
+            fields.append(f"  url = {{https://doi.org/{normalised}}}")
         bibtex = "@software{" + software_key(name_version) + ",\n" + ",\n".join(fields) + "\n}"
         return cls.from_bibtex(bibtex, SOFTWARE)
 
@@ -414,6 +458,18 @@ class CitationEntry:
     def doi(self) -> str | None:
         """The DOI in the ``doi`` field, normalised with :func:`normalise_doi`, or None."""
         return normalise_doi(self.field("doi"))
+
+    @property
+    def software_doi(self) -> str | None:
+        """
+        The DOI of the software a software entry ``software:<name>[==<version>]`` names, or None.
+
+        It is the DOI in the entry's ``url`` (see :meth:`for_software`).
+        Other entries have none.
+        """
+        if self.kind != SOFTWARE or not self.key.startswith(_SOFTWARE_PREFIX):
+            return None
+        return normalise_doi(self.field("url"))
 
     @property
     def index_key(self) -> str:
@@ -484,38 +540,66 @@ def _format_citations(entries: Iterable[CitationEntry]) -> str:
     return "".join(f"{entry.bibtex}\n\n" for entry in entries)
 
 
-def _execution_citations(
-    definition: ExecutionDefinition,
-    credited: Iterable[str],
-    extra: Sequence[CitationEntry] = (),
-) -> list[CitationEntry]:
+def _software_name(name: str) -> str:
+    """Return a name of software in the form used to compare names (as PEP 503 normalises names)."""
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+def _declared_software(entry: CitationEntry) -> str | None:
+    """
+    Return the name of the software an entry declares the DOI of, or None if it declares none.
+
+    That is a software entry without a version, ``software:<name>``, made by
+    :meth:`CitationEntry.for_software` with a name alone.
+    """
+    if entry.kind != SOFTWARE or not entry.key.startswith(_SOFTWARE_PREFIX):
+        return None
+    name, separator, _ = entry.key.removeprefix(_SOFTWARE_PREFIX).partition("==")
+    return None if separator else _software_name(name)
+
+
+def _software_doi(name: str, declared: dict[str, str]) -> str | None:
+    """Return the DOI of software: the REF's own for climate-ref and its wrappers, else the declared one."""
+    normalised = _software_name(name)
+    if normalised == _REF_SOFTWARE or normalised.startswith(f"{_REF_SOFTWARE}-"):
+        return _REF_SOFTWARE_DOI
+    return declared.get(normalised)
+
+
+def _execution_citations(credited: Iterable[str], extra: Sequence[CitationEntry] = ()) -> list[CitationEntry]:
     """
     Collect the citations of an execution.
 
     Parameters
     ----------
-    definition
-        The execution definition, whose diagnostic and provider declare method references
     credited
         Software to cite, as ``name==version``,
         such as [ExecutionProvenance.cited][climate_ref_core.provenance.ExecutionProvenance.cited]
     extra
         Entries the provider adds.
-        They come before the declared references, so that a full entry wins over a bare DOI.
+        Software entries without a version declare the DOI of that software:
+        it is given to the credited versions of the software, and the entries are left out.
+        Of several entries with the same DOI, the first is kept,
+        so a provider lists full entries before bare DOIs.
 
     Returns
     -------
     :
         The entries, without repeats, sorted as by :func:`merge_citations`
     """
-    diagnostic = definition.diagnostic
-    references = (*getattr(diagnostic.provider, "references", ()), *getattr(diagnostic, "references", ()))
-    entries = [
-        *(CitationEntry.for_software(name_version) for name_version in sorted(credited)),
-        *extra,
-        *(CitationEntry.from_doi(doi, METHOD) for doi in references),
+    declared: dict[str, str] = {}
+    others = []
+    for entry in extra:
+        name = _declared_software(entry)
+        if name is None:
+            others.append(entry)
+        elif entry.software_doi is not None:
+            declared.setdefault(name, entry.software_doi)
+    software = [
+        CitationEntry.for_software(name_version, doi=_software_doi(name_version.partition("==")[0], declared))
+        for name_version in sorted(credited)
     ]
-    return merge_citations(entries)
+    return merge_citations([*software, *others])
 
 
 def _write_citations(directory: Path, entries: Iterable[CitationEntry]) -> str:

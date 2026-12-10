@@ -54,6 +54,7 @@ from climate_ref_ilamb.datasets import (
 )
 from climate_ref_ilamb.provenance import (
     ILAMB_ACTIVITY,
+    ILAMB_CITATIONS,
     ILAMB_TOOLS,
     PREPARE_STEP,
     SETUP,
@@ -1431,7 +1432,7 @@ class ILAMBStandard(Diagnostic):
             cmec_metric_bundle=metric_bundle,
             series=series,
             provenance=provenance,
-            citations=reference_citations(provenance),
+            citations=[*reference_citations(provenance), *ILAMB_CITATIONS],
         )
 
 

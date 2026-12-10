@@ -71,6 +71,7 @@ __all__ = [
     "CLIMATE_DATA_DIR",
     "ESMVALCORE",
     "ESMVALTOOL",
+    "ESMVALTOOL_CITATIONS",
     "ESMVALTOOL_RUN",
     "PROVENANCE_GLOBS",
     "REFERENCE_DATA_DIR",
@@ -95,6 +96,19 @@ ESMVALTOOL = "esmvaltool"
 
 ESMVALCORE = "esmvalcore"
 """Name of ESMValCore's software agent, ``software:esmvalcore==<version>``."""
+
+ESMVALTOOL_CITATIONS: tuple[CitationEntry, ...] = (
+    # Righi and others, 2020: ESMValTool v2.0, technical overview
+    CitationEntry.from_doi("10.5194/gmd-13-1179-2020", METHOD),
+    # ESMValTool and ESMValCore on Zenodo, which ESMValTool's documentation and ESMValCore's CITATION.cff
+    # ask to cite with the version used: the concept DOIs, from which the release that ran is found
+    CitationEntry.for_software(ESMVALTOOL, doi="10.5281/zenodo.3401363"),
+    CitationEntry.for_software(ESMVALCORE, doi="10.5281/zenodo.3387139"),
+)
+"""
+What every ESMValTool execution cites besides what ESMValTool reports: the paper describing ESMValTool
+and the software DOIs of ESMValTool and ESMValCore (see [climate_ref_core.citations]).
+"""
 
 _MAIN_LOGS = ("run/main_log.txt", "run/main_log_debug.txt")
 """Logs, relative to an ESMValTool session directory, that state the versions of ESMValCore and ESMValTool."""

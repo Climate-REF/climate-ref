@@ -26,14 +26,24 @@ from climate_ref.citations.resolve import (
     _resolve_cmip7,
     _resolve_key,
     _resolve_software,
-    _software_citations,
     _zenodo_release_doi,
     resolve_citations,
 )
-from climate_ref.citations.store import _link_dataset_citations, get_or_create_citation
+from climate_ref.citations.store import (
+    _link_dataset_citations,
+    get_or_create_citation,
+    ingest_execution_citations,
+)
 from climate_ref.models import Citation, dataset_citation, execution_citation
 from climate_ref.models.dataset import CMIP6Dataset
-from climate_ref_core.citations import MODEL_DATA, REFERENCE_DATA, SOFTWARE, normalise_doi
+from climate_ref_core.citations import (
+    MODEL_DATA,
+    REFERENCE_DATA,
+    SOFTWARE,
+    CitationEntry,
+    _execution_citations,
+    normalise_doi,
+)
 
 RECORDED = Path(__file__).parent / "recorded"
 """
@@ -64,6 +74,7 @@ ESMVALCORE_RELEASE_DOI = "10.5281/zenodo.21367848"
 ESMVALTOOL_RELEASE_DOI = "10.5281/zenodo.21029532"
 PMP_RELEASE_DOI = "10.5281/zenodo.22313603"
 ILAMB3_CONCEPT_DOI = "10.5281/zenodo.23890985"
+REF_CONCEPT_DOI = "10.5281/zenodo.15103441"
 RAPID_DOI = "10.5285/33826d6e-801c-b0a7-e063-7086abc0b9db"
 
 
@@ -227,11 +238,13 @@ class TestCMIP6:
 
 
 class TestSoftwareAndReferenceData:
+    """Software is looked up from the DOI its provider declared, stored as the citation's URL."""
+
     def test_release_doi_from_zenodo(self, http, recorded):
         recorded.add(_ZENODO_RECORDS_URL, recorded_json("zenodo_climate_ref_0.20.5.json"))
         add_doi(recorded, CLIMATE_REF_RELEASE_DOI, "10.5281_zenodo.15103441")
 
-        found = _resolve_software(http, "climate-ref-esmvaltool==0.20.5")
+        found = _resolve_software(http, "climate-ref-esmvaltool==0.20.5", REF_CONCEPT_DOI)
 
         assert found.doi == CLIMATE_REF_RELEASE_DOI
         assert found.version == "0.20.5"
@@ -242,20 +255,32 @@ class TestSoftwareAndReferenceData:
 
     def test_project_doi_with_version(self, http, recorded):
         recorded.add(_ZENODO_RECORDS_URL, {"hits": {"total": 0, "hits": []}})
-        add_doi(recorded, "10.5281/zenodo.15103441", "10.5281_zenodo.15103441")
+        add_doi(recorded, REF_CONCEPT_DOI, "10.5281_zenodo.15103441")
 
-        found = _resolve_software(http, "climate-ref==0.1.0")
+        found = _resolve_software(http, "climate-ref==0.1.0", REF_CONCEPT_DOI)
 
         # The project's DOI does not identify the version, so the citation gets none
         assert found.doi is None
-        assert found.url == "https://doi.org/10.5281/zenodo.15103441"
+        assert found.url == f"{_DOI_URL}{REF_CONCEPT_DOI}"
         assert found.version == "0.1.0"
         assert found.csl["version"] == "0.1.0"
         assert "version = {0.1.0}" in found.bibtex
 
-    def test_unknown_software_stays_unresolved(self, http, recorded):
-        assert _resolve_software(http, "some-tool==1.0") is None
+    def test_software_without_a_declared_doi_stays_unresolved(self, http, recorded):
+        assert _resolve_software(http, "some-tool==1.0", None) is None
+        assert _resolve_key(http, "software:some-tool==1.0") is None
         assert recorded.requests == []
+
+    def test_a_doi_that_is_not_zenodo_is_cited_with_the_version(self, http, recorded):
+        """Only a Zenodo DOI names a concept whose releases can be searched."""
+        add_doi(recorded, RAPID_DOI, RAPID_DOI.replace("/", "_"))
+
+        found = _resolve_key(http, "software:some-tool==1.0", software_doi=RAPID_DOI)
+
+        assert found.doi is None
+        assert found.url == f"{_DOI_URL}{RAPID_DOI}"
+        assert found.version == "1.0"
+        assert [request.url for request in recorded.requests] == [f"{_DOI_URL}{RAPID_DOI}"] * 2
 
     @pytest.mark.parametrize(
         "credited, release, concept, title",
@@ -270,7 +295,7 @@ class TestSoftwareAndReferenceData:
         recorded.add(_ZENODO_RECORDS_URL, recorded_json(f"zenodo_{credited.replace('==', '_')}.json"))
         add_doi(recorded, release, release.replace("/", "_"))
 
-        found = _resolve_software(http, credited)
+        found = _resolve_key(http, f"software:{credited}", software_doi=f"10.5281/zenodo.{concept}")
 
         assert found.doi == release
         assert found.version == credited.partition("==")[2]
@@ -294,7 +319,7 @@ class TestSoftwareAndReferenceData:
         recorded.add(_ZENODO_RECORDS_URL, recorded_json("zenodo_ilamb3_2026.6.15.json"))
         add_doi(recorded, ILAMB3_CONCEPT_DOI, ILAMB3_CONCEPT_DOI.replace("/", "_"))
 
-        found = _resolve_software(http, "ilamb3==2026.6.15")
+        found = _resolve_software(http, "ilamb3==2026.6.15", ILAMB3_CONCEPT_DOI)
 
         assert found.doi is None
         assert found.url == f"{_DOI_URL}{ILAMB3_CONCEPT_DOI}"
@@ -320,28 +345,12 @@ class TestSoftwareAndReferenceData:
         pytest.param(family, name, entry, id=f"{family}:{name}")
         for family, entries in _reference_data_citations().items()
         for name, entry in entries.items()
-    ]
-    + [
-        pytest.param("software", name, entry, id=f"software:{name}")
-        for name, entry in _software_citations().items()
     ],
 )
 def test_packaged_citations_are_well_formed(family, name, entry):
     """Every packaged citation names a DOI (each checked at doi.org when added) or gives BibTeX."""
-    assert set(entry) <= {"doi", "bibtex", "zenodo_concept", "prefix"}
+    assert set(entry) <= {"doi", "bibtex"}
     assert normalise_doi(entry.get("doi")) is not None or entry.get("bibtex")
-    if "zenodo_concept" in entry:
-        assert str(entry["zenodo_concept"]).isdigit()
-
-
-@pytest.mark.parametrize("name, entry", _software_citations().items())
-def test_packaged_software_cites_the_software(name, entry):
-    """
-    Software is cited by its DOI on Zenodo, whose releases are searched.
-
-    Papers describing a tool are the provider's method references, so they are not listed again here.
-    """
-    assert entry["doi"] == f"10.5281/zenodo.{entry['zenodo_concept']}"
 
 
 def _citation(session, key, kind=MODEL_DATA, **values):
@@ -473,9 +482,15 @@ class TestResolveCitations:
 
     def test_software_resolution_keeps_the_version(self, db, recorded, factory):
         recorded.add(_ZENODO_RECORDS_URL, {"hits": {"total": 0, "hits": []}})
-        add_doi(recorded, "10.5281/zenodo.15103441", "10.5281_zenodo.15103441")
+        add_doi(recorded, REF_CONCEPT_DOI, "10.5281_zenodo.15103441")
         with db.session.begin():
-            _citation(db.session, "software:climate-ref==0.1.0", SOFTWARE, version="0.1.0")
+            _citation(
+                db.session,
+                "software:climate-ref==0.1.0",
+                SOFTWARE,
+                version="0.1.0",
+                url=f"{_DOI_URL}{REF_CONCEPT_DOI}",
+            )
 
         summary = resolve_citations(db.session, session_factory=factory)
 
@@ -485,6 +500,63 @@ class TestResolveCitations:
             assert citation.version == "0.1.0"
             assert citation.doi is None
             assert citation.title == "Rapid Evaluation Framework"
+
+    def test_software_from_citations_bib(self, db, recorded, factory):
+        """
+        The DOIs providers declare reach the resolver through the citations' URLs:
+        a release on Zenodo is cited by its DOI, a version without one by the declared DOI,
+        which ``--refresh`` searches again, and software without a declared DOI stays pending.
+        """
+        credited = {"esmvaltool==2.15.0", "ilamb3==2026.6.15", "some-tool==1.0"}
+        declared = [
+            CitationEntry.for_software("esmvaltool", doi="10.5281/zenodo.3401363"),
+            CitationEntry.for_software("ilamb3", doi=ILAMB3_CONCEPT_DOI),
+        ]
+        zenodo = {
+            "3401363": recorded_json("zenodo_esmvaltool_2.15.0.json"),
+            "23890985": recorded_json("zenodo_ilamb3_2026.6.15.json"),
+        }
+        # Zenodo answers each concept's search with its recorded response
+        recorded.routes[(_ZENODO_RECORDS_URL, None)] = lambda request: _json_response(
+            request, next(body for concept, body in zenodo.items() if concept in unquote_plus(request.url))
+        )
+        add_doi(recorded, ESMVALTOOL_RELEASE_DOI, ESMVALTOOL_RELEASE_DOI.replace("/", "_"))
+        add_doi(recorded, ILAMB3_CONCEPT_DOI, ILAMB3_CONCEPT_DOI.replace("/", "_"))
+        with db.session.begin():
+            ingest_execution_citations(db.session, 1, _execution_citations(credited, declared))
+
+        summary = resolve_citations(db.session, session_factory=factory)
+        refreshed = resolve_citations(db.session, session_factory=factory, refresh=True)
+
+        assert (summary.with_doi, summary.without_doi, summary.unknown) == (1, 1, 1)
+        # Only ilamb3 is looked up again; the unknown tool is still pending, and so also tried
+        assert (refreshed.looked_up, refreshed.without_doi, refreshed.unknown) == (1, 1, 1)
+        searches = [unquote_plus(r.url) for r in recorded.requests if r.url.startswith(_ZENODO_RECORDS_URL)]
+        assert sum('conceptrecid:"23890985"' in search for search in searches) == 2
+        with db.session.begin():
+            rows = {c.key: c for c in db.session.execute(select(Citation)).scalars()}
+            assert rows["software:esmvaltool==2.15.0"].doi == ESMVALTOOL_RELEASE_DOI
+            ilamb3 = rows["software:ilamb3==2026.6.15"]
+            assert (ilamb3.doi, ilamb3.version) == (None, "2026.6.15")
+            assert ilamb3.url == f"{_DOI_URL}{ILAMB3_CONCEPT_DOI}"
+            assert ilamb3.resolved_at is not None
+            assert rows["software:some-tool==1.0"].url is None
+            assert rows["software:some-tool==1.0"].resolved_at is None
+            assert _linked_keys(db.session, execution_citation, "execution_id", 1) == [
+                f"doi:{ESMVALTOOL_RELEASE_DOI}",
+                "software:ilamb3==2026.6.15",
+                "software:some-tool==1.0",
+            ]
+
+
+def _json_response(request, body):
+    response = requests.Response()
+    response.status_code = 200
+    response._content = json.dumps(body).encode()
+    response.headers["Content-Type"] = "application/json"
+    response.url = request.url
+    response.request = request
+    return response
 
 
 class TestDoiOfTheFiles:

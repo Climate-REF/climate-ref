@@ -10,7 +10,8 @@ from climate_ref_pmp import __version__
 from climate_ref_pmp import provider as pmp_provider
 from climate_ref_pmp.diagnostics import ENSO, AnnualCycle, ExtratropicalModesOfVariability
 from climate_ref_pmp.diagnostics import annual_cycle as annual_cycle_module
-from climate_ref_pmp.pmp_driver import _pmp_versions, build_pmp_provenance, pmp_activity_name
+from climate_ref_pmp.diagnostics import enso as enso_module
+from climate_ref_pmp.pmp_driver import PMP_CITATIONS, _pmp_versions, build_pmp_provenance, pmp_activity_name
 
 from climate_ref.solver import solve_executions
 from climate_ref_core.citations import CITATIONS_FILE, METHOD, read_citations
@@ -327,16 +328,34 @@ def test_annual_cycle_document(annual_cycle_run, tmp_path):
     _assert_portable(document, tmp_path, Path.home(), definition.output_directory)
 
 
+PMP_PAPER = "doi:10.5194/gmd-17-3919-2024"
+
+
+def test_pmp_citations():
+    """PMP passes its paper and its software DOI, the concept DOI of PMP on Zenodo."""
+    assert {(entry.index_key, entry.kind, entry.software_doi) for entry in PMP_CITATIONS} == {
+        (PMP_PAPER, METHOD, None),
+        ("software:pcmdi_metrics", SOFTWARE_KIND, "10.5281/zenodo.592790"),
+    }
+
+
 def test_annual_cycle_citations(annual_cycle_run):
-    """The citations credit PMP at the version that ran, the wrappers and the PMP paper."""
+    """
+    The citations credit PMP at the version that ran, with PMP's software DOI,
+    the wrappers with the REF's, and the PMP paper.
+    """
     definition = annual_cycle_run["definition"]
 
     entries = {entry.index_key: entry for entry in read_citations(definition.to_output_path(CITATIONS_FILE))}
 
     assert entries["software:pcmdi_metrics==4.2.1"].kind == SOFTWARE_KIND
     assert entries["software:pcmdi_metrics==4.2.1"].field("version") == "4.2.1"
+    assert entries["software:pcmdi_metrics==4.2.1"].software_doi == "10.5281/zenodo.592790"
     assert entries[f"software:{AGENT}"].kind == SOFTWARE_KIND
-    assert entries["doi:10.5194/gmd-17-3919-2024"].kind == METHOD
+    assert entries[f"software:{AGENT}"].software_doi == "10.5281/zenodo.15103441"
+    assert entries[PMP_PAPER].kind == METHOD
+    # The software DOI is given to the version that ran, and not cited on its own
+    assert "software:pcmdi_metrics" not in entries
 
 
 def test_annual_cycle_provenance_failure_falls_back(mocker, solved_definition_factory):
@@ -396,6 +415,8 @@ def test_variability_modes_command_is_portable(
     # obs4REF data stands in for obs4MIPs, but is served from the REF's registry rather than ESGF
     assert "--reference_data_path registry:obs4ref/obs4REF." in command
     _assert_portable(document, tmp_path, Path.home(), definition.output_directory)
+    citations = {entry.index_key for entry in read_citations(definition.to_output_path(CITATIONS_FILE))}
+    assert PMP_PAPER in citations
 
 
 def test_enso_command_is_portable(mocker, solved_definition_factory, tmp_path):
@@ -416,6 +437,30 @@ def test_enso_command_is_portable(mocker, solved_definition_factory, tmp_path):
     assert provenance.document.get_record(provenance.activity_id("pmp/enso_driver"))
     assert command.endswith("--output_directory .")
     _assert_portable(document, tmp_path, Path.home(), definition.output_directory)
+
+
+def test_enso_citations(mocker, solved_definition_factory):
+    """ENSO results cite the PMP paper too."""
+    diagnostic = ENSO("ENSO_tel")
+    diagnostic.provider = pmp_provider
+    definition = solved_definition_factory(diagnostic)
+    definition.output_directory.mkdir(parents=True, exist_ok=True)
+    datasets = definition.datasets[SourceDatasetType.CMIP6].datasets
+    name = "_".join(datasets[facet].unique()[0] for facet in ("source_id", "experiment_id", "member_id"))
+    (definition.output_directory / f"ENSO_tel_{name}_cmec.json").write_text("{}")
+    metric = mocker.MagicMock()
+    metric.remove_dimensions.return_value.prepend_dimensions.return_value = {
+        "DIMENSIONS": {"json_structure": []},
+        "RESULTS": {},
+    }
+    output = CMECOutput.create_template()
+    mocker.patch.object(enso_module, "process_json_result", return_value=(output, metric))
+
+    result = diagnostic.build_execution_result(definition)
+
+    assert result.successful
+    citations = {entry.index_key for entry in read_citations(definition.to_output_path(CITATIONS_FILE))}
+    assert PMP_PAPER in citations
 
 
 def test_provenance_roots_name_the_climatology_registry():

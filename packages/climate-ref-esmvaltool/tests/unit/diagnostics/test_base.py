@@ -911,8 +911,11 @@ def test_provenance_document(mocker, tmp_path, metric_definition, series_diagnos
 
     # The citations credit what ran, the provider's paper and the diagnostic's references, but no ESGF data
     citations = {entry.index_key: entry for entry in read_citations(result.to_output_path(CITATIONS_FILE))}
-    assert f"software:esmvaltool=={_ESMVALTOOL_VERSION}" in citations
-    assert f"software:esmvalcore=={_RECORDED_VERSION}" in citations
+    # Each with its software DOI, from which the release that ran is looked up
+    assert citations[f"software:esmvaltool=={_ESMVALTOOL_VERSION}"].software_doi == "10.5281/zenodo.3401363"
+    assert citations[f"software:esmvalcore=={_RECORDED_VERSION}"].software_doi == "10.5281/zenodo.3387139"
+    assert not {"software:esmvaltool", "software:esmvalcore"} & set(citations)
+    # ESMValTool's own entry of its paper wins over the bare DOI the provider passes
     assert citations["doi:10.5194/gmd-13-1179-2020"].key == "righi20gmd"
     assert citations["doi:10.5194/gmd-13-1179-2020"].kind == METHOD
     assert citations["doi:10.1038/s41558-020-00965-9"].kind == METHOD
@@ -1139,8 +1142,10 @@ def test_provenance_document_without_logged_versions(metric_definition, series_d
     document = json.loads(definition.to_output_path(PROVENANCE_DOCUMENT).read_text(encoding="utf-8"))
     _assert_run_follows_the_plan(definition, document, esmvaltool=None, esmvalcore=_RECORDED_VERSION)
     assert not [agent for agent in document["agent"] if agent.startswith("software:esmvaltool==")]
-    citations = {entry.key for entry in read_citations(definition.to_output_path(CITATIONS_FILE))}
-    assert {"software:esmvaltool", f"software:esmvalcore=={_RECORDED_VERSION}"} <= citations
+    citations = {entry.key: entry for entry in read_citations(definition.to_output_path(CITATIONS_FILE))}
+    assert {"software:esmvaltool", f"software:esmvalcore=={_RECORDED_VERSION}"} <= set(citations)
+    # The software DOI is known without the version
+    assert citations["software:esmvaltool"].software_doi == "10.5281/zenodo.3401363"
 
 
 def test_provenance_document_from_a_future_esmvaltool(mocker, tmp_path, metric_definition, series_diagnostic):

@@ -1303,7 +1303,7 @@ _ILAMB_REFERENCES = """@ARTICLE{Harris2014,
 def _record_citations(scratch_dir):
     """Write a citations.bib as a worker does, and name it in the output bundle."""
     entries = [
-        CitationEntry.for_software("climate-ref==0.20.5"),
+        CitationEntry.for_software("climate-ref==0.20.5", doi="10.5281/zenodo.15103441"),
         CitationEntry.for_software("ilamb3==2026.6.15"),
         CitationEntry.from_doi("10.1029/2018MS001354", METHOD),
         *parse_citations(_ILAMB_REFERENCES, REFERENCE_DATA),
@@ -1317,7 +1317,7 @@ def _record_citations(scratch_dir):
 def _execution_citations(session, execution_id):
     return sorted(
         session.execute(
-            select(Citation.key, Citation.kind, Citation.version)
+            select(Citation.key, Citation.kind, Citation.version, Citation.url)
             .join(execution_citation, execution_citation.c.citation_id == Citation.id)
             .where(execution_citation.c.execution_id == execution_id)
         ).all()
@@ -1325,12 +1325,13 @@ def _execution_citations(session, execution_id):
 
 
 class TestIngestCitations:
-    EXPECTED: tuple[tuple[str, str, str | None], ...] = (
-        ("Wang2021a", REFERENCE_DATA, None),
-        ("doi:10.1002/joc.3711", REFERENCE_DATA, None),
-        ("doi:10.1029/2018ms001354", METHOD, None),
-        ("software:climate-ref==0.20.5", SOFTWARE, "0.20.5"),
-        ("software:ilamb3==2026.6.15", SOFTWARE, "2026.6.15"),
+    EXPECTED: tuple[tuple[str, str, str | None, str | None], ...] = (
+        ("Wang2021a", REFERENCE_DATA, None, None),
+        ("doi:10.1002/joc.3711", REFERENCE_DATA, None, None),
+        ("doi:10.1029/2018ms001354", METHOD, None, None),
+        # The software's declared DOI is kept as its URL, for ``ref citations resolve``
+        ("software:climate-ref==0.20.5", SOFTWARE, "0.20.5", "https://doi.org/10.5281/zenodo.15103441"),
+        ("software:ilamb3==2026.6.15", SOFTWARE, "2026.6.15", None),
     )
 
     def _ingest(self, db, execution, scratch_dir, mock_result_factory, config):

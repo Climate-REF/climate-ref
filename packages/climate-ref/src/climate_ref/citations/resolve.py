@@ -16,10 +16,14 @@ Citations are recorded under keys computed without network access
   ``doi``, ``references`` or ``reference`` attribute; the most common one if datasets disagree).
   The packaged citation takes precedence, so it can correct a file's DOI.
   A key with neither stays unresolved.
-- ``software:<name>==<version>``: the DOI in the packaged citations of software (``data/software.yaml``).
-  Where the project publishes its releases on Zenodo, the DOI of the release of that version is cited.
-  Otherwise the project's DOI is cited with the version set, and the citation gets no DOI of its own,
-  so that ``--refresh`` looks for a release DOI again.
+- ``software:<name>==<version>``: the software's DOI that its provider declared in the execution's
+  ``citations.bib``, stored at ingest as the citation's URL (``https://doi.org/<doi>``,
+  see [climate_ref.citations.store]); climate-ref and its provider wrappers have the REF's DOI.
+  When it is a Zenodo concept DOI, ``10.5281/zenodo.<concept record id>``,
+  the DOI of the release of that version on Zenodo is cited.
+  Otherwise the declared DOI is cited with the version set, and the citation gets no DOI of its own,
+  so that ``--refresh`` looks for a release DOI again; the URL keeps the declared DOI for that.
+  Software without a declared DOI stays unresolved.
 - ``doi:<doi>``: doi.org.
 
 Every DOI is looked up at doi.org with content negotiation, for CSL-JSON and BibTeX.
@@ -34,8 +38,9 @@ A failed lookup leaves the citation as it was, to be tried again on the next run
 import datetime
 import functools
 import importlib.resources
+import re
 import threading
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Any
 
@@ -90,6 +95,12 @@ _DOI_URL = "https://doi.org/"
 _ZENODO_RECORDS_URL = "https://zenodo.org/api/records"
 """Search of Zenodo records, for the DOI of a software release."""
 
+_ZENODO_DOI = re.compile(r"^10\.5281/zenodo\.(\d+)$")
+"""A Zenodo DOI, ``10.5281/zenodo.<record id>``; for a concept DOI, the id is that of the concept."""
+
+_SOFTWARE_PREFIX = "software:"
+"""Prefix of the keys of software, ``software:<name>==<version>``."""
+
 _CSL_JSON = "application/vnd.citationstyles.csl+json"
 _BIBTEX = "application/x-bibtex"
 
@@ -138,11 +149,6 @@ def _packaged(name: str) -> dict[str, Any]:
 def _reference_data_citations() -> dict[str, dict[str, dict[str, str]]]:
     """Return the packaged citations of reference data, by registry family and ``source_id``."""
     return _packaged("reference_data.yaml")
-
-
-def _software_citations() -> dict[str, dict[str, Any]]:
-    """Return the packaged citations of software, by name."""
-    return _packaged("software.yaml")
 
 
 def _year(text: Any) -> list[int] | None:
@@ -398,18 +404,8 @@ def _zenodo_release_doi(
     return None
 
 
-def _software_entry(name: str) -> Mapping[str, Any] | None:
-    known = _software_citations()
-    if name in known:
-        return known[name]
-    for project, entry in known.items():
-        if entry.get("prefix") and name.startswith(f"{project}-"):
-            return entry
-    return None
-
-
 def _resolve_software(
-    http: requests.Session, name_version: str, timeout: _Timeout = _DEFAULT_TIMEOUT
+    http: requests.Session, name_version: str, doi: str | None, timeout: _Timeout = _DEFAULT_TIMEOUT
 ) -> _Resolution | None:
     """
     Look up the citation of a software release.
@@ -420,22 +416,26 @@ def _resolve_software(
         The session to use
     name_version
         The software, as ``name==version``
+    doi
+        The software's DOI that its provider declared, such as the concept DOI of its Zenodo record
     timeout
         Seconds to wait, as for ``requests``
 
     Returns
     -------
     :
-        The release's own DOI and details if it has one on Zenodo.
-        Otherwise the project's details with the version set and without a DOI.
-        None if the software is not in the packaged citations, so that the key stays unresolved.
+        The release's own DOI and details,
+        if the declared DOI is a Zenodo concept with a release of the version.
+        Otherwise the declared DOI's details with the version set and without a DOI,
+        whose URL is the declared DOI's, so that it is kept for ``--refresh``.
+        None if no DOI was declared, so that the key stays unresolved.
     """
-    name, _, version = name_version.partition("==")
-    entry = _software_entry(name)
-    if entry is None:
+    if doi is None:
         return None
-    if version and entry.get("zenodo_concept"):
-        release = _zenodo_release_doi(http, str(entry["zenodo_concept"]), version, timeout)
+    name, _, version = name_version.partition("==")
+    concept = _ZENODO_DOI.match(doi)
+    if version and concept is not None:
+        release = _zenodo_release_doi(http, concept.group(1), version, timeout)
         if release is not None:
             found = _fetch_doi(http, release, timeout)
             if found.found:
@@ -447,7 +447,7 @@ def _resolve_software(
                     csl=found.csl,
                     bibtex=found.bibtex,
                 )
-    found = _fetch_doi(http, str(entry["doi"]), timeout)
+    found = _fetch_doi(http, doi, timeout)
     if not found.found:
         return _NOT_FOUND
     csl = {**(found.csl or {}), "version": version} if version else found.csl
@@ -456,7 +456,7 @@ def _resolve_software(
         bibtex = set_bibtex_field(split_bibtex(bibtex)[0], "version", version)
     # The project's DOI does not identify this version, so the citation gets no DOI of its own
     return _Resolution(
-        url=found.url, title=found.title or name, version=version or None, csl=csl, bibtex=bibtex
+        url=f"{_DOI_URL}{doi}", title=found.title or name, version=version or None, csl=csl, bibtex=bibtex
     )
 
 
@@ -475,15 +475,22 @@ _RESOLVERS: dict[str, Callable[[requests.Session, str, _Timeout], _Resolution | 
     CMIP7_PREFIX: _resolve_cmip7,
     CMIP6_PREFIX: _resolve_cmip6,
     "doi:": _fetch_doi,
-    "software:": _resolve_software,
     OBS_PREFIX: _resolve_obs,
     ESMVALTOOL_OBS_PREFIX: _resolve_esmvaltool_obs,
 }
-"""The lookup of each kind of key, by the key's prefix."""
+"""
+The lookup of each kind of key, by the key's prefix.
+
+Software (``software:``) is looked up by :func:`_resolve_software`, from the DOI declared for it.
+"""
 
 
 def _resolve_key(
-    http: requests.Session, key: str, timeout: _Timeout = _DEFAULT_TIMEOUT, file_doi: str | None = None
+    http: requests.Session,
+    key: str,
+    timeout: _Timeout = _DEFAULT_TIMEOUT,
+    file_doi: str | None = None,
+    software_doi: str | None = None,
 ) -> _Resolution | None:
     """
     Look up a citation key in the service that knows it.
@@ -499,15 +506,20 @@ def _resolve_key(
     file_doi
         The DOI the files of the key's datasets give, cited when the service has no way to look the key up,
         such as reference data without a packaged citation
+    software_doi
+        For software, the DOI its provider declared (see :func:`_resolve_software`)
 
     Returns
     -------
     :
         What was found, or None if there is no way to look the key up,
         such as a reference dataset that is neither in the packaged citations nor cited by its files,
-        or whose files give a DOI that doi.org does not know
+        or whose files give a DOI that doi.org does not know,
+        or software without a declared DOI
     """
     prefix, separator, name = key.partition(":")
+    if f"{prefix}{separator}" == _SOFTWARE_PREFIX:
+        return _resolve_software(http, name, software_doi, timeout)
     resolver = _RESOLVERS.get(f"{prefix}{separator}")
     found = resolver(http, name, timeout) if resolver is not None else None
     if found is not None or file_doi is None:
@@ -609,14 +621,29 @@ class ResolveSummary:
     """Lookups that failed, such as on a timeout, which are tried again on the next run."""
 
 
-def _select_unresolved(refresh: bool = False) -> Select[tuple[int, str]]:
+def _select_unresolved(refresh: bool = False) -> Select[tuple[int, str, str | None]]:
     """
     Select the citations to look up: those never looked up, and with ``refresh`` those without a DOI.
+
+    Each with its id, key and URL, which for software holds the DOI its provider declared.
     """
     condition: ColumnElement[bool] = Citation.resolved_at.is_(None)
     if refresh:
         condition = or_(condition, Citation.doi.is_(None))
-    return select(Citation.id, Citation.key).where(condition).order_by(Citation.id)
+    return select(Citation.id, Citation.key, Citation.url).where(condition).order_by(Citation.id)
+
+
+def _software_dois(rows: Iterable[tuple[int, str, str | None]]) -> dict[int, str]:
+    """
+    Return the DOI declared for each software citation, by citation id.
+
+    It is stored as the citation's URL, ``https://doi.org/<doi>``
+    (see [climate_ref.citations.store.ingest_execution_citations]).
+    """
+    dois = {
+        citation_id: normalise_doi(url) for citation_id, key, url in rows if key.startswith(_SOFTWARE_PREFIX)
+    }
+    return {citation_id: doi for citation_id, doi in dois.items() if doi is not None}
 
 
 def _file_dois(session: Session, keys: Mapping[int, str]) -> dict[int, str]:
@@ -688,8 +715,9 @@ def resolve_citations(  # noqa: PLR0913
         Counts of what was found
     """
     own_transactions = not session.in_transaction()
-    rows = session.execute(_select_unresolved(refresh)).all()
-    file_dois = _file_dois(session, {citation_id: key for citation_id, key in rows})
+    rows = session.execute(_select_unresolved(refresh)).tuples().all()
+    file_dois = _file_dois(session, {citation_id: key for citation_id, key, _ in rows})
+    software_dois = _software_dois(rows)
     if own_transactions:
         # End the transaction the read began, so that each result is committed on its own
         session.commit()
@@ -698,19 +726,18 @@ def resolve_citations(  # noqa: PLR0913
     opened: list[requests.Session] = []
     lock = threading.Lock()
 
-    def look_up(key: str, file_doi: str | None) -> _Resolution | None:
+    def look_up(citation_id: int, key: str) -> _Resolution | None:
         http = getattr(local, "http", None)
         if http is None:
             http = local.http = session_factory()
             with lock:
                 opened.append(http)
-        return _resolve_key(http, key, timeout, file_doi)
+        return _resolve_key(http, key, timeout, file_dois.get(citation_id), software_dois.get(citation_id))
 
     try:
         with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
             futures = {
-                pool.submit(look_up, key, file_dois.get(citation_id)): (citation_id, key)
-                for citation_id, key in rows
+                pool.submit(look_up, citation_id, key): (citation_id, key) for citation_id, key, _ in rows
             }
             for future in as_completed(futures):
                 citation_id, key = futures[future]

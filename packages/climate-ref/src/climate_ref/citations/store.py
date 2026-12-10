@@ -217,8 +217,12 @@ def ingest_execution_citations(
     Store the entries of an execution's citations and link them to the execution.
 
     Each entry is stored under ``doi:<doi>`` if it has a DOI and under its own key otherwise.
+    A software entry also stores its version, and as its URL the software's DOI that the provider declared
+    ([CitationEntry.software_doi][climate_ref_core.citations.CitationEntry.software_doi]),
+    ``https://doi.org/<doi>``, from which ``ref citations resolve`` looks up the release that ran
+    (see [climate_ref.citations.resolve]).
     An existing citation keeps its kind and its looked-up details,
-    and only gets the BibTeX, title, version or DOI of the entry if it has none.
+    and only gets the BibTeX, title, version, URL or DOI of the entry if it has none.
 
     Parameters
     ----------
@@ -236,12 +240,13 @@ def ingest_execution_citations(
     """
     citations = []
     for entry in entries:
-        version = entry.field("version") if entry.kind == SOFTWARE else None
+        software_doi = entry.software_doi
         values = {
             "doi": entry.doi,
             "bibtex": entry.bibtex,
             "title": entry.field("title"),
-            "version": version,
+            "version": entry.field("version") if entry.kind == SOFTWARE else None,
+            "url": f"https://doi.org/{software_doi}" if software_doi else None,
         }
         citation = get_or_create_citation(session, entry.index_key, entry.kind, **values)
         for column, value in values.items():

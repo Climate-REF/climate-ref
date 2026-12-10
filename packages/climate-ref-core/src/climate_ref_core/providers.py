@@ -95,15 +95,6 @@ class DiagnosticProvider:
     A successful execution fails if a file its output bundle references is excluded.
     """
 
-    references: tuple[str, ...] = ()
-    """
-    DOIs of the papers that describe the provider's tool, cited by every execution of its diagnostics.
-
-    Papers about a single diagnostic belong in
-    [Diagnostic.references][climate_ref_core.diagnostics.Diagnostic.references].
-    They are written to the execution's citations (see [climate_ref_core.citations]).
-    """
-
     def __init__(self, name: str, version: str, slug: str | None = None) -> None:
         self.name = name
         self.slug = slug or _slugify(name)

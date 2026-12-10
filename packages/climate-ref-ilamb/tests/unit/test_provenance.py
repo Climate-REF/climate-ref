@@ -609,11 +609,13 @@ def test_standard_site_document(cmip6_data_catalog, definition_factory, tmp_path
     } == {(str(SOFTWARE[ILAMB3]), plan)}
 
     citations = {
-        entry.index_key: entry.kind for entry in read_citations(definition.to_output_path(CITATIONS_FILE))
+        entry.index_key: (entry.kind, entry.software_doi)
+        for entry in read_citations(definition.to_output_path(CITATIONS_FILE))
     }
-    assert citations[f"software:{ILAMB3}"] == SOFTWARE_KIND
-    assert citations[f"software:{WRAPPER}"] == SOFTWARE_KIND
-    assert citations["doi:10.1029/2018ms001354"] == METHOD
+    # ilamb3 with its software DOI, the wrapper with the REF's, and the ILAMB paper
+    assert citations[f"software:{ILAMB3}"] == (SOFTWARE_KIND, "10.5281/zenodo.23890985")
+    assert citations[f"software:{WRAPPER}"] == (SOFTWARE_KIND, "10.5281/zenodo.15103441")
+    assert citations["doi:10.1029/2018ms001354"] == (METHOD, None)
 
 
 def test_output_derivations():

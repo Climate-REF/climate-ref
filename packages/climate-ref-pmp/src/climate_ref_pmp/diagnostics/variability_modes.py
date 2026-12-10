@@ -17,6 +17,7 @@ from climate_ref_core.esgf import CMIP6Request, CMIP7Request, RegistryRequest
 from climate_ref_core.esgf.obs4mips import Obs4MIPsRequest
 from climate_ref_core.testing import TestCase, TestDataSpecification
 from climate_ref_pmp.pmp_driver import (
+    PMP_CITATIONS,
     PMP_RECONSTRUCTION_INPUTS,
     PMP_TOOL_PACKAGES,
     build_pmp_command,
@@ -372,6 +373,7 @@ class ExtratropicalModesOfVariability(CommandLineDiagnostic):
             cmec_output_bundle=cmec_output_bundle,
             cmec_metric_bundle=cmec_metric_bundle,
             provenance=build_pmp_provenance(definition, cmec_output_bundle),
+            citations=PMP_CITATIONS,
         )
 
 

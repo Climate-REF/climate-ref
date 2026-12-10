@@ -19,6 +19,7 @@ from climate_ref_core.pycmec.metric import remove_dimensions
 from climate_ref_core.pycmec.output import CMECOutput, OutputCV
 from climate_ref_core.testing import TestCase, TestDataSpecification
 from climate_ref_pmp.pmp_driver import (
+    PMP_CITATIONS,
     PMP_RECONSTRUCTION_INPUTS,
     PMP_TOOL_PACKAGES,
     build_glob_pattern,
@@ -803,6 +804,7 @@ class AnnualCycle(CommandLineDiagnostic):
             cmec_metric_bundle=cmec_metric_bundle,
             series=series,
             provenance=build_pmp_provenance(definition, cmec_output_bundle),
+            citations=PMP_CITATIONS,
         )
 
     def tool_activity_name(self, definition: ExecutionDefinition, cmd: Sequence[str]) -> str | None:

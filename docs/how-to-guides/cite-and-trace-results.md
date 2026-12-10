@@ -60,6 +60,9 @@ for item in citations:
 
 An execution cites the datasets it used, the software that produced its outputs at the versions that ran,
 and the papers behind its methods.
+Software is cited by its own DOI on Zenodo: the DOI of the release that ran, such as ESMValTool v2.15.0,
+or, for a version without a release there, the project with the version that ran.
+The papers describing ESMValTool, the PCMDI Metrics Package and ILAMB are cited as methods.
 Each item's `kind` is `model-data`, `reference-data`, `software` or `method`;
 `citations.of_kind("model-data")` keeps one kind and `citations.to_pandas()` gives one row per work.
 

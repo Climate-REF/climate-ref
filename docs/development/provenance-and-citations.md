@@ -473,6 +473,16 @@ A resolver returns a `_Resolution` (`_NOT_FOUND` if the service has no record), 
 and stays as an alias (`_canonical_citation()`).
 `_select_unresolved(refresh=True)` adds every row without a DOI.
 
+`software.yaml` holds software DOIs: each credited tool (`climate-ref` and its provider wrappers, `esmvaltool`,
+`esmvalcore`, `pcmdi_metrics`, `ilamb3`) by the DOI of its Zenodo concept, as the projects ask to be cited.
+The papers describing a tool, such as Righi and others (2020) for ESMValTool, Lee and others (2024) for PMP and
+Collier and others (2018) for ILAMB, are the provider's `references`, cited as methods, so they are not listed again.
+`_resolve_software()` searches the concept on Zenodo (`_zenodo_release_doi()`) for a release whose version is the
+credited one, with or without a leading `v` (the projects tag releases `v<version>`, the REF credits `<version>`),
+and cites that release's DOI, such as `10.5281/zenodo.21029532` for `software:esmvaltool==2.15.0`.
+A version without a release on Zenodo, such as a development version, is cited by the concept's details with the
+version set, without a DOI of its own, since the concept DOI identifies no particular version.
+
 ### DOIs in reference data files
 
 Reference data often names its citation in its files: obs4REF and PMP climatology files a `doi` attribute
@@ -542,7 +552,9 @@ The documents built on workers stay offline: the handle is only added when a doc
 - **Unlisted reference data or software:** add an entry to `data/reference_data.yaml` or `data/software.yaml`,
   with the project's own recommended citation and a comment naming the work; check every DOI at doi.org.
   Reference data whose files give a DOI is cited by it without an entry; add one to correct or replace it.
-  For software that publishes each release on Zenodo, set `zenodo_concept`, so the release that ran is cited.
+  For software, give the software's own DOI rather than a paper describing it, which belongs in the provider's
+  `references`; for software that publishes each release on Zenodo, set `zenodo_concept`, so the release that ran
+  is cited.
 - **A new provider:** see the provider guide linked above;
   build the document with `build_provenance()`, which logs a failure with `log_provenance_failure()` (a warning)
   and returns None to pass as `provenance=`, as the existing providers do.

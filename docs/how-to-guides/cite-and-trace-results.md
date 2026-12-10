@@ -30,7 +30,7 @@ A citation that has not been looked up yet is shown as *pending*, and is still e
 A failed lookup is reported and tried again on the next run.
 Reference data that the REF has no entry for is cited by the DOI its files give
 (their `doi`, `references` or `reference` attribute), if they give one;
-otherwise it stays pending, as does software that the REF has no entry for.
+otherwise it stays pending, as does software whose provider declares no software DOI for it.
 Datasets ingested before the REF read these DOIs get them when ingested again, without `--skip-existing`.
 
 The same command looks up the [handles](https://www.handle.net/) of CMIP6 and CMIP7 datasets
@@ -60,9 +60,11 @@ for item in citations:
 
 An execution cites the datasets it used, the software that produced its outputs at the versions that ran,
 and the papers behind its methods.
-Software is cited by its own DOI on Zenodo: the DOI of the release that ran, such as ESMValTool v2.15.0,
-or, for a version without a release there, the project with the version that ran.
-The papers describing ESMValTool, the PCMDI Metrics Package and ILAMB are cited as methods.
+Software is cited by the software DOI its provider declares, which for software on Zenodo is the DOI of
+the release that ran, such as ESMValTool v2.15.0,
+or, for a version without a release there, the project with the version that ran;
+climate-ref and its provider wrappers are cited by the REF's DOI.
+The papers describing ESMValTool, the PCMDI Metrics Package and ILAMB are cited as methods, as their providers pass them.
 Each item's `kind` is `model-data`, `reference-data`, `software` or `method`;
 `citations.of_kind("model-data")` keeps one kind and `citations.to_pandas()` gives one row per work.
 

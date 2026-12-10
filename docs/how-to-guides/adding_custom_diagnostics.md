@@ -312,16 +312,36 @@ A diagnostic that records no steps cites its wrapper package and climate-ref as 
 and its figures cite all of the execution's data.
 Recording never uses the network and never fails the execution.
 
-Declare the DOIs of the papers behind your methods; every execution cites them:
+Pass what your executions should cite as `citations=` to `build_from_output_bundle`, in every diagnostic:
+the papers behind your methods, and the software DOI of each tool you run.
+Keep them in one constant of your package, as the ESMValTool, PMP and ILAMB providers do:
 
 ```python
-class MyProvider(DiagnosticProvider):
-    references = ("10.5194/gmd-17-3919-2024",)  # papers about the tool
+from climate_ref_core.citations import METHOD, CitationEntry
+
+MY_CITATIONS = (
+    # The paper describing the tool, and any paper behind this provider's methods
+    CitationEntry.from_doi("10.1234/mytool-paper", METHOD),
+    # The tool's software DOI: for software on Zenodo, the concept DOI
+    CitationEntry.for_software("mytool", doi="10.5281/zenodo.1234567"),
+)
 
 
 class GlobalMeanTimeseries(Diagnostic):
-    references = ("10.1029/2018MS001354",)  # papers about this diagnostic only
+    def build_execution_result(self, definition):
+        ...
+        return ExecutionResult.build_from_output_bundle(
+            definition,
+            cmec_output_bundle=output_bundle,
+            cmec_metric_bundle=metric_bundle,
+            citations=MY_CITATIONS,
+        )
 ```
+
+A software entry without a version is not cited itself:
+its DOI goes to each version of `mytool` that the provenance credits (see below),
+and `ref citations resolve` cites the Zenodo release of the version that ran.
+climate-ref and your wrapper package, `climate-ref-<provider>`, are cited with the REF's DOI without declaring them.
 
 Wrap each step of `execute()` in [provenance_step][climate_ref_core.provenance.provenance_step],
 and each call into a tool inside it in [tool_activity][climate_ref_core.provenance.tool_activity],
@@ -365,7 +385,8 @@ def provenance_roots(self) -> dict[str, str]:
 To add your tool's own records or references, build the document in `build_execution_result()` with
 [build_provenance][climate_ref_core.provenance.build_provenance], whose `extend` adds them
 to the [ExecutionProvenance][climate_ref_core.provenance.ExecutionProvenance],
-pass it with `provenance=`, and pass extra BibTeX entries with `citations=`.
+pass it with `provenance=`, and add the BibTeX entries your tool reports to `citations=`,
+before your bare DOIs, so a full entry of the same paper is kept.
 If your tool reads input files through links and its own records name the links,
 rename each link to the input file's identifier (`provenance.input_files[path]`) when importing them,
 rather than recording linking as a step, since linking makes no new data.

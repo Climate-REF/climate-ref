@@ -43,9 +43,9 @@ The primary module providers interact with.
   to record a command's run as a tool activity of its `run-provider` step
 - Override `CommandLineDiagnostic.describe_run(definition, step)` to add the tools a command ran,
   with their versions and git commits, to its tool activity (or its `run-provider` step)
-- Set `Diagnostic.references` to the DOIs of the papers behind a diagnostic's method,
-  and pass `citations=` to `ExecutionResult.build_from_output_bundle` to add references a tool reports itself
-  (see `climate_ref_core.citations`)
+- Pass `citations=` to `ExecutionResult.build_from_output_bundle`, the only way a provider passes citations:
+  the papers describing its tool and methods, the references a tool reports itself,
+  and the software DOIs of the tools it runs (see `climate_ref_core.citations` below)
 
 ---
 
@@ -64,7 +64,6 @@ The primary module providers interact with.
 - Override `setup_environment(config)`, `fetch_data(config)`, `data_to_ingest(config)`
 - Override `validate_setup(config) -> bool`
 - Call `provider.register(diagnostic)` to add diagnostics
-- Set `DiagnosticProvider.references` to the DOIs of the papers that describe the provider's tool
 - Override `DiagnosticProvider.provenance_roots()` to map more software or data directories to portable references
 - Override `DiagnosticProvider.software_environment(tools)` to describe the environment a provider's tools run in
 
@@ -178,7 +177,7 @@ See [Provenance and citations internals](development/provenance-and-citations.md
 
 | Symbol                                                   | Kind          | Description                                             |
 | -------------------------------------------------------- | ------------- | ------------------------------------------------------- |
-| `CitationEntry`                                          | Class (attrs) | One BibTeX entry with the kind of work it credits       |
+| `CitationEntry`                                          | Class (attrs) | One BibTeX entry with the kind of work it credits; `from_doi`, `for_software`, `from_bibtex` make one, `software_doi` reads a software entry's DOI |
 | `parse_citations`, `read_citations`                      | Functions     | Read the entries of BibTeX, or of a file                |
 | `merge_citations`                                        | Function      | Remove repeated entries, by DOI or key                  |
 | `without_esgf_data`                                      | Function      | Leave out entries for data published on ESGF            |
@@ -188,6 +187,33 @@ See [Provenance and citations internals](development/provenance-and-citations.md
 | `SOFTWARE`, `METHOD`, `MODEL_DATA`, `REFERENCE_DATA`     | Constants     | Each kind                                               |
 | `KIND_FIELD`                                             | Constant      | BibTeX field holding an entry's kind                    |
 | `CITATIONS_FILE`                                         | Constant      | File name of an execution's citations, `citations.bib`  |
+
+A provider passes everything it wants cited as `citations=` to `ExecutionResult.build_from_output_bundle`,
+in every call, which writes them to `citations.bib` next to the software the provenance credits:
+
+```python
+from climate_ref_core.citations import METHOD, CitationEntry
+
+MY_CITATIONS = (
+    CitationEntry.from_doi("10.1234/mytool-paper", METHOD),  # the paper describing the tool
+    CitationEntry.for_software("mytool", doi="10.5281/zenodo.1234567"),  # its Zenodo concept DOI
+)
+
+return ExecutionResult.build_from_output_bundle(
+    definition, ..., provenance=provenance, citations=[*tool_reported_entries, *MY_CITATIONS]
+)
+```
+
+- A method paper is a `CitationEntry.from_doi(doi, METHOD)`.
+  Of several entries with the same DOI the first is kept, so list a tool's full entries before bare DOIs.
+- A software entry without a version, `CitationEntry.for_software("<name>", doi=...)`, declares the software DOI
+  of a tool the provider runs. It is not cited itself: core gives its DOI to each credited version of that tool
+  (`software:<name>==<version>`, from the provenance; names compare as Python distribution names do),
+  as the entry's `url`, `https://doi.org/<doi>`.
+  For software released on Zenodo, give the concept DOI, `10.5281/zenodo.<concept record id>`,
+  so `ref citations resolve` can cite the release that ran; otherwise the project's own DOI.
+- climate-ref and the provider wrappers `climate-ref-<provider>` are cited with the REF's DOI by core;
+  providers do not declare them.
 
 ---
 

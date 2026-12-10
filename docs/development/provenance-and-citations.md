@@ -12,7 +12,7 @@ for recording them in a provider see
 | `climate_ref_core.citations`                | `citations.bib`: `CitationEntry`, parsing, merging, writing        |
 | `climate_ref_core.diagnostics`              | `build_from_output_bundle` writes both files                       |
 | `climate_ref_esmvaltool.provenance`, `climate_ref_pmp.pmp_driver`, `climate_ref_ilamb.provenance` | Provider-specific records |
-| `climate_ref.citations`                     | Dataset keys (`keys`), storage (`store`), lookups (`resolve`), dataset handles (`handles`), packaged lists (`data/`) |
+| `climate_ref.citations`                     | Dataset keys (`keys`), storage (`store`), lookups (`resolve`), dataset handles (`handles`), packaged reference data citations (`data/`) |
 | `climate_ref.models.citation`               | The `citation`, `dataset_citation` and `execution_citation` tables |
 | `climate_ref.results.provenance`, `.citations` | `reader.provenance` and `reader.citations`                     |
 
@@ -356,7 +356,8 @@ unless already typed.
 ESMValTool's `file`, `recipe`, `task` and `software` namespaces are not declared, so no prefix such as
 `software_1` appears; `preprocessor` stays declared, as ESMValTool names preprocessor settings in it.
 
-`*_citation.bibtex` entries are added as method citations, without ESGF data (`without_esgf_data`).
+`*_citation.bibtex` entries are added as method citations, without ESGF data (`without_esgf_data`),
+before `ESMVALTOOL_CITATIONS` (see [Citations from providers](#citations-from-providers)).
 If any of this fails, `None` is passed and the default document is written.
 
 ### If ESMValTool improves its format
@@ -434,6 +435,39 @@ and one tool activity, started by it, for each call into the tool, associated wi
   cache key, so earlier files and their records are recomputed rather than upgraded.
   Each reference file's `references` attribute becomes `dcterms:bibliographicCitation`, cited as reference data.
 
+## Citations from providers
+
+`citations=` of `build_from_output_bundle` is the only way a provider passes citations;
+`_execution_citations()` merges them with the software the provenance credits (`ExecutionProvenance.cited`)
+into `citations.bib`. Each provider keeps what every one of its executions cites in one constant,
+passed in each of its `build_from_output_bundle` calls:
+
+| Provider  | Constant                                          | Method paper                         | Software DOIs                     |
+| --------- | ------------------------------------------------- | ------------------------------------ | --------------------------------- |
+| ESMValTool | `climate_ref_esmvaltool.provenance.ESMVALTOOL_CITATIONS` | Righi and others (2020), `10.5194/gmd-13-1179-2020` | `esmvaltool` `10.5281/zenodo.3401363`, `esmvalcore` `10.5281/zenodo.3387139` |
+| PMP       | `climate_ref_pmp.pmp_driver.PMP_CITATIONS` (annual cycle, ENSO, modes of variability) | Lee and others (2024), `10.5194/gmd-17-3919-2024` | `pcmdi_metrics` `10.5281/zenodo.592790` |
+| ILAMB     | `climate_ref_ilamb.provenance.ILAMB_CITATIONS`    | Collier and others (2018), `10.1029/2018MS001354` | `ilamb3` `10.5281/zenodo.23890985` |
+
+The example provider runs no tool and passes none.
+ESMValTool's own BibTeX and ILAMB's reference files' BibTeX come first, so a tool's full entry of a paper
+wins over the bare DOI (`merge_citations` keeps the first entry of each DOI).
+
+- **Method papers** are `CitationEntry.from_doi(doi, METHOD)`, `@misc{doi:<doi>, doi, url}` stubs that
+  `ref citations resolve` fills from doi.org.
+- **Software DOIs** are software entries without a version, `CitationEntry.for_software("<name>", doi=...)`.
+  The provider knows which tools it runs but not which versions ran; only the provenance knows that.
+  So `_execution_citations()` takes these declarations out (`_declared_software()`) and gives the DOI to every
+  credited `software:<name>==<version>` (and a bare `software:<name>` of an unknown version) of that name,
+  comparing names as Python distribution names (`_software_name()`, so `pcmdi-metrics` is `pcmdi_metrics`).
+  A declaration for software the provenance does not credit is dropped.
+  climate-ref and every `climate-ref-<provider>` get `_REF_SOFTWARE_DOI`, `10.5281/zenodo.15103441`, the REF's
+  concept DOI, from core itself: the wrappers are released with climate-ref, so they share its releases.
+- The DOI is written as the software entry's `url`, `https://doi.org/<doi>`, and read back with
+  `CitationEntry.software_doi`. It is not the entry's `doi`: an entry with a `doi` is stored and merged under
+  `doi:<doi>` (`index_key`), which would make every version one citation, and `citation.doi` means the DOI of
+  exactly that work, which a concept DOI is not.
+- A Zenodo DOI is the concept DOI, `10.5281/zenodo.<concept record id>`, so the concept id follows from it.
+
 ## Citation keys, resolvers and tables
 
 Dataset keys are computed without network access by `dataset_citation_keys()` at ingest and again at finalisation
@@ -447,6 +481,8 @@ Dataset keys are computed without network access by `dataset_citation_keys()` at
 
 Execution entries come from `citations.bib` (`ingest_execution_citations`), stored under `CitationEntry.index_key`:
 `doi:<doi>` when the entry has a DOI, its own key otherwise.
+A software entry also stores its version and, as `citation.url`, its declared software DOI's URL;
+an existing row only gets columns it does not have yet.
 
 | Table                | Holds                                                                    |
 | -------------------- | ------------------------------------------------------------------------ |
@@ -466,22 +502,27 @@ The records keep their identifiers: a dataset stays `esgf:<instance_id>`, so doc
 `reader.citations.for_output` narrows the datasets to those in the output's lineage, unless that is empty.
 
 `_resolve_key()` dispatches on the key prefix through `_RESOLVERS`: CMIP7 and CMIP6 citation services,
-`software.yaml` (with a Zenodo search for release DOIs), `reference_data.yaml` (else the DOI of the files, see below),
-and doi.org content negotiation.
+`reference_data.yaml` (else the DOI of the files, see below), and doi.org content negotiation;
+`software:` keys go to `_resolve_software()` with their declared DOI (below).
 A resolver returns a `_Resolution` (`_NOT_FOUND` if the service has no record), or `None` when nothing can look the key up.
 `_apply_resolution()` stores a result; a key found to have a DOI moves its links to the `doi:<doi>` row
 and stays as an alias (`_canonical_citation()`).
 `_select_unresolved(refresh=True)` adds every row without a DOI.
 
-`software.yaml` holds software DOIs: each credited tool (`climate-ref` and its provider wrappers, `esmvaltool`,
-`esmvalcore`, `pcmdi_metrics`, `ilamb3`) by the DOI of its Zenodo concept, as the projects ask to be cited.
-The papers describing a tool, such as Righi and others (2020) for ESMValTool, Lee and others (2024) for PMP and
-Collier and others (2018) for ILAMB, are the provider's `references`, cited as methods, so they are not listed again.
-`_resolve_software()` searches the concept on Zenodo (`_zenodo_release_doi()`) for a release whose version is the
-credited one, with or without a leading `v` (the projects tag releases `v<version>`, the REF credits `<version>`),
-and cites that release's DOI, such as `10.5281/zenodo.21029532` for `software:esmvaltool==2.15.0`.
-A version without a release on Zenodo, such as a development version, is cited by the concept's details with the
-version set, without a DOI of its own, since the concept DOI identifies no particular version.
+Software is resolved from the DOI its provider declared, which `resolve_citations()` reads from each
+`software:` row's URL (`_select_unresolved()` selects the URL, `_software_dois()` takes the DOI of a
+`https://doi.org/` URL). A row without one stays pending (`unknown`), such as a row ingested before providers
+declared DOIs and not looked up since; rows looked up before keep what was found. When the declared DOI is a Zenodo DOI (`_ZENODO_DOI`), `_resolve_software()` searches its concept
+on Zenodo (`_zenodo_release_doi()`) for a release whose version is the credited one, with or without a leading `v`
+(the projects tag releases `v<version>`, the REF credits `<version>`), and cites that release's DOI,
+such as `10.5281/zenodo.21029532` for `software:esmvaltool==2.15.0`: the row becomes an alias of `doi:<release>`.
+A version without a release on Zenodo, such as a development version, and software with a DOI elsewhere,
+are cited by the declared DOI's details with the version set, without a DOI of their own,
+since the declared DOI identifies no particular version.
+The URL stays `https://doi.org/<declared DOI>`, so `--refresh`, which looks up rows without a DOI again,
+searches for a release again; a row that found its release has a DOI and needs the declared one no more.
+The URL rather than a new column keeps the declaration: it is what the row's landing page is until a release
+is found, survives the lookup unchanged, and needs no schema change.
 
 ### DOIs in reference data files
 
@@ -549,12 +590,13 @@ The documents built on workers stay offline: the handle is only added when a doc
   Take a `requests.Session`, so tests replay recorded responses from `tests/unit/citations/recorded/`.
 - **A new kind of dataset key:** add it to `_DATASET_KEYS` in `climate_ref/citations/keys.py`.
   Datasets already ingested need a data migration, since the existing migration computes keys on its own.
-- **Unlisted reference data or software:** add an entry to `data/reference_data.yaml` or `data/software.yaml`,
+- **Unlisted reference data:** add an entry to `data/reference_data.yaml`,
   with the project's own recommended citation and a comment naming the work; check every DOI at doi.org.
   Reference data whose files give a DOI is cited by it without an entry; add one to correct or replace it.
-  For software, give the software's own DOI rather than a paper describing it, which belongs in the provider's
-  `references`; for software that publishes each release on Zenodo, set `zenodo_concept`, so the release that ran
-  is cited.
+- **Software or papers of a provider:** add them to the provider's citations constant
+  (see [Citations from providers](#citations-from-providers)), with a comment naming the work;
+  check every DOI at doi.org. Give the software's own DOI rather than a paper describing it, which is a method;
+  for software that publishes each release on Zenodo, give the concept DOI, so the release that ran is cited.
 - **A new provider:** see the provider guide linked above;
   build the document with `build_provenance()`, which logs a failure with `log_provenance_failure()` (a warning)
   and returns None to pass as `provenance=`, as the existing providers do.

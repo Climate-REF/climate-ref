@@ -1,0 +1,33 @@
+{
+ "type": "software",
+ "id": "https://doi.org/10.5281/zenodo.23890985",
+ "author": [
+  {
+   "family": "Collier",
+   "given": "Nathan"
+  },
+  {
+   "family": "Steckler",
+   "given": "Morgan"
+  },
+  {
+   "family": "Xu",
+   "given": "Min"
+  }
+ ],
+ "issued": {
+  "date-parts": [
+   [
+    2026,
+    11,
+    2
+   ]
+  ]
+ },
+ "DOI": "10.5281/ZENODO.23890985",
+ "publisher": "Zenodo",
+ "title": "ilamb3",
+ "URL": "https://zenodo.org/doi/10.5281/zenodo.23890985",
+ "copyright": "BSD 3-Clause \"New\" or \"Revised\" License",
+ "version": "v2026.11.2"
+}

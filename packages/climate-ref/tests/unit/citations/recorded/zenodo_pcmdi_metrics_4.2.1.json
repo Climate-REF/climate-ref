@@ -1,0 +1,17 @@
+{
+ "hits": {
+  "total": 1,
+  "hits": [
+   {
+    "id": 22313603,
+    "doi": "10.5281/zenodo.22313603",
+    "conceptdoi": "10.5281/zenodo.592790",
+    "conceptrecid": "592790",
+    "metadata": {
+     "version": "v4.2.1",
+     "title": "PCMDI Metrics Package"
+    }
+   }
+  ]
+ }
+}

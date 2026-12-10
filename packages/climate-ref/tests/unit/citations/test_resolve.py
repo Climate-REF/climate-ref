@@ -27,6 +27,7 @@ from climate_ref.citations.resolve import (
     _resolve_key,
     _resolve_software,
     _software_citations,
+    _zenodo_release_doi,
     resolve_citations,
 )
 from climate_ref.citations.store import _link_dataset_citations, get_or_create_citation
@@ -38,7 +39,8 @@ RECORDED = Path(__file__).parent / "recorded"
 """
 Responses recorded from the live services on 2026-12-01, trimmed and without e-mail addresses.
 
-The ESMValCore release, the RAPID dataset and the Handle records were recorded on 2026-12-09.
+The ESMValCore release, the RAPID dataset and the Handle records were recorded on 2026-12-09,
+the ESMValTool, PMP and ilamb3 releases on 2026-12-10.
 """
 
 
@@ -59,6 +61,9 @@ CMIP6_URL_KEY = "CDRMIP.MPI-M.MPI-ESM1-2-LR.esm-1pctCO2"
 WDC_URL = "https://www.wdc-climate.de/ui/cerarest/exportcmip6"
 CLIMATE_REF_RELEASE_DOI = "10.5281/zenodo.24150257"
 ESMVALCORE_RELEASE_DOI = "10.5281/zenodo.21367848"
+ESMVALTOOL_RELEASE_DOI = "10.5281/zenodo.21029532"
+PMP_RELEASE_DOI = "10.5281/zenodo.22313603"
+ILAMB3_CONCEPT_DOI = "10.5281/zenodo.23890985"
 RAPID_DOI = "10.5285/33826d6e-801c-b0a7-e063-7086abc0b9db"
 
 
@@ -252,16 +257,52 @@ class TestSoftwareAndReferenceData:
         assert _resolve_software(http, "some-tool==1.0") is None
         assert recorded.requests == []
 
-    def test_esmvalcore_release_doi_from_zenodo(self, http, recorded):
-        recorded.add(_ZENODO_RECORDS_URL, recorded_json("zenodo_esmvalcore_2.15.0.json"))
-        add_doi(recorded, ESMVALCORE_RELEASE_DOI, "10.5281_zenodo.21367848")
+    @pytest.mark.parametrize(
+        "credited, release, concept, title",
+        [
+            ("esmvalcore==2.15.0", ESMVALCORE_RELEASE_DOI, "3387139", "ESMValCore"),
+            ("esmvaltool==2.15.0", ESMVALTOOL_RELEASE_DOI, "3401363", "ESMValTool"),
+            ("pcmdi_metrics==4.2.1", PMP_RELEASE_DOI, "592790", "PCMDI Metrics Package"),
+        ],
+    )
+    def test_tool_release_doi_from_zenodo(self, http, recorded, credited, release, concept, title):
+        """The tools' releases are on Zenodo as ``v<version>``, matching the credited ``<version>``."""
+        recorded.add(_ZENODO_RECORDS_URL, recorded_json(f"zenodo_{credited.replace('==', '_')}.json"))
+        add_doi(recorded, release, release.replace("/", "_"))
 
-        found = _resolve_software(http, "esmvalcore==2.15.0")
+        found = _resolve_software(http, credited)
 
-        assert found.doi == ESMVALCORE_RELEASE_DOI
-        assert found.version == "2.15.0"
-        assert found.title == "ESMValCore"
-        assert 'conceptrecid:"3387139"' in unquote_plus(recorded.requests[0].url)
+        assert found.doi == release
+        assert found.version == credited.partition("==")[2]
+        assert found.title == title
+        query = unquote_plus(recorded.requests[0].url)
+        assert f'conceptrecid:"{concept}"' in query
+        assert f'metadata.version:"v{found.version}"' in query
+
+    def test_release_matches_with_or_without_a_v(self, http, recorded):
+        hit = recorded_json("zenodo_pcmdi_metrics_4.2.1.json")["hits"]["hits"][0]
+        other = {**hit, "doi": "10.5281/zenodo.1", "metadata": {"version": "4.2.10"}}
+        recorded.add(_ZENODO_RECORDS_URL, {"hits": {"total": 2, "hits": [other, hit]}})
+
+        # Zenodo has ``v4.2.1``: both spellings of the version find it, and only it
+        assert _zenodo_release_doi(http, "592790", "4.2.1") == PMP_RELEASE_DOI
+        assert _zenodo_release_doi(http, "592790", "v4.2.1") == PMP_RELEASE_DOI
+        assert _zenodo_release_doi(http, "592790", "4.2") is None
+
+    def test_ilamb3_without_a_release_cites_the_concept(self, http, recorded):
+        """ilamb3 2026.6.15 has no release on Zenodo, so the project's concept is cited with the version."""
+        recorded.add(_ZENODO_RECORDS_URL, recorded_json("zenodo_ilamb3_2026.6.15.json"))
+        add_doi(recorded, ILAMB3_CONCEPT_DOI, ILAMB3_CONCEPT_DOI.replace("/", "_"))
+
+        found = _resolve_software(http, "ilamb3==2026.6.15")
+
+        assert found.doi is None
+        assert found.url == f"{_DOI_URL}{ILAMB3_CONCEPT_DOI}"
+        assert found.title == "ilamb3"
+        assert found.version == "2026.6.15"
+        assert found.csl["version"] == "2026.6.15"
+        assert "version = {2026.6.15}" in found.bibtex
+        assert 'conceptrecid:"23890985"' in unquote_plus(recorded.requests[0].url)
 
     def test_reference_data(self, http, recorded):
         add_doi(recorded, "10.1029/2002jd002670", "10.22033_ESGF_CMIP6.10736")
@@ -291,6 +332,16 @@ def test_packaged_citations_are_well_formed(family, name, entry):
     assert normalise_doi(entry.get("doi")) is not None or entry.get("bibtex")
     if "zenodo_concept" in entry:
         assert str(entry["zenodo_concept"]).isdigit()
+
+
+@pytest.mark.parametrize("name, entry", _software_citations().items())
+def test_packaged_software_cites_the_software(name, entry):
+    """
+    Software is cited by its DOI on Zenodo, whose releases are searched.
+
+    Papers describing a tool are the provider's method references, so they are not listed again here.
+    """
+    assert entry["doi"] == f"10.5281/zenodo.{entry['zenodo_concept']}"
 
 
 def _citation(session, key, kind=MODEL_DATA, **values):

@@ -1,0 +1,33 @@
+{
+ "type": "software",
+ "id": "https://doi.org/10.5281/zenodo.21029532",
+ "author": [
+  {
+   "family": "Andela",
+   "given": "Bouwe"
+  },
+  {
+   "family": "Broetz",
+   "given": "Bjoern"
+  },
+  {
+   "family": "de Mora",
+   "given": "Lee"
+  }
+ ],
+ "issued": {
+  "date-parts": [
+   [
+    2026,
+    7,
+    28
+   ]
+  ]
+ },
+ "DOI": "10.5281/ZENODO.21029532",
+ "publisher": "Zenodo",
+ "title": "ESMValTool",
+ "URL": "https://zenodo.org/doi/10.5281/zenodo.21029532",
+ "copyright": "Apache License 2.0",
+ "version": "v2.15.0"
+}

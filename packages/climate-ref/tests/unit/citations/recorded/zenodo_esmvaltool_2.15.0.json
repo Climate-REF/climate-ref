@@ -1,0 +1,17 @@
+{
+ "hits": {
+  "total": 1,
+  "hits": [
+   {
+    "id": 21029532,
+    "doi": "10.5281/zenodo.21029532",
+    "conceptdoi": "10.5281/zenodo.3401363",
+    "conceptrecid": "3401363",
+    "metadata": {
+     "version": "v2.15.0",
+     "title": "ESMValTool"
+    }
+   }
+  ]
+ }
+}

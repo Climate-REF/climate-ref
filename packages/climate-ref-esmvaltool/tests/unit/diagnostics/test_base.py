@@ -914,6 +914,7 @@ def test_provenance_document(mocker, tmp_path, metric_definition, series_diagnos
     assert f"software:esmvaltool=={_ESMVALTOOL_VERSION}" in citations
     assert f"software:esmvalcore=={_RECORDED_VERSION}" in citations
     assert citations["doi:10.5194/gmd-13-1179-2020"].key == "righi20gmd"
+    assert citations["doi:10.5194/gmd-13-1179-2020"].kind == METHOD
     assert citations["doi:10.1038/s41558-020-00965-9"].kind == METHOD
     assert not [key for key in citations if key.startswith("doi:10.22033/esgf")]
 

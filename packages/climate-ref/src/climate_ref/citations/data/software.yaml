@@ -1,7 +1,9 @@
-# Citations of the software that produces REF results, keyed by the name it is credited under
+# Software DOIs of the software that produces REF results, keyed by the name it is credited under
 # in an execution's provenance (``software:<name>==<version>`` citation keys).
+# The papers describing a tool are cited as methods through its provider's ``references``,
+# so they are not listed here, which would cite them twice.
 #
-# ``doi`` is the DOI to cite for the project.
+# ``doi`` is the DOI to cite for the software.
 # ``zenodo_concept`` is the record id of the project's Zenodo concept,
 # under which Zenodo gives each release a DOI of its own:
 # when a release of the credited version is found there, its DOI is cited instead.
@@ -9,20 +11,25 @@
 # such as the REF's provider wrappers ``climate-ref-esmvaltool``.
 
 climate-ref:
+  # The Rapid Evaluation Framework, the software on Zenodo
   doi: 10.5281/zenodo.15103441
   zenodo_concept: "15103441"
   prefix: true
 esmvaltool:
-  # Righi and others, 2020: ESMValTool v2.0, technical overview
-  doi: 10.5194/gmd-13-1179-2020
+  # ESMValTool, the software on Zenodo, which ESMValTool's documentation asks to cite with the version used,
+  # besides its papers
+  doi: 10.5281/zenodo.3401363
+  zenodo_concept: "3401363"
 esmvalcore:
   # ESMValCore, the software on Zenodo, which ESMValCore's CITATION.cff and ESMValTool's documentation
   # ask to cite with the version used
   doi: 10.5281/zenodo.3387139
   zenodo_concept: "3387139"
 pcmdi_metrics:
-  # Lee and others, 2024: PCMDI Metrics Package (PMP) version 3
-  doi: 10.5194/gmd-17-3919-2024
+  # PCMDI Metrics Package (PMP), the software on Zenodo, which PMP's CITATION.cff asks to cite
+  doi: 10.5281/zenodo.592790
+  zenodo_concept: "592790"
 ilamb3:
-  # Collier and others, 2018: The International Land Model Benchmarking (ILAMB) System
-  doi: 10.1029/2018MS001354
+  # ilamb3, the software on Zenodo, as the badge in ilamb3's README names it
+  doi: 10.5281/zenodo.23890985
+  zenodo_concept: "23890985"

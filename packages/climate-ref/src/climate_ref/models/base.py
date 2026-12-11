@@ -1,7 +1,7 @@
 import math
 from typing import Any, TypeVar
 
-from sqlalchemy import JSON, Dialect, MetaData
+from sqlalchemy import JSON, Dialect, Float, MetaData
 from sqlalchemy.orm import DeclarativeBase
 from sqlalchemy.types import TypeDecorator
 
@@ -67,6 +67,8 @@ class Base(DeclarativeBase):
         dict[str, Any]: SanitisedJSON,
         list[float | int]: SanitisedJSON,
         list[float | int | str]: SanitisedJSON,
+        # SQLAlchemy 2.1 maps float to Double. The migrations were written against Float.
+        float: Float,
     }
     metadata = MetaData(
         # Enforce a common naming convention for constraints

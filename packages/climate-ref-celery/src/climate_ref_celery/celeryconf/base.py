@@ -8,8 +8,11 @@ For example, ``CELERY_TASK_TIME_LIMIT=3600`` overrides ``task_time_limit``.
 See the Helm chart README for per-provider override examples.
 """
 
-from climate_ref_celery.serialisation import SERIALIZER
+from climate_ref_celery.serialisation import SERIALIZER, register_serialisation
 from climate_ref_core.env import get_available_cpu_count, get_env
+
+# Spawned pool children load this module but never call create_celery_app.
+register_serialisation()
 
 env = get_env()
 

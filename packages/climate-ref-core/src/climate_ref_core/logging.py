@@ -110,8 +110,10 @@ def initialise_logging(
     log_directory = Path(log_directory)
     process_name = multiprocessing.current_process().name
 
-    # Remove any existing handlers
+    # Remove any existing handlers, including a default handler from an earlier call
     logger.remove()
+    if hasattr(logger, "default_handler_id"):
+        del logger.default_handler_id  # pyright: ignore[reportAttributeAccessIssue]
 
     # Write out debug logs to a file
     log_directory.mkdir(parents=True, exist_ok=True)

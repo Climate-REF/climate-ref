@@ -11,6 +11,7 @@ from climate_ref_core.logging import (
     _retention_count_ignore_missing,
     capture_logging,
     execution_log_only,
+    initialise_logging,
     redirect_logs,
 )
 
@@ -180,3 +181,16 @@ def test_redirect_logs_completion_message(definition, fails):
     text = output_file.read_text()
     assert ("Diagnostic execution failed" in text) is fails
     assert ("Diagnostic execution finished" in text) is not fails
+
+
+def test_initialise_logging_twice(tmp_path):
+    # A celery worker initialises logging again after the `ref` CLI already has
+    try:
+        initialise_logging(level="INFO", format=DEFAULT_LOG_FORMAT, log_directory=tmp_path)
+        first = logger.default_handler_id
+        initialise_logging(level="INFO", format=DEFAULT_LOG_FORMAT, log_directory=tmp_path)
+        assert logger.default_handler_id != first
+    finally:
+        logger.remove()
+        if hasattr(logger, "default_handler_id"):
+            del logger.default_handler_id

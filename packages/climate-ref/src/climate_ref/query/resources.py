@@ -4,13 +4,14 @@ Builders over the resources executions used.
 
 from typing import Any, Literal, get_args
 
-from sqlalchemy import Select, func, null, or_, select
+from sqlalchemy import func, null, or_, select
 
 from climate_ref.models.diagnostic import Diagnostic
 from climate_ref.models.execution import Execution, ExecutionGroup
 from climate_ref.models.provider import Provider
 from climate_ref.query.executions import _scope_executions
 from climate_ref.query.filters import ResourceFilter
+from climate_ref.query.paging import AnySelect
 
 GroupBy = Literal["diagnostic", "provider"]
 """How resource summaries are grouped: one row per diagnostic, or per provider."""
@@ -22,7 +23,7 @@ def check_group_by(group_by: str | None) -> None:
         raise ValueError(f"group_by must be one of {get_args(GroupBy)}, not {group_by!r}")
 
 
-def select_execution_resources(filters: ResourceFilter | None = None) -> Select[Any]:
+def select_execution_resources(filters: ResourceFilter | None = None) -> AnySelect:
     """
     Build the ``Select`` over the resource columns on ``Execution``.
 
@@ -73,7 +74,7 @@ def select_execution_resources(filters: ResourceFilter | None = None) -> Select[
     return _apply_resource_filters(stmt, filters)
 
 
-def _apply_resource_filters(stmt: Select[Any], filters: ResourceFilter) -> Select[Any]:
+def _apply_resource_filters(stmt: AnySelect, filters: ResourceFilter) -> AnySelect:
     """Join an ``Execution`` select through to its diagnostic and provider, then apply the filter."""
     stmt = (
         stmt.join(ExecutionGroup, Execution.execution_group_id == ExecutionGroup.id)
@@ -97,7 +98,7 @@ _SUMMARY_AGGREGATES = (
 
 def select_resource_summary(
     filters: ResourceFilter | None = None, *, group_by: GroupBy | None = None
-) -> Select[Any]:
+) -> AnySelect:
     """
     Build the ``Select`` that aggregates resource usage in SQL.
 

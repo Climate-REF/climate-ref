@@ -11,13 +11,14 @@ from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 
 import pandas as pd
-from sqlalchemy import JSON, Select
+from sqlalchemy import JSON
 from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.orm import Session
 from sqlalchemy.sql.compiler import SQLCompiler
 from sqlalchemy.sql.functions import FunctionElement
 
 from climate_ref.models.metric_value import MetricValue
+from climate_ref.query.paging import AnySelect
 
 if TYPE_CHECKING:
     from climate_ref.results.values import ScalarValue, SeriesValue
@@ -155,7 +156,7 @@ def _compile_distinct_values_sqlite(element: _DistinctValues, compiler: SQLCompi
 
 def collect_facets(
     session: Session,
-    stmt: Select[Any],
+    stmt: AnySelect,
     entity: type[MetricValue],
 ) -> dict[str, list[str]]:
     """

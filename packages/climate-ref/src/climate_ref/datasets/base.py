@@ -456,7 +456,7 @@ class DatasetAdapter(Protocol):
             group_by=self.dataset_id_metadata,
         )
 
-    def _dataset_query(self) -> Select[Any]:
+    def _dataset_query(self) -> Select[Dataset]:
         """
         Build the ``Select`` for this adapter's latest-version datasets via the shared query builder.
 
@@ -476,7 +476,7 @@ class DatasetAdapter(Protocol):
         # Eager-load files to avoid N+1 (one query per dataset), then explode to one row per file.
         # No SQL limit here: ``limit`` bounds *files* for this path (applied after exploding, in
         # ``load_catalog``), not datasets, so it cannot be pushed into this dataset-level query.
-        stmt = self._dataset_query().options(selectinload(self.dataset_cls.files))  # type: ignore[attr-defined]
+        stmt = self._dataset_query().options(selectinload(self.dataset_cls.files))
         datasets = db.session.execute(stmt).scalars().unique().all()
 
         return pd.DataFrame(

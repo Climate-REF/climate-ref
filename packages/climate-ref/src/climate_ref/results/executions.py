@@ -423,7 +423,7 @@ class ExecutionsReader:
         """
         filters = filters or ExecutionGroupFilter()
         stmt = select_execution_groups(attrs.evolve(filters, selectors=None))
-        rows = list(self.session.execute(stmt).tuples().all())
+        rows = [(group, latest) for group, latest in self.session.execute(stmt)]
         return filter_by_selectors(rows, filters.selectors) if filters.selectors else rows
 
     def groups(
@@ -495,7 +495,7 @@ class ExecutionsReader:
         else:
             total_count = count(self.session, select_execution_group_ids(filters)) if with_count else None
             stmt = paginate(select_execution_groups(filters), offset, limit)
-            page = list(self.session.execute(stmt).tuples().all())
+            page = list(self.session.execute(stmt).all())
         items = tuple(self._to_group_view(eg, latest) for eg, latest in page)
 
         return ExecutionGroupCollection(items=items, total_count=total_count, offset=offset, limit=limit)

@@ -23,7 +23,7 @@ _T0 = datetime.datetime(2024, 1, 1, 0, 0, 0)
 
 
 def _group_rows(db: Database, **filters) -> list[tuple[ExecutionGroup, Execution | None]]:
-    return list(db.session.execute(select_execution_groups(ExecutionGroupFilter(**filters))).tuples().all())
+    return list(db.session.execute(select_execution_groups(ExecutionGroupFilter(**filters))).all())
 
 
 def _add_execution(

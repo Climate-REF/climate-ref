@@ -363,7 +363,7 @@ class DiagnosticScope(BaseFilter):
             clauses.append(_contains_any(Provider.slug, self.provider_contains))
         return clauses
 
-    def diagnostic_ids(self) -> Select[tuple[int]]:
+    def diagnostic_ids(self) -> Select[int]:
         """Select the ids of the diagnostics that match."""
         stmt = select(Diagnostic.id)
         if self.matches_provider:

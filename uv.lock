@@ -34,7 +34,10 @@ members = [
     "climate-ref-pmp",
     "climate-ref-root",
 ]
-constraints = [{ name = "pandas", specifier = "<3.1" }]
+constraints = [
+    { name = "pandas", specifier = "<3.1" },
+    { name = "pyyaml", specifier = "!=6.0.4" },
+]
 
 [[package]]
 name = "aiohappyeyeballs"

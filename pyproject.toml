@@ -81,8 +81,9 @@ dev = [
 required-version = ">=0.11.0"
 # Keep in step with minimumReleaseAge in renovate.json, or Renovate lock updates fail.
 exclude-newer = "3 days"
-# pandas-indexing (docs) imports pandas.util._decorators.doc, which pandas 3.1 removed.
-constraint-dependencies = ["pandas<3.1"]
+# pandas<3.1: pandas-indexing (docs) imports pandas.util._decorators.doc, which 3.1 removed.
+# pyyaml!=6.0.4: it mis-resolves chained merge keys, which the ESMValTool scatterplot recipe uses.
+constraint-dependencies = ["pandas<3.1", "pyyaml!=6.0.4"]
 
 [tool.uv.workspace]
 members = ["packages/*"]

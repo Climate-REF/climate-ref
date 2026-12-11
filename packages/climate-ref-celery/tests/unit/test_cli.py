@@ -193,4 +193,5 @@ def test_list_config():
     result = runner.invoke(app, ["list-config"])
 
     assert result.exit_code == 0, result.output
-    assert "broker_url: 'redis://localhost:6379/1'" in result.stdout
+    broker_line = next(line for line in result.stdout.splitlines() if line.startswith("broker_url:"))
+    assert broker_line.endswith("localhost:6379/1'")

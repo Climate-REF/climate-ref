@@ -2,9 +2,7 @@
 Builders over diagnostics, with counts of their execution groups and executions.
 """
 
-from typing import Any
-
-from sqlalchemy import Select, case, func, literal, select
+from sqlalchemy import case, func, literal, select
 
 from climate_ref.models.diagnostic import Diagnostic
 from climate_ref.models.execution import Execution, ExecutionGroup
@@ -12,6 +10,7 @@ from climate_ref.models.metric_value import MetricValue, MetricValueType
 from climate_ref.models.provider import Provider
 from climate_ref.query.executions import _join_latest_execution, _scope_executions
 from climate_ref.query.filters import DiagnosticFilter
+from climate_ref.query.paging import AnySelect
 from climate_ref.query.values import _Unindexed
 
 _SUCCESSFUL_COUNT = func.sum(case((Execution.successful.is_(True), 1), else_=0))
@@ -21,7 +20,7 @@ _NOT_STARTED_COUNT = func.sum(case((Execution.id.is_(None), 1), else_=0))
 _DIRTY_COUNT = func.sum(case((ExecutionGroup.dirty.is_(True), 1), else_=0))
 
 
-def select_group_counts(filters: DiagnosticFilter | None = None) -> Select[Any]:
+def select_group_counts(filters: DiagnosticFilter | None = None) -> AnySelect:
     """
     Build the ``Select`` for each diagnostic's group counts, without counting executions.
 
@@ -62,7 +61,7 @@ def select_group_counts(filters: DiagnosticFilter | None = None) -> Select[Any]:
     return stmt.where(*filters.diagnostic_clauses())
 
 
-def select_diagnostics(filters: DiagnosticFilter | None = None) -> Select[Any]:
+def select_diagnostics(filters: DiagnosticFilter | None = None) -> AnySelect:
     """
     Build the ``Select`` for diagnostics joined to their provider, with group and execution counts.
 
@@ -102,7 +101,7 @@ def select_diagnostics(filters: DiagnosticFilter | None = None) -> Select[Any]:
 
 def select_diagnostics_with_values(
     value_type: MetricValueType, filters: DiagnosticFilter | None = None
-) -> Select[Any]:
+) -> AnySelect:
     """
     Build the ``Select`` for diagnostics with at least one value of ``value_type``.
 

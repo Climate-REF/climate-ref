@@ -17,18 +17,19 @@ from climate_ref.query.filters import (
     ResourceFilter,
     split_selector_key,
 )
+from climate_ref.query.paging import AnySelect
 
 _ScopedFilter = MetricValueFilter | ResourceFilter | ExecutionGroupFilter | DiagnosticFilter
 
 
 # There are two forms to select for the "latest" execution.
 # The grouped max is fast across many groups, the ordered limit-1 lookup is fast for one group or a page.
-def _select_latest_execution(*where: ColumnElement[bool]) -> Select[tuple[Execution]]:
+def _select_latest_execution(*where: ColumnElement[bool]) -> Select[Execution]:
     """Select the latest ``Execution`` matching ``where``."""
     return select(Execution).where(*where).order_by(Execution.created_at.desc(), Execution.id.desc()).limit(1)
 
 
-def select_latest_execution(execution_group_id: int) -> Select[tuple[Execution]]:
+def select_latest_execution(execution_group_id: int) -> Select[Execution]:
     """
     Build the ``Select`` for one group's latest ``Execution``, which returns no row if it has none.
 
@@ -54,7 +55,7 @@ def latest_execution_id(among_executions: Sequence[ColumnElement[bool]] = ()) ->
 
 def select_latest_executions(
     among_executions: Sequence[ColumnElement[bool]] = (),
-) -> Select[tuple[int, int]]:
+) -> Select[int, int]:
     """
     Build a ``Select`` of the latest execution in each execution group.
 
@@ -103,7 +104,7 @@ def select_latest_executions(
     )
 
 
-def _where_group_in_scope(stmt: Select[Any], filters: _ScopedFilter) -> Select[Any]:
+def _where_group_in_scope(stmt: AnySelect, filters: _ScopedFilter) -> AnySelect:
     """Keep rows whose ``ExecutionGroup`` is at a kept version, of a matching diagnostic and source type."""
     stmt = stmt.where(*filters.version_clauses(), *filters.group_clauses())
     if filters.matches_any:
@@ -112,7 +113,7 @@ def _where_group_in_scope(stmt: Select[Any], filters: _ScopedFilter) -> Select[A
     return stmt
 
 
-def _scope_executions(stmt: Select[Any], filters: _ScopedFilter, *, latest_only: bool = False) -> Select[Any]:
+def _scope_executions(stmt: AnySelect, filters: _ScopedFilter, *, latest_only: bool = False) -> AnySelect:
     """
     Keep the executions the filter's shared fields keep, for a select joined to ``Execution``.
 
@@ -133,7 +134,7 @@ def _scope_executions(stmt: Select[Any], filters: _ScopedFilter, *, latest_only:
     return stmt
 
 
-def select_execution_outputs(execution_id: int) -> Select[Any]:
+def select_execution_outputs(execution_id: int) -> Select[ExecutionOutput]:
     """
     Build the ``Select`` for one execution's registered ``ExecutionOutput`` rows.
 
@@ -154,10 +155,10 @@ def _successful_clause(successful: bool) -> ColumnElement[bool]:
 
 
 def _join_latest_execution(
-    stmt: Select[Any],
+    stmt: AnySelect,
     filters: ExecutionGroupFilter | DiagnosticFilter,
     among_executions: Sequence[ColumnElement[bool]] = (),
-) -> Select[Any]:
+) -> AnySelect:
     """
     Outer-join each group's newest ``Execution`` and keep the groups the filter's shared fields keep.
 
@@ -179,7 +180,7 @@ def _join_latest_execution(
     return stmt
 
 
-def _select_groups(stmt: Select[Any], filters: ExecutionGroupFilter) -> Select[Any]:
+def _select_groups(stmt: AnySelect, filters: ExecutionGroupFilter) -> AnySelect:
     """Apply an ``ExecutionGroupFilter`` to a select over ``ExecutionGroup``, rejecting ``selectors``."""
     if filters.selectors:
         raise ValueError(
@@ -200,7 +201,7 @@ def _select_groups(stmt: Select[Any], filters: ExecutionGroupFilter) -> Select[A
 
 def select_execution_groups(
     filters: ExecutionGroupFilter | None = None,
-) -> Select[tuple[ExecutionGroup, Execution | None]]:
+) -> Select[ExecutionGroup, Execution | None]:
     """
     Build the ``Select`` for execution groups paired with their newest ``Execution``, ordered by group id.
 
@@ -217,13 +218,13 @@ def select_execution_groups(
         and pass the rows to [filter_by_selectors][climate_ref.query.executions.filter_by_selectors].
     """
     filters = filters or ExecutionGroupFilter()
-    stmt: Select[Any] = select(ExecutionGroup, Execution).options(
+    stmt: AnySelect = select(ExecutionGroup, Execution).options(
         joinedload(ExecutionGroup.diagnostic).joinedload(Diagnostic.provider)
     )
     return _select_groups(stmt, filters).order_by(ExecutionGroup.id)
 
 
-def select_execution_group_ids(filters: ExecutionGroupFilter | None = None) -> Select[tuple[int]]:
+def select_execution_group_ids(filters: ExecutionGroupFilter | None = None) -> Select[int]:
     """
     Build the ``Select`` of matching group ids, for counting.
 

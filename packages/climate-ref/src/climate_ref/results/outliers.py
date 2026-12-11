@@ -292,7 +292,7 @@ def _compile_cell_key(element: _CellKey, compiler: SQLCompiler, **kw: Any) -> st
     return f"json_array({labels})" if compiler.dialect.name == "sqlite" else labels
 
 
-def select_outlier_flags(value_ids: Select[tuple[int]], policy: OutlierPolicy) -> Select[tuple[int, bool]]:
+def select_outlier_flags(value_ids: Select[int], policy: OutlierPolicy) -> Select[int, bool]:
     """
     Build a ``Select`` of ``(id, is_outlier)`` for every scalar value that ``value_ids`` matches.
 

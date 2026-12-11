@@ -18,15 +18,16 @@ from climate_ref.models.metric_value import (
 )
 from climate_ref.query.executions import _scope_executions
 from climate_ref.query.filters import MetricValueFilter
+from climate_ref.query.paging import AnySelect
 
 
 def _apply_common(
-    stmt: Select[Any],
+    stmt: AnySelect,
     entity: type[MetricValue],
     filters: MetricValueFilter,
     *,
     subquery_type: MetricValueType | None = None,
-) -> Select[Any]:
+) -> AnySelect:
     """
     Apply every filter that scalar and series values share to a ``Select``.
 
@@ -36,7 +37,7 @@ def _apply_common(
     With ``subquery_type`` the execution, group, diagnostic and provider filters and the value type
     become one ``(execution_id, type) IN (...)`` subquery instead of joins, which matches the same rows.
     """
-    scope: Select[Any] = (
+    scope: AnySelect = (
         select(Execution.id, cast(literal(subquery_type, entity.type.type), entity.type.type))
         if subquery_type is not None
         else stmt.join(Execution, entity.execution_id == Execution.id)
@@ -64,7 +65,7 @@ def _reject_reference_only(filters: MetricValueFilter) -> None:
         raise ValueError("`reference_only` applies to series values only")
 
 
-def select_scalar_values(filters: MetricValueFilter | None = None) -> Select[tuple[ScalarMetricValue]]:
+def select_scalar_values(filters: MetricValueFilter | None = None) -> Select[ScalarMetricValue]:
     """
     Build a ``Select`` over ``ScalarMetricValue`` for the filter, or for every value if there is none.
 
@@ -88,7 +89,7 @@ def select_scalar_values(filters: MetricValueFilter | None = None) -> Select[tup
     return stmt.order_by(ScalarMetricValue.id)
 
 
-def select_series_values(filters: MetricValueFilter | None = None) -> Select[tuple[SeriesMetricValue]]:
+def select_series_values(filters: MetricValueFilter | None = None) -> Select[SeriesMetricValue]:
     """
     Build a ``Select`` over ``SeriesMetricValue`` for the filter, or for every series if there is none.
 
@@ -125,9 +126,7 @@ def _compile_unindexed(element: _Unindexed, compiler: SQLCompiler, **kw: Any) ->
     return prefix + compiler.process(element.clauses, **kw)
 
 
-def select_value_ids(
-    value_type: MetricValueType, filters: MetricValueFilter | None = None
-) -> Select[tuple[int]]:
+def select_value_ids(value_type: MetricValueType, filters: MetricValueFilter | None = None) -> Select[int]:
     """
     Build an unordered ``Select`` of the ids of the ``value_type`` values that match the filter.
 

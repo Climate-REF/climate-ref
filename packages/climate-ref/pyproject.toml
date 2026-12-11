@@ -35,7 +35,7 @@ dependencies = [
     "environs>=11.0.0",
     "tomlkit>=0.13.2",
     "typer>=0.12.5",
-    "sqlalchemy>=2.0.36",
+    "sqlalchemy>=2.1",
     "alembic>=1.13.3",
     "loguru>=0.7.2",
     "netCDF4>=1.6.0",
@@ -51,7 +51,7 @@ dependencies = [
 
 [project.optional-dependencies]
 postgres = [
-    "psycopg2-binary>=2.9.2",
+    "psycopg[binary]>=3.2",
     "alembic-postgresql-enum>=1.7.0",
 ]
 celery = [

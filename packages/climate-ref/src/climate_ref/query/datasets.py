@@ -8,10 +8,9 @@ and ``reader.datasets``, so the two cannot drift apart.
 """
 
 from collections.abc import Sequence
-from typing import Any
 
 import sqlalchemy as sa
-from sqlalchemy import Select, select
+from sqlalchemy import select
 from sqlalchemy.orm import configure_mappers
 
 from climate_ref.models.dataset import Dataset
@@ -23,7 +22,7 @@ def select_datasets(
     filter: DatasetFilter,  # noqa: A002
     *,
     latest_group_by: Sequence[str] | None = None,
-) -> Select[Any]:
+) -> sa.Select[Dataset]:
     """
     Build the ``Select`` over the ``Dataset`` subclass for the given filter.
 

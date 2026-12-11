@@ -52,9 +52,9 @@ from climate_ref.results.frames import collect_facets, scalar_values_to_frame, s
 from climate_ref.results.outliers import OutlierPolicy, select_outlier_flags
 
 
-def _select_page(
-    entity: type[MetricValue], value_ids: Select[Any], offset: int, limit: int | None
-) -> Select[Any]:
+def _select_page[V: MetricValue](
+    entity: type[V], value_ids: Select[int], offset: int, limit: int | None
+) -> Select[V]:
     """
     Select a page of ``entity`` by paging ``value_ids`` first, then loading only those rows.
 

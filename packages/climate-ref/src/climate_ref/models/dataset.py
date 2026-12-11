@@ -93,6 +93,8 @@ class Dataset(Base):
     def __repr__(self) -> str:
         return f"<Dataset slug={self.slug} dataset_type={self.dataset_type} >"
 
+    files: Mapped[list["DatasetFile"]] = relationship(back_populates="dataset")
+
     __mapper_args__: ClassVar[Any] = {"polymorphic_on": dataset_type}  # type: ignore
 
 
@@ -157,7 +159,7 @@ class DatasetFile(Base):
     For CMIP7, this is the handle identifier (e.g., "hdl:21.14107/uuid").
     """
 
-    dataset = relationship("Dataset", backref="files")
+    dataset: Mapped["Dataset"] = relationship(back_populates="files")
 
 
 class CMIP6Dataset(Dataset):

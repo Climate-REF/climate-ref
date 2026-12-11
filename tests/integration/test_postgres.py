@@ -9,7 +9,7 @@ This test requires a running PostgreSQL server, which is started as a Docker con
 import time
 
 import alembic.command
-import psycopg2
+import psycopg
 import pytest
 from loguru import logger
 from pytest_docker_tools import container, fetch, wrappers
@@ -31,7 +31,7 @@ class PostgresContainer(wrappers.Container):
             port = self.ports[self.PORT_ID][0]
 
             try:
-                conn = psycopg2.connect(
+                conn = psycopg.connect(
                     host="localhost",
                     port=port,
                     user=POSTGRES_USER,
@@ -41,7 +41,7 @@ class PostgresContainer(wrappers.Container):
                 logger.info("Postgres is ready!")
                 conn.close()
                 return True
-            except psycopg2.OperationalError as e:
+            except psycopg.OperationalError as e:
                 logger.info(str(e).strip())
                 logger.info("Postgres isn't ready")
                 time.sleep(3)

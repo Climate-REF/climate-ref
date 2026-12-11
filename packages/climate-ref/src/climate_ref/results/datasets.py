@@ -298,7 +298,7 @@ class DatasetsReader:
                 DatasetFileView(
                     path=f.path, start_time=f.start_time, end_time=f.end_time, tracking_id=f.tracking_id
                 )
-                for f in dataset.files  # type: ignore[attr-defined]
+                for f in dataset.files
             )
             if include_files
             else ()
@@ -382,7 +382,7 @@ class DatasetsReader:
 
         stmt = base_stmt.order_by(None).order_by(Dataset.slug, Dataset.id)
         if include_files:
-            stmt = stmt.options(selectinload(Dataset.files))  # type: ignore[attr-defined]
+            stmt = stmt.options(selectinload(Dataset.files))
 
         rows = list(self.session.execute(paginate(stmt, offset, limit)).scalars().unique().all())
         items = tuple(self._to_view(r, include_files=include_files) for r in rows)

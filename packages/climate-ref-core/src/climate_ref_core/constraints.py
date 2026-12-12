@@ -4,9 +4,8 @@ Dataset selection constraints
 
 import re
 from collections import defaultdict
-from collections.abc import Iterator, Mapping
+from collections.abc import Mapping
 from functools import total_ordering
-from itertools import repeat
 from typing import Literal, Protocol, Self, runtime_checkable
 
 import numpy as np
@@ -14,7 +13,7 @@ import pandas as pd
 from attrs import field, frozen
 from loguru import logger
 
-from climate_ref_core.datasets import SourceDatasetType, select_latest_version, version_sort_key
+from climate_ref_core.datasets import SourceDatasetType, select_latest_version
 
 
 @runtime_checkable
@@ -220,11 +219,58 @@ class AddSupplementaryDataset:
         """
         Add a supplementary dataset to the group.
         """
-        return self.prepare(data_catalog).apply(group, data_catalog)
+        supplementary_facets: defaultdict[str, tuple[str, ...]] = defaultdict(tuple)
+        for facet, values in self.supplementary_facets.items():
+            supplementary_facets[facet] = values if isinstance(values, tuple) else (values,)
 
-    def prepare(self, data_catalog: pd.DataFrame) -> GroupConstraint:
-        """Index supplementary files once for all groups of a requirement."""
-        return _SupplementaryIndex(self, data_catalog)
+        for facet in self.matching_facets:
+            values = tuple(group[facet].unique())
+            supplementary_facets[facet] += values
+
+        mask = data_catalog[list(supplementary_facets)].isin(supplementary_facets).all(axis="columns")
+        supplementary_group = data_catalog[mask]
+        if not supplementary_group.empty:
+            # Save the original index and reset to a unique RangeIndex.
+            # The data catalog index can contain duplicate labels (e.g. multiple
+            # file entries for the same dataset) which causes pandas ``|=`` to
+            # fail with "cannot reindex on an axis with duplicate labels".
+            original_index = supplementary_group.index.copy()
+            supplementary_group = supplementary_group.reset_index(drop=True)
+
+            matching_facets = list(self.matching_facets)
+            facets = matching_facets + list(self.optional_matching_facets)
+            datasets = group[facets].drop_duplicates()
+            select = pd.Series(False, index=supplementary_group.index)
+            for i in range(len(datasets)):
+                dataset = datasets.iloc[i]
+                # Restrict the supplementary datasets to those that match the main dataset.
+                supplementaries = supplementary_group[
+                    (supplementary_group[matching_facets] == dataset[matching_facets]).all(axis="columns")
+                ]
+                if not supplementaries.empty:
+                    # Select the best matching supplementary dataset based on the optional matching facets.
+                    scores = (supplementaries[facets] == dataset).sum(axis="columns")
+                    supplementaries = supplementaries[scores == scores.max()]
+                    if "version" in supplementaries.columns:
+                        # Select the latest version if there are multiple matches.
+                        supplementaries = select_latest_version(supplementaries)
+                    # Select only the first group if there are still multiple matches
+                    first_supplementary_dataset = supplementaries[facets].drop_duplicates().iloc[0]
+                    select |= (supplementaries[facets] == first_supplementary_dataset).all(axis="columns")
+
+            supplementary_group = supplementary_group[select]
+            # Restore the original index so downstream concatenation is consistent
+            supplementary_group.index = original_index[list(select)]
+
+        if supplementary_group.empty:
+            return group
+        # Drop all-NA columns before concat as the default behaviour will change in pandas 3
+        return pd.concat(
+            [
+                group.dropna(axis="columns", how="all"),
+                supplementary_group.dropna(axis="columns", how="all"),
+            ]
+        )
 
     @classmethod
     def from_defaults(
@@ -285,77 +331,6 @@ class AddSupplementaryDataset:
             supplementary_facets,
             matching_facets=source_kwargs["matching_facets"],
             optional_matching_facets=source_kwargs["optional_matching_facets"],
-        )
-
-
-@frozen
-class _SupplementaryMatch:
-    """Files with identical optional facets and numeric version rank together."""
-
-    facets: tuple[str, ...]
-    version: int
-
-    def rank(self, requested: tuple[str, ...]) -> tuple[int, int]:
-        score = sum(a == b for a, b in zip(self.facets, requested) if not pd.isna(a) and not pd.isna(b))
-        return score, self.version
-
-
-class _SupplementaryIndex:
-    """A lookup local to one catalog snapshot, keyed by the required matching facets."""
-
-    def __init__(self, constraint: AddSupplementaryDataset, catalog: pd.DataFrame):
-        self.catalog = catalog
-        self.required = len(constraint.matching_facets)
-        self.facets = constraint.matching_facets + constraint.optional_matching_facets
-        # Matching facets are supplied by the main dataset, even if also listed
-        # among the fixed facets.
-        mask = np.ones(len(catalog), dtype=bool)
-        for facet, values in constraint.supplementary_facets.items():
-            if facet not in constraint.matching_facets:
-                mask &= catalog[facet].isin(_to_tuple(values)).to_numpy()
-
-        # Positions, not labels: multiple files may share the same dataset index.
-        self.candidates: dict[tuple[str, ...], dict[_SupplementaryMatch, list[int]]] = defaultdict(dict)
-        positions = np.flatnonzero(mask)
-        if not len(positions):
-            return
-        files = catalog.iloc[positions]
-        versions = files["version"].map(version_sort_key) if "version" in files else [-1] * len(files)
-        rows = self._rows(files)
-        for row, version, position in zip(rows, versions, positions):
-            key = row[: self.required]
-            if not any(pd.isna(value) for value in key):
-                match = _SupplementaryMatch(row[self.required :], version)
-                self.candidates[key].setdefault(match, []).append(int(position))
-
-    def _rows(self, frame: pd.DataFrame) -> Iterator[tuple[str, ...]]:
-        if not self.facets:
-            return repeat((), len(frame))
-        return zip(*(frame[facet] for facet in self.facets))
-
-    def apply(self, group: pd.DataFrame, data_catalog: pd.DataFrame) -> pd.DataFrame:
-        """Prefer the closest optional match, then newest version, then catalog order."""
-        if data_catalog is not self.catalog:
-            raise ValueError("Supplementary lookup belongs to a different catalog")
-        if not self.candidates:
-            return group
-        selected: set[int] = set()
-        for row in set(self._rows(group)):
-            candidates = self.candidates.get(row[: self.required])
-            if not candidates:
-                continue
-            # max keeps the first entry on ties, in original catalog order.
-            requested = row[self.required :]
-            winner = max(candidates, key=lambda match: match.rank(requested))
-            # Missing facets do not equal themselves in the file selection.
-            if not any(pd.isna(value) for value in winner.facets):
-                selected.update(candidates[winner])
-
-        if not selected:
-            return group
-        supplementary = data_catalog.iloc[sorted(selected)]
-        return pd.concat(
-            [group.dropna(axis="columns", how="all"), supplementary.dropna(axis="columns", how="all")]
         )
 
 
@@ -449,7 +424,6 @@ class RequireTimerange:
         """
         Check that all subgroups of the group have a contiguous timerange.
         """
-        contiguous = RequireContiguousTimerange(group_by=self.group_by)
         select = pd.Series(True, index=group.index)
         for _, subgroup in group.dropna(subset=["start_time", "end_time"]).groupby(list(self.group_by)):
             start = subgroup["start_time"].min()
@@ -467,7 +441,12 @@ class RequireTimerange:
                     f"is before required end time for {', '.join(subgroup['path'])}"
                 )
                 result = False
-            if not result or not contiguous.is_contiguous(subgroup):
+            if result:
+                contiguous_subgroup = RequireContiguousTimerange(group_by=self.group_by).apply(
+                    subgroup, data_catalog
+                )
+                result = len(contiguous_subgroup) == len(subgroup)
+            if not result:
                 select.loc[subgroup.index] = False
         return group[select]
 
@@ -488,53 +467,48 @@ class RequireContiguousTimerange:
         """
         Check that all subgroups of the group have a contiguous timerange.
         """
-        select = pd.Series(True, index=group.index)
-
-        for _, subgroup in group.dropna(subset=["start_time", "end_time"]).groupby(list(self.group_by)):
-            if not self.is_contiguous(subgroup):
-                select.loc[subgroup.index] = False
-        return group[select]
-
-    def is_contiguous(self, subgroup: pd.DataFrame) -> bool:
-        """Check a single, already grouped set of files with known start and end times."""
-        if len(subgroup) < 2:  # noqa: PLR2004
-            return True
-
         # Maximum allowed gap between the end of one file and the start of the
         # next. Assumes monthly frequency: 45 days clears a monthly step while
         # staying below two steps, so genuine month-sized holes still fail.
         max_timedelta = pd.Timedelta(days=45)
 
-        if "calendar" in subgroup.columns and subgroup["calendar"].nunique() > 1:
-            logger.debug(
-                f"Constraint {self} not satisfied because subgroup contains multiple calendars: "
-                f"{', '.join(subgroup['path'])}"
-            )
-            return False
+        select = pd.Series(True, index=group.index)
 
-        sorted_group = subgroup.sort_values("start_time", kind="stable")
-        start_series = sorted_group["start_time"]
-        end_series = sorted_group["end_time"]
-        try:
-            diff = start_series.values[1:] - end_series.values[:-1]  # type: ignore[operator]
-        except TypeError:
-            # Cross-calendar cftime comparison: fall back to string representation
-            # This can happen with historical vs scenario datasets that use different calendars
-            diff = pd.to_timedelta(
-                pd.to_datetime(start_series.astype(str)).values[1:]  # type: ignore
-                - pd.to_datetime(end_series.astype(str)).values[:-1]
-            )
-        gap_indices = diff > max_timedelta
-        if gap_indices.any():
-            paths = sorted_group["path"]
-            for gap_idx in np.flatnonzero(gap_indices):
+        for _, subgroup in group.dropna(subset=["start_time", "end_time"]).groupby(list(self.group_by)):
+            if "calendar" in subgroup.columns and subgroup["calendar"].nunique() > 1:
                 logger.debug(
-                    f"Constraint {self} not satisfied because gap larger "
-                    f"than {max_timedelta} found between "
-                    f"{paths.iloc[gap_idx]} and {paths.iloc[gap_idx + 1]}"
+                    f"Constraint {self} not satisfied because subgroup contains multiple calendars: "
+                    f"{', '.join(subgroup['path'])}"
                 )
-            return False
-        return True
+                select.loc[subgroup.index] = False
+                continue
+            if len(subgroup) < 2:  # noqa: PLR2004
+                continue
+
+            sorted_group = subgroup.sort_values("start_time", kind="stable")
+            start_series = sorted_group["start_time"]
+            end_series = sorted_group["end_time"]
+            try:
+                diff = start_series.values[1:] - end_series.values[:-1]  # type: ignore[operator]
+            except TypeError:
+                # Cross-calendar cftime comparison: fall back to string representation
+                # This can happen with historical vs scenario datasets that use different calendars
+                diff = pd.to_timedelta(
+                    pd.to_datetime(start_series.astype(str)).values[1:]  # type: ignore
+                    - pd.to_datetime(end_series.astype(str)).values[:-1]
+                )
+            gap_indices = diff > max_timedelta
+            if gap_indices.any():
+                paths = sorted_group["path"]
+                for gap_idx in np.flatnonzero(gap_indices):
+                    logger.debug(
+                        f"Constraint {self} not satisfied because gap larger "
+                        f"than {max_timedelta} found between "
+                        f"{paths.iloc[gap_idx]} and {paths.iloc[gap_idx + 1]}"
+                    )
+                select.loc[subgroup.index] = False
+
+        return group[select]
 
 
 @frozen

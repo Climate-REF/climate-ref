@@ -437,26 +437,6 @@ class TestAddSupplementaryDataset:
         expected = data_catalog.iloc[expected_rows]
         assert_frame_equal(result, expected)
 
-    def test_prepared_lookup_preserves_catalog_order_and_version_ties(self):
-        catalog = pd.DataFrame(
-            {
-                "variable": ["tas", "tas", "area", "area", "area", "area", "area"],
-                "source": ["A", "B", "B", "A", "A", "A", "A"],
-                "member": ["r1", "r1", "r1", "r2", "r3", "r2", "r3"],
-                "version": ["v1", "v1", "v1", "v2", "v10", "v10", "v10"],
-            },
-            index=[0, 1, 2, 3, 3, 4, 3],
-        )
-        lookup = AddSupplementaryDataset({"variable": "area"}, ("source",), ("member",)).prepare(catalog)
-        # r3 wins the v10 tie by catalog order. Keep both files, even with repeated labels.
-        assert_frame_equal(lookup.apply(catalog.iloc[:1], catalog), catalog.iloc[[0, 4, 6]])
-        assert_frame_equal(lookup.apply(catalog.iloc[:2], catalog), catalog.iloc[[0, 1, 2, 4, 6]])
-
-    def test_missing_optional_facet_does_not_match_itself(self):
-        catalog = pd.DataFrame({"variable": ["tas", "area"], "source": ["A", "A"], "member": ["r1", None]})
-        constraint = AddSupplementaryDataset({"variable": "area"}, ("source",), ("member",))
-        assert_frame_equal(constraint.apply(catalog.iloc[:1], catalog), catalog.iloc[:1])
-
     def test_duplicate_supplementary_index(self):
         """Test that duplicate index labels on supplementary rows don't cause errors.
 

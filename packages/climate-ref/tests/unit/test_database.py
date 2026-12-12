@@ -1,6 +1,8 @@
+import fcntl
 import re
 import sqlite3
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -348,8 +350,55 @@ def test_create_backup(tmp_path):
     assert backup_path.parent == db_path.parent / "backups"
 
     # Verify backup filename format
-    timestamp = re.search(r"test_(.*)\.db", backup_path.name).group(1)
-    datetime.strptime(timestamp, "%Y%m%d_%H%M%S")
+    assert re.fullmatch(r"test_\d{8}_\d{6}_\d{6}_[0-9a-f]{32}\.db", backup_path.name)
+
+
+def test_backup_rotation_isolates_databases_and_identical_timestamps(tmp_path, mocker):
+    fixed = datetime(2026, 1, 1)
+    mocker.patch("climate_ref.database.datetime").now.return_value = fixed
+    first = tmp_path / "ref.db"
+    other = tmp_path / "ref_archive.db"
+    _write_sqlite(first, "first")
+    _write_sqlite(other, "other")
+    other_backup = _create_backup(other, max_backups=1)
+    old_backup = _create_backup(first, max_backups=2)
+    new_backup = _create_backup(first, max_backups=2)
+
+    assert old_backup != new_backup
+    assert _read_sqlite(old_backup) == _read_sqlite(new_backup) == ["first"]
+
+    latest = _create_backup(first, max_backups=1)
+    assert _read_sqlite(other_backup) == ["other"]
+    assert _read_sqlite(latest) == ["first"]
+    assert not old_backup.exists()
+    assert not new_backup.exists()
+
+
+def test_concurrent_backups_respect_retention(tmp_path, mocker):
+    db_path = tmp_path / "ref.db"
+    _write_sqlite(db_path, "data")
+    barrier = threading.Barrier(2, timeout=10)
+    connect = sqlite3.connect
+
+    def start_together(_):
+        barrier.wait()
+        return _create_backup(db_path, max_backups=1)
+
+    def connect_under_lock(path, **kwargs):
+        # Serialising only publication could let an older copy evict a newer snapshot.
+        if path == db_path:
+            with (tmp_path / "backups" / ".ref.db.lock").open("a") as lock:
+                with pytest.raises(BlockingIOError):
+                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return connect(path, **kwargs)
+
+    mocker.patch("sqlite3.connect", side_effect=connect_under_lock)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        backups = list(pool.map(start_together, range(2)))
+
+    remaining = [path for path in backups if path.exists()]
+    assert len(remaining) == 1
+    assert _read_sqlite(remaining[0]) == ["data"]
 
 
 def test_create_backup_removes_partial_file_on_failure(tmp_path):
@@ -359,7 +408,7 @@ def test_create_backup_removes_partial_file_on_failure(tmp_path):
     with pytest.raises(sqlite3.DatabaseError):
         _create_backup(db_path, max_backups=3)
 
-    assert not list((tmp_path / "backups").iterdir())
+    assert [p.name for p in (tmp_path / "backups").iterdir()] == [".test.db.lock"]
 
 
 def test_create_backup_includes_committed_wal_pages(tmp_path):
@@ -437,6 +486,27 @@ def test_migrate_creates_backup(tmp_path, config):
     assert backup_dir.exists()
     backups = list(backup_dir.glob("climate_ref_*.db"))
     assert len(backups) == 1
+
+
+def test_current_database_backs_up_by_default_without_upgrade(db, config, mocker):
+    backup = mocker.patch("climate_ref.database._create_backup")
+    upgrade = mocker.patch("alembic.command.upgrade")
+
+    Database.from_config(config).close()
+
+    backup.assert_called_once_with(_get_sqlite_path(db.url), config.db.max_backups)
+    upgrade.assert_not_called()
+
+
+def test_current_database_skips_backup_and_upgrade_with_migration_policy(db, config, mocker):
+    config.db.backup_policy = "migration"
+    backup = mocker.patch("climate_ref.database._create_backup")
+    upgrade = mocker.patch("alembic.command.upgrade")
+
+    db.migrate(config)
+
+    backup.assert_not_called()
+    upgrade.assert_not_called()
 
 
 def test_migrate_no_backup_for_memory_db(config):

@@ -1,0 +1,51 @@
+| Command | Access | Read-only connection | Backup (auto) | Backup (migration) |
+| --- | --- | --- | --- | --- |
+| `celery list-config` | None | — | No | No |
+| `celery start-worker` | None | — | No | No |
+| `config edit` | None | — | No | No |
+| `config get` | None | — | No | No |
+| `config init` | None | — | No | No |
+| `config list` | None | — | No | No |
+| `config set` | None | — | No | No |
+| `config unset` | None | — | No | No |
+| `config validate` | None | — | No | No |
+| `datasets fetch-data` | Auto | No | Yes | No |
+| `datasets fetch-sample-data` | None | — | No | No |
+| `datasets ingest` | Auto | No | Yes | No |
+| `datasets list-columns` | Inspect | No | No | No |
+| `datasets list` | Inspect | No | No | No |
+| `datasets retract` | Auto | No | Yes | No |
+| `datasets stats` | Inspect | No | No | No |
+| `datasets unretract` | Auto | No | Yes | No |
+| `db backup` | Snapshot | — | Yes | Yes |
+| `db heads` | Direct | No | No | No |
+| `db history` | Direct | No | No | No |
+| `db migrate` | Direct | No | No | No |
+| `db sql` | Direct | No | No | No |
+| `db status` | Direct | No | No | No |
+| `db tables` | Direct | No | No | No |
+| `diagnostics list` | Inspect | No | No | No |
+| `doctor` | Inspect | No | No | No |
+| `executions delete-groups` | Auto | No | Yes | No |
+| `executions fail-running` | Auto | No | Yes | No |
+| `executions flag-dirty` | Auto | No | Yes | No |
+| `executions inspect` | Inspect | No | No | No |
+| `executions list-groups` | Inspect | No | No | No |
+| `executions reingest` | Auto | No | Yes | No |
+| `executions requeue` | Auto | No | Yes | No |
+| `executions resources` | Inspect | No | No | No |
+| `executions stats` | Inspect | No | No | No |
+| `executions values` | Inspect | No | No | No |
+| `providers check-health` | Inspect | No | No | No |
+| `providers create-env` | Auto | No | Yes | No |
+| `providers list` | Inspect | No | No | No |
+| `providers setup` | Auto | No | Yes | No |
+| `providers show` | Inspect | No | No | No |
+| `solve` | Auto | No | Yes | No |
+| `test-cases ci-gate` | Inspect | No | No | No |
+| `test-cases diff` | None | — | No | No |
+| `test-cases fetch` | Inspect | No | No | No |
+| `test-cases list` | Inspect | No | No | No |
+| `test-cases mint` | Inspect | No | No | No |
+| `test-cases replay` | Inspect | No | No | No |
+| `test-cases run` | Inspect | No | No | No |

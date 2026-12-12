@@ -475,7 +475,7 @@ class Database:
 
     def migrate(self, config: "Config", skip_backup: bool = False) -> None:
         """
-        Migrate the database to the latest revision
+        Apply the SQLite backup policy and migrate the database to the latest revision.
 
         Parameters
         ----------
@@ -488,8 +488,6 @@ class Database:
             Only use for disposable databases or when a backup already exists.
         """
         status = self.migration_status(config)
-        if status["state"] is MigrationState.UP_TO_DATE:
-            return
         if status["state"] is MigrationState.REMOVED:
             raise ValueError(
                 f"Database revision {status['current']!r} has been removed in "
@@ -497,12 +495,13 @@ class Database:
                 "Please delete your database and start again."
             )
 
-        # Create backup before running migrations (unless skipped)
+        needs_upgrade = status["state"] is not MigrationState.UP_TO_DATE
         db_path = _get_sqlite_path(self.url)
-        if not skip_backup and db_path is not None:
+        if not skip_backup and db_path is not None and (needs_upgrade or config.db.backup_policy == "always"):
             _create_backup(db_path, config.db.max_backups)
 
-        alembic.command.upgrade(self.alembic_config(config), "heads")
+        if needs_upgrade:
+            alembic.command.upgrade(self.alembic_config(config), "heads")
 
     @staticmethod
     def from_config(

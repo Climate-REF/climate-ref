@@ -459,7 +459,18 @@ def test_migrate_creates_backup(tmp_path, config):
     assert len(backups) == 1
 
 
-def test_current_database_skips_backup_and_upgrade(db, config, mocker):
+def test_current_database_backs_up_by_default_without_upgrade(db, config, mocker):
+    backup = mocker.patch("climate_ref.database._create_backup")
+    upgrade = mocker.patch("alembic.command.upgrade")
+
+    Database.from_config(config).close()
+
+    backup.assert_called_once_with(_get_sqlite_path(db.url), config.db.max_backups)
+    upgrade.assert_not_called()
+
+
+def test_current_database_skips_backup_and_upgrade_with_migration_policy(db, config, mocker):
+    config.db.backup_policy = "migration"
     backup = mocker.patch("climate_ref.database._create_backup")
     upgrade = mocker.patch("alembic.command.upgrade")
 

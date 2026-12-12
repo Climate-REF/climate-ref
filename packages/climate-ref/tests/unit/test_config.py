@@ -242,9 +242,25 @@ filename = "sqlite://climate_ref.db"
             "db": {
                 "database_url": "sqlite:///test/db/climate_ref.db",
                 "max_backups": 5,
+                "backup_policy": "always",
                 "run_migrations": True,
             },
         }
+
+    def test_backup_policy(self, tmp_path, monkeypatch):
+        path = tmp_path / "ref.toml"
+        path.write_text("[db]\nmax_backups = 3\n")
+        assert Config.load(path).db.backup_policy == "always"
+        path.write_text('[db]\nbackup_policy = "never"\n')
+        with pytest.raises(ValueError):
+            Config.load(path)
+        path.write_text('[db]\nbackup_policy = "migration"\n')
+        assert Config.load(path).db.backup_policy == "migration"
+        monkeypatch.setenv("REF_BACKUP_POLICY", "always")
+        assert Config.load(path).db.backup_policy == "always"
+        monkeypatch.setenv("REF_BACKUP_POLICY", "never")
+        with pytest.raises(ValueError):
+            Config.load(path)
 
     def test_from_env_variables(self, monkeypatch, config):
         monkeypatch.setenv("REF_DATABASE_URL", "test-database")

@@ -310,8 +310,8 @@ Inspection commands such as `ref datasets list` can initialise an empty database
 If an existing database needs an upgrade, run `ref db status` to check it and `ref db migrate` to apply the changes.
 This includes new controlled vocabulary dimensions even if the Alembic revision has not changed.
 
-REF backs up local SQLite databases in the adjacent `backups/` directory before migrations.
-Opening an up-to-date database skips the backup.
+By default, write commands back up local SQLite databases even when the schema is up to date.
+Set [`db.backup_policy`](configuration.md#sqlite-backups) to `"migration"` to back up only before schema changes.
 To take a snapshot at another time, run `ref db backup`.
 The `db.max_backups` setting controls how many snapshots REF keeps for each database.
 

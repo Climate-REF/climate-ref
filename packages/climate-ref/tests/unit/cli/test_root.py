@@ -204,14 +204,31 @@ def test_inspection_refuses_pending_migrations(invoke_cli_unmigrated, command, m
     upgrade.assert_not_called()
 
 
+def test_backup_policy_on_current_database(invoke_cli_unmigrated, db, mocker):
+    backup = mocker.patch("climate_ref.database._create_backup")
+    invoke_cli_unmigrated(["datasets", "stats"])
+    backup.assert_not_called()
+    invoke_cli_unmigrated(["executions", "fail-running"])
+    backup.assert_called_once()
+
+    invoke_cli_unmigrated(["config", "set", "db.backup_policy", "migration"])
+    invoke_cli_unmigrated(["executions", "fail-running"])
+    backup.assert_called_once()
+
+
 def test_inspection_can_initialise_empty_database(invoke_cli_unmigrated):
     invoke_cli_unmigrated(["datasets", "stats"])
     assert "Database is up to date" in invoke_cli_unmigrated(["db", "status"]).stdout
 
 
-def test_pending_dimension_at_head_requires_protected_migration(db, config, invoke_cli_unmigrated, mocker):
+@pytest.mark.parametrize("policy", ["always", "migration"])
+def test_pending_dimension_at_head_requires_protected_migration(
+    db, config, invoke_cli_unmigrated, mocker, policy
+):
     from climate_ref_core.pycmec.controlled_vocabulary import CV
 
+    config.db.backup_policy = policy
+    config.save()
     dimension = CV.load(config.paths.dimensions_cv_resource).dimensions[0].name
     with db._engine.begin() as connection:
         connection.exec_driver_sql(f'DROP INDEX "ix_execution_output_{dimension}"')

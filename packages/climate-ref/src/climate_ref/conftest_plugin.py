@@ -318,7 +318,8 @@ def config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, request: pytest.Fixt
     ref_config_dir = root_output_dir / request.module.__name__ / class_segment / dir_name
 
     # Both loads would otherwise scan every installed distribution for providers
-    # that this fixture immediately replaces. Restore discovery for the test itself.
+    # that this fixture immediately replaces.
+    # Restore discovery for the test itself.
     with monkeypatch.context() as defaults:
         defaults.setenv("REF_DIAGNOSTIC_PROVIDERS", "climate_ref_example")
         software_path = Config.default().paths.software

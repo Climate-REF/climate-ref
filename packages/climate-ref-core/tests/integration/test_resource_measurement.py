@@ -131,8 +131,8 @@ def assert_covers_allocation(result: dict) -> None:
 
 
 def test_cpu_seconds_match_the_cpu_spent():
-    # Use the production sampling interval for CPU tests. Frequent memory
-    # sweeps of a busy host add measurable CPU time to the process.
+    # Use the production sampling interval for CPU tests.
+    # Frequent memory sweeps of a busy host add measurable CPU time to the process.
     with measure_resources() as recorder:
         burn_cpu(0.5)
 

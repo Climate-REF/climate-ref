@@ -59,8 +59,9 @@ def _register_provider(db: Database, provider: DiagnosticProvider) -> None:
     if not missing:
         return
 
-    # One savepoint for the whole provider. If another writer registered a
-    # diagnostic concurrently, retry individually to distinguish genuine errors.
+    # One savepoint for the whole provider.
+    # If another writer registered a diagnostic concurrently,
+    # retry individually to distinguish genuine errors.
     try:
         with db.session.begin_nested():
             db.session.execute(insert(DiagnosticModel), missing)

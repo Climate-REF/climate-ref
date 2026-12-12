@@ -172,7 +172,8 @@ test: clean test-core test-ref test-executors test-diagnostics test-integration 
 
 .PHONY: test-quick
 test-quick: clean  ## run all the tests at once
-	# Group by file to share module fixtures. Keep the catalog-first order from conftest.py.
+	# Group by file to share module fixtures.
+	# Keep the catalog-first order from conftest.py.
 	# It doesn't execute each test using the target package as above
 	# The resource measurement tests time real work,
 	# so they run serially after the parallel workers have finished.

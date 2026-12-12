@@ -1,7 +1,8 @@
 """Picklable catalog parsers for process-pool tests.
 
-Keep this module lightweight. Spawned workers import it by name and do not
-need pytest, the CLI or the provider fixtures.
+Keep this module lightweight.
+Spawned workers import it by name
+and do not need pytest, the CLI or the provider fixtures.
 """
 
 import os

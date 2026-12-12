@@ -50,7 +50,8 @@ class TestHPCExecutor:
 
     @pytest.fixture
     def base_config(self, slurm_config, mocker):
-        # These unit tests supply their own futures. Build the real Parsl config
+        # These unit tests supply their own futures.
+        # Build the real Parsl config
         # without starting a scheduler and interchange for each assertion.
         mocker.patch.object(parsl, "load")
         mocker.patch.object(parsl, "dfk")

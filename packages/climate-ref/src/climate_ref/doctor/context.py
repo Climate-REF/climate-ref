@@ -79,8 +79,8 @@ class DoctorContext:
         """
         Load the ingested catalog as the solver sees it.
 
-        The adapter and database are carried through where there are any,
-        so an unfinalised dataset can still be finalised during a solve.
+        Keep the adapter for lazy parsing, but leave out the database so doctor
+        only finalises metadata in memory.
 
         Parameters
         ----------
@@ -95,7 +95,7 @@ class DoctorContext:
         frame = self.catalog(source_type)
         if self.database is None:
             return DataCatalog.from_frame(frame)
-        return DataCatalog(database=self.database, adapter=get_dataset_adapter(source_type.value), df=frame)
+        return DataCatalog(database=None, adapter=get_dataset_adapter(source_type.value), df=frame)
 
     def catalog(self, source_type: SourceDatasetType) -> pd.DataFrame:
         """

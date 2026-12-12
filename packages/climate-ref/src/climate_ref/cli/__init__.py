@@ -303,10 +303,9 @@ def main(  # noqa: PLR0913
 
     logger.remove()
 
-    group = ctx.invoked_subcommand
     config, config_load_error = _load_config(
         configuration_directory,
-        tolerate_problems=group == "config",
+        tolerate_problems=ctx.invoked_subcommand == "config",
     )
     if log_level is not None:
         config.log_level = log_level.value

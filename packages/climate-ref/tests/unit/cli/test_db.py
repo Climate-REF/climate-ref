@@ -167,12 +167,12 @@ class TestDbSql:
         invoke_cli(["db", "sql", "--read-write", stmt])
         assert "added" in invoke_cli(["db", "sql", "SELECT slug FROM provider"]).stdout
 
-    def test_select_with_limit(self, invoke_cli):
-        invoke_cli(["db", "migrate"])
-        # Insert some rows
-        for i in range(5):
-            stmt = f"INSERT INTO provider (slug, name, version) VALUES ('t{i}', 'T{i}', '1.0')"  # noqa: S608
-            invoke_cli(["db", "sql", "--read-write", stmt])
+    def test_select_with_limit(self, db, invoke_cli):
+        with db._engine.begin() as conn:
+            conn.exec_driver_sql(
+                "INSERT INTO provider (slug, name, version) VALUES (?, ?, ?)",
+                [(f"t{i}", f"T{i}", "1.0") for i in range(5)],
+            )
 
         result = invoke_cli(["db", "sql", "SELECT * FROM provider", "--limit", "2"])
 

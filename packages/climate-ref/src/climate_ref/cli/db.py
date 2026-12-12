@@ -238,7 +238,7 @@ def tables(ctx: typer.Context) -> None:
     db = ctx.obj.database
     console = ctx.obj.console
 
-    with db._engine.begin() as connection:
+    with db._engine.connect() as connection:
         inspector = sqlalchemy.inspect(connection)
         table_names = inspector.get_table_names()
 

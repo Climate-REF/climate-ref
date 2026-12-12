@@ -104,18 +104,18 @@ def observe_access(db, mocker, monkeypatch):
         assert len(backups) <= 1
         snapshot = "Yes" if backups else "No"
         if not opened.called:
-            return ("Maintenance" if backups else "None", "—", snapshot)
+            return (Access.MAINTENANCE if backups else "None", "—", snapshot)
         opened.assert_called_once()
         options = opened.call_args.kwargs
         if options.get("read_only"):
             assert status.called
             assert not options["run_migrations"]
-            mode = "Read-only"
+            mode = Access.READ_ONLY
         elif options["run_migrations"]:
             assert status.called
-            mode = "Read-write"
+            mode = Access.READ_WRITE
         else:
-            mode = "Maintenance"
+            mode = Access.MAINTENANCE
         return mode, "Yes" if options.get("read_only") else "No", snapshot
 
     return observed

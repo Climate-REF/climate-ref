@@ -195,9 +195,8 @@ def test_cli_context_lazy_database(config, mocker):
     ],
 )
 def test_inspection_refuses_pending_migrations(db, invoke_cli_unmigrated, command, mocker):
-    invoke_cli_unmigrated(
-        ["db", "sql", "--read-write", "UPDATE alembic_version SET version_num = 'fake_old_rev'"]
-    )
+    with db._engine.begin() as conn:
+        conn.exec_driver_sql("UPDATE alembic_version SET version_num = 'fake_old_rev'")
     upgrade = mocker.patch("alembic.command.upgrade")
 
     result = invoke_cli_unmigrated(command, expected_exit_code=1)
@@ -207,9 +206,8 @@ def test_inspection_refuses_pending_migrations(db, invoke_cli_unmigrated, comman
 
 
 def test_inspection_does_not_suggest_migrating_removed_revision(db, invoke_cli_unmigrated):
-    invoke_cli_unmigrated(
-        ["db", "sql", "--read-write", "UPDATE alembic_version SET version_num = 'ea2aa1134cb3'"]
-    )
+    with db._engine.begin() as conn:
+        conn.exec_driver_sql("UPDATE alembic_version SET version_num = 'ea2aa1134cb3'")
 
     result = invoke_cli_unmigrated(["datasets", "stats"], expected_exit_code=1)
 

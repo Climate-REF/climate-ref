@@ -106,10 +106,9 @@ def fetch_test_data(  # noqa: PLR0912, PLR0913, PLR0915
     from climate_ref.provider_registry import ProviderRegistry
 
     config = ctx.obj.config
-    db = ctx.obj.database
 
     # Build provider registry to access diagnostics
-    registry = ProviderRegistry.build_from_config(config, db)
+    registry = ProviderRegistry.build_from_config(config, register=False)
 
     # Check if the requested provider exists in the registry and selectors are valid
     _validate_provider_in_registry(registry, provider)
@@ -267,12 +266,11 @@ def list_cases(
     from climate_ref_core.testing import TestCasePaths
 
     config = ctx.obj.config
-    db = ctx.obj.database
     console = ctx.obj.console
 
     # Build provider registry to access diagnostics.
     # Listing is metadata-only, so skip provider configuration to avoid setup side effects.
-    registry = ProviderRegistry.build_from_config(config, db, configure=False)
+    registry = ProviderRegistry.build_from_config(config, configure=False, register=False)
 
     # Check if the requested provider exists in the registry
     _validate_provider_in_registry(registry, provider)

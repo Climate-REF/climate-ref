@@ -81,7 +81,7 @@ class DataCatalog:
 
         If the adapter supports finalization (implements FinaliseableDatasetAdapterMixin),
         unfinalised datasets in the subset are finalised by opening their files.
-        The internal cache and database are updated accordingly.
+        Without a database, keep parsed rows in memory for later requirements.
 
         Parameters
         ----------
@@ -96,8 +96,8 @@ class DataCatalog:
         if not isinstance(self.adapter, FinaliseableDatasetAdapterMixin):
             return subset
 
-        if self.database is None:  # type: ignore[unreachable]
-            raise RefException("Cannot finalise datasets: database must be provided")
+        if self.database is None and self._df is None:  # type: ignore[unreachable]
+            raise RefException("Cannot finalise datasets without a database or a loaded catalog")
 
         has_unfinalised = (
             "finalised" in subset.columns and (subset["finalised"] == False).any()  # noqa: E712
@@ -106,6 +106,16 @@ class DataCatalog:
             return subset
 
         result = self.adapter.finalise_datasets(self.database, subset)
+
+        if self.database is None:
+            # A dataset index repeats for each file. Match the parsed rows by path
+            # and keep the original order and index for subsequent requirements.
+            frame = self.to_frame()
+            parsed = result.loc[result["finalised"]].drop_duplicates("path").set_index("path", drop=False)
+            if not parsed.empty:
+                aligned = parsed.reindex(frame["path"]).set_axis(frame.index)
+                self._df = frame.where(~frame["path"].isin(parsed.index), aligned)
+            return result
 
         # Invalidate the cached DataFrame so the next to_frame() call
         # reloads from DB with correct finalised metadata.

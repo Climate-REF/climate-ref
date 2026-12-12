@@ -37,7 +37,7 @@ results = "${REF_CONFIGURATION}/results"
 
 [db]
 database_url = "sqlite:///${REF_CONFIGURATION}/db/climate_ref.db"
-run_migrations = true
+migration_policy = "auto"
 backup_policy = "auto"
 max_backups = 5
 
@@ -62,6 +62,16 @@ provider = "climate_ref_pmp:provider"
 
 [diagnostic_providers.config]
 ```
+
+## Schema migrations
+
+Read-only commands require an existing, current database. They never initialise it or take a backup.
+Run `ref db migrate` before the first read or when REF reports a pending upgrade.
+
+By default, read-write commands initialise missing schemas and apply pending upgrades.
+Set `migration_policy = "explicit"` under `[db]` or `REF_MIGRATION_POLICY=explicit` to require
+`ref db migrate` for both operations. This includes adding controlled vocabulary columns.
+The backup policy still applies when a read-write command opens a current database.
 
 ## SQLite backups
 

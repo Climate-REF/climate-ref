@@ -305,8 +305,9 @@ a migration must also be added (see below).
 The migration definitions (and the alembic configuration file)
 are included in the `climate_ref` package (`packages/climate-ref/src/climate_ref/migrations`)
 to enable users to apply these migrations transparently.
-Commands that write data apply pending migrations automatically.
-Inspection commands such as `ref datasets list` can initialise an empty database.
+By default, read-write commands apply pending migrations automatically.
+Read-only commands such as `ref datasets list` require a current schema, as do read-write commands
+when `db.migration_policy` is `"explicit"`.
 If an existing database needs an upgrade, run `ref db status` to check it and `ref db migrate` to apply the changes.
 This includes new controlled vocabulary dimensions even if the Alembic revision has not changed.
 
@@ -315,8 +316,11 @@ Set [`db.backup_policy`](configuration.md#sqlite-backups) to `"migration"` to ba
 To take a snapshot at another time, run `ref db backup`.
 The `db.max_backups` setting controls how many snapshots REF keeps for each database.
 
-When adding or changing a CLI command, update
-`packages/climate-ref/tests/unit/cli/database_access.md`.
+Declare database access below `@app.command()` with `@database.read_only`,
+`@database.read_write` or `@database.maintenance` from `climate_ref.cli.access` (imported as `database`).
+Omit the decorator for commands that never access the database.
+Regenerate the checked-in table with
+`uv run python packages/climate-ref/tests/unit/cli/test_database_access.py` from the repository root.
 This table appears in [Database access by command](database-access.md).
 `test_database_access.py` checks it against the registered commands and exercises each command under both policies.
 Add any required arguments or stubs for external services in that test.

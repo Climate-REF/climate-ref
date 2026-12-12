@@ -7,6 +7,7 @@ from typing import Annotated
 import typer
 from loguru import logger
 
+from climate_ref.cli import access as database
 from climate_ref.cli._utils import OutputFormat, render_dataframe
 from climate_ref.results import DiagnosticFilter, Reader
 
@@ -14,6 +15,7 @@ app = typer.Typer(help=__doc__)
 
 
 @app.command(name="list")
+@database.read_only
 def list_(  # noqa: PLR0913
     ctx: typer.Context,
     provider: Annotated[

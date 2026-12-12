@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING, Annotated
 import typer
 from loguru import logger
 
+from climate_ref.cli import access as database
 from climate_ref.cli._utils import (
     LOCK_ENVVAR,
     LOCK_FILE_ENVVAR,
@@ -53,6 +54,7 @@ def _validate_provider_filter(config: "Config", provider: list[str] | None) -> N
 
 
 @app.command()
+@database.read_write
 def solve(  # noqa: PLR0913
     ctx: typer.Context,
     dry_run: Annotated[

@@ -12,6 +12,9 @@ from unittest.mock import MagicMock, patch
 import numpy as np
 import pandas as pd
 
+from climate_ref.doctor.context import DoctorContext
+from climate_ref_core.source_types import SourceDatasetType
+
 
 def _make_unfinalised_df(cfg, paths: list) -> pd.DataFrame:
     """Build a minimal unfinalised DataFrame matching adapter column expectations."""
@@ -108,6 +111,25 @@ class TestFinalisationEdgeCases:
             result = adapter.finalise_datasets(db, df)
         mock_parse.assert_not_called()
         assert result["finalised"].all()
+
+    def test_doctor_finalises_in_memory(self, config, adapter_config, db, mocker):
+        adapter = adapter_config.adapter_cls(config=config)
+        frame = _make_unfinalised_df(adapter_config, ["/first.nc", "/second.nc"])
+        frame.index = [1, 1]
+        mocker.patch("climate_ref.doctor.context.get_dataset_adapter", return_value=adapter)
+        mocker.patch.object(adapter, "load_catalog", return_value=frame)
+        persist = mocker.patch.object(adapter, "_persist_finalised_metadata")
+        source = SourceDatasetType(adapter_config.parser_config_attr.removesuffix("_parser"))
+        catalog = DoctorContext(config=config, database=db).data_catalog(source)
+        with patch(
+            adapter_config.complete_parser_patch_path, return_value=adapter_config.successful_parsed_result
+        ) as parse:
+            catalog.finalise(catalog.to_frame().iloc[:1])
+            assert catalog.to_frame()["finalised"].tolist() == [True, False]
+            catalog.finalise(catalog.to_frame().iloc[:1])
+            parse.assert_called_once()
+        persist.assert_not_called()
+        assert not frame["finalised"].any()
 
     def test_successful_parse_updates_metadata(self, config, adapter_config, db):
         """Successful parsing updates metadata columns and marks finalised."""

@@ -120,20 +120,20 @@ class ProviderRegistry:
     @staticmethod
     def build_from_config(
         config: Config,
-        db: Database,
+        db: Database | None = None,
         *,
         configure: bool = True,
         register: bool = True,
     ) -> "ProviderRegistry":
         """
-        Create a ProviderRegistry instance using information from the database.
+        Discover configured providers and optionally register them in the database.
 
         Parameters
         ----------
         config
             Configuration object.
         db
-            Database instance.
+            Required only when registering providers.
         configure
             Whether to call each provider's ``configure`` hook.
             Metadata-only commands can disable this to avoid setup side effects such as conda bootstrap.
@@ -158,6 +158,8 @@ class ProviderRegistry:
             providers.append(provider)
 
         if register:
+            if db is None:
+                raise ValueError("Provider registration requires a database")
             with db.session.begin():
                 for provider in providers:
                     _register_provider(db, provider)

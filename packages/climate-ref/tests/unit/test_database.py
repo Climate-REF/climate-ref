@@ -1,6 +1,8 @@
 import re
 import sqlite3
+import tempfile
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -370,6 +372,26 @@ def test_backup_rotation_isolates_databases_and_identical_timestamps(tmp_path, m
     assert _read_sqlite(latest) == ["first"]
     assert not old_backup.exists()
     assert not new_backup.exists()
+
+
+def test_concurrent_backups_respect_retention(tmp_path, mocker):
+    db_path = tmp_path / "ref.db"
+    _write_sqlite(db_path, "data")
+    barrier = threading.Barrier(2, timeout=10)
+    mkstemp = tempfile.mkstemp
+
+    def start_together(**kwargs):
+        # Both calls have started before either can publish a completed snapshot.
+        barrier.wait()
+        return mkstemp(**kwargs)
+
+    mocker.patch("climate_ref.database.tempfile.mkstemp", side_effect=start_together)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        backups = list(pool.map(lambda _: _create_backup(db_path, max_backups=1), range(2)))
+
+    remaining = [path for path in backups if path.exists()]
+    assert len(remaining) == 1
+    assert _read_sqlite(remaining[0]) == ["data"]
 
 
 def test_create_backup_removes_partial_file_on_failure(tmp_path):

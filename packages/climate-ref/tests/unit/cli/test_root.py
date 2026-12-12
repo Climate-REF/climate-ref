@@ -187,6 +187,7 @@ def test_cli_context_lazy_database(config, mocker):
     "command",
     [
         ["datasets", "stats"],
+        ["datasets", "--", "stats"],
         ["--log-level", "info", "doctor"],
         ["providers", "list"],
         ["providers", "check-health"],

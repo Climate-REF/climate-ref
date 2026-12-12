@@ -289,7 +289,8 @@ class _RootGroup(TyperGroup):
         # Typer clears ctx.args before the root callback. Save the nested command after
         # parsing root options so programmatic invocations work independently of sys.argv.
         remaining = super().parse_args(ctx, args)
-        ctx.meta["ref_subcommand"] = remaining[0] if remaining else None
+        # A group can consume an option terminator before its command, e.g. datasets -- stats.
+        ctx.meta["ref_subcommand"] = next((arg for arg in remaining if arg != "--"), None)
         return remaining
 
     def invoke(self, ctx: Any) -> Any:

@@ -172,14 +172,14 @@ test: clean test-core test-ref test-executors test-diagnostics test-integration 
 
 .PHONY: test-quick
 test-quick: clean  ## run all the tests at once
-	# This is a quicker way of running all the tests
+	# Group by file to share module fixtures. Keep the catalog-first order from conftest.py.
 	# It doesn't execute each test using the target package as above
 	# The resource measurement tests time real work,
 	# so they run serially after the parallel workers have finished.
 	# A new resource_intensive test has to live under a path listed here.
 	uv run \
 		pytest tests packages \
-		-r a -v --cov-report=term -n $(PYTEST_WORKERS) --dist=loadscope \
+		-r a -v --cov-report=term -n $(PYTEST_WORKERS) --dist=loadfile --no-loadscope-reorder \
 		-m "not resource_intensive"
 	uv run \
 		pytest packages/climate-ref-core/tests/integration packages/climate-ref/tests/integration \

@@ -64,26 +64,6 @@ from climate_ref_core.logging import add_log_handler, remove_log_handler
 from climate_ref_core.providers import DiagnosticProvider
 
 
-# Importable stub parsers for exercising the parallel catalog builder.
-# These must live in an installed module to be able to be pickled
-# so that "spawn"/"forkserver" worker processes can re-import them by reference when parsing in parallel
-def catalog_stub_parser(file: str, **kwargs: Any) -> dict[str, Any]:
-    """Return trivial valid metadata for ``file`` without opening it."""
-    return {"path": file, "name": Path(file).name}
-
-
-def catalog_reject_txt_parser(file: str, **kwargs: Any) -> dict[str, Any]:
-    """Like :func:`catalog_stub_parser` but marks ``.txt`` files invalid."""
-    if file.endswith(".txt"):
-        return {"INVALID_ASSET": file, "TRACEBACK": "not a netCDF file"}
-    return {"path": file, "name": Path(file).name}
-
-
-def catalog_pid_parser(file: str, **kwargs: Any) -> dict[str, Any]:
-    """Record the PID of the process that parsed ``file`` (proves out-of-process runs)."""
-    return {"path": file, "pid": os.getpid()}
-
-
 def pytest_configure(config: pytest.Config) -> None:
     """Register custom markers."""
     config.addinivalue_line("markers", "slow: mark test as slow to run")
@@ -337,10 +317,13 @@ def config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, request: pytest.Fixt
     class_segment = request.cls.__name__ if request.cls is not None else ""
     ref_config_dir = root_output_dir / request.module.__name__ / class_segment / dir_name
 
-    software_path = Config.default().paths.software
-
-    monkeypatch.setenv("REF_CONFIGURATION", str(ref_config_dir))
-    cfg = Config.default()
+    # Both loads would otherwise scan every installed distribution for providers
+    # that this fixture immediately replaces. Restore discovery for the test itself.
+    with monkeypatch.context() as defaults:
+        defaults.setenv("REF_DIAGNOSTIC_PROVIDERS", "climate_ref_example")
+        software_path = Config.default().paths.software
+        monkeypatch.setenv("REF_CONFIGURATION", str(ref_config_dir))
+        cfg = Config.default()
     cfg.paths.software = software_path
     cfg.diagnostic_providers = [DiagnosticProviderConfig(provider="climate_ref_example")]
     cfg.executor.executor = "climate_ref.executor.SynchronousExecutor"

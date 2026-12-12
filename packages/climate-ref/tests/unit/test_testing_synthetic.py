@@ -18,14 +18,15 @@ from climate_ref.testing.synthetic import (
 SCALE = 0.001
 
 
-@pytest.fixture
+@pytest.fixture(scope="module")
 def shape():
     return Shape.from_json(DEFAULT_SHAPE)
 
 
-@pytest.fixture
-def synthetic_db(tmp_path: Path, shape) -> Path:
-    path = tmp_path / "synthetic.db"
+@pytest.fixture(scope="module")
+def synthetic_db(tmp_path_factory, shape) -> Path:
+    """The reader and query-plan tests only read this database."""
+    path = tmp_path_factory.mktemp("reader") / "synthetic.db"
     build_synthetic_database(path, shape, scale=SCALE)
     return path
 

@@ -37,7 +37,7 @@ def test_execute_locally_failed(definition_factory, mock_diagnostic):
 
 class TestHPCExecutor:
     @pytest.fixture
-    def base_config(self, tmp_path):
+    def slurm_config(self, tmp_path):
         """Shared config dictionary for all tests in this class."""
         return {
             "scheduler": "slurm",
@@ -48,8 +48,17 @@ class TestHPCExecutor:
             "log_dir": str(tmp_path / "parsl_runinfo"),
         }
 
-    def test_is_executor(self, base_config):
-        executor = HPCExecutor(**base_config)
+    @pytest.fixture
+    def base_config(self, slurm_config, mocker):
+        # These unit tests supply their own futures. Build the real Parsl config
+        # without starting a scheduler and interchange for each assertion.
+        mocker.patch.object(parsl, "load")
+        mocker.patch.object(parsl, "dfk")
+        return slurm_config
+
+    def test_is_executor(self, slurm_config):
+        # Keep one real startup and shutdown as a smoke test.
+        executor = HPCExecutor(**slurm_config)
 
         assert executor.name == "hpc"
         assert isinstance(executor, Executor)
@@ -62,7 +71,6 @@ class TestHPCExecutor:
         executor = HPCExecutor(**base_config)
         assert executor._provider_extra == {}
         assert executor._executor_extra == {}
-        parsl.dfk().cleanup()
 
         base_config["extra_slurm_provider"] = {
             "invalid_option": 0,
@@ -78,8 +86,6 @@ class TestHPCExecutor:
         assert executor._provider_extra == {"exclusive": False}
         assert executor._executor_extra == {"address": "127.0.0.1"}
 
-        parsl.dfk().cleanup()
-
     @pytest.mark.parametrize("workers_per_node, expected", [(1, True), (16, False)])
     def test_only_one_worker_per_node_claims_the_cgroup(self, base_config, workers_per_node, expected):
         """
@@ -91,10 +97,7 @@ class TestHPCExecutor:
         base_config["max_workers_per_node"] = workers_per_node
 
         executor = HPCExecutor(**base_config)
-        try:
-            assert executor._exclusive is expected
-        finally:
-            parsl.dfk().cleanup()
+        assert executor._exclusive is expected
 
     def test_run_metric(self, metric_definition, provider, mock_diagnostic, mocker, caplog, base_config):
         with patch.object(HPCExecutor, "run", autospec=True) as mock_run:
@@ -114,8 +117,6 @@ class TestHPCExecutor:
             assert len(executor.parsl_results) == 1
             assert executor.parsl_results[0].definition == metric_definition
             assert executor.parsl_results[0].execution_id is None
-
-        parsl.dfk().cleanup()
 
     def test_join(self, metric_definition, base_config):
         executor = HPCExecutor(**base_config)

@@ -135,8 +135,9 @@ class LocalExecutor:
                 initializer=_process_initialiser,
                 # Explicitly set the context to "spawn" to avoid issues with hanging on MacOS
                 mp_context=multiprocessing.get_context("spawn"),
-                # A fresh process per execution for the right rusage peak-memory
-                max_tasks_per_child=1,
+                # rusage reports a process lifetime peak. Only reuse workers when
+                # resource measurements are disabled.
+                max_tasks_per_child=1 if config.executor.measure_resources else None,
             )
 
         # Every worker shares this process's cgroup,

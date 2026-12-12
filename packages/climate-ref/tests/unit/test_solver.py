@@ -14,6 +14,7 @@ from climate_ref.config import ExecutorConfig
 from climate_ref.data_catalog import DataCatalog
 from climate_ref.database import Database
 from climate_ref.datasets import CMIP6DatasetAdapter, Obs4MIPsDatasetAdapter, ingest_datasets
+from climate_ref.executor import SynchronousExecutor
 from climate_ref.models import Execution, ExecutionGroup
 from climate_ref.models.execution import ExecutionFailureReason
 from climate_ref.provider_registry import ProviderRegistry, _register_provider
@@ -21,6 +22,7 @@ from climate_ref.solver import (
     DiagnosticExecution,
     ExecutionSolver,
     SolveFilterOptions,
+    _build_executor,
     _solve_from_data_requirements,
     apply_dataset_filters,
     catalog_for_requirement,
@@ -719,6 +721,13 @@ def test_no_wait_rejected_before_starting_pool_or_reaping(mocker, config, db_see
         solve_required_executions(db_seeded, config=config, wait=False)
     mock_executor.assert_not_called()
     reap.assert_not_called()
+
+
+def test_no_wait_accepts_false_instance_property(monkeypatch, config, db):
+    config.executor.executor = "climate_ref.executor.SynchronousExecutor"
+    monkeypatch.setattr(SynchronousExecutor, "collects_results_on_join", property(lambda self: False))
+
+    assert isinstance(_build_executor(config, db, wait=False), SynchronousExecutor)
 
 
 def test_no_wait_rejected_for_instance_only_flag(db_seeded, mock_executor):

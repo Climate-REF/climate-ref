@@ -913,7 +913,8 @@ def _build_executor(config: Config, db: Database, wait: bool) -> Executor:
         return config.executor.build(config, db)
 
     def require_independent_collection(executor: type[Executor] | Executor) -> None:
-        if executor.collects_results_on_join:
+        # A property or slot on the class only yields its boolean value on the instance.
+        if executor.collects_results_on_join is True:
             raise InvalidExecutorException(
                 config.executor.executor,
                 "This executor only persists results during join. Re-run without --no-wait.",

@@ -315,6 +315,12 @@ Set [`db.backup_policy`](configuration.md#sqlite-backups) to `"migration"` to ba
 To take a snapshot at another time, run `ref db backup`.
 The `db.max_backups` setting controls how many snapshots REF keeps for each database.
 
+When adding or changing a CLI command, update
+`packages/climate-ref/tests/unit/cli/database_access.md`.
+This table appears in the [configuration guide](configuration.md#database-access-by-command).
+`test_database_access.py` checks it against the registered commands and exercises each command under both policies.
+Add any required arguments or stubs for external services in that test.
+
 /// admonition | Note
 
 We support both PostgreSQL and SQLite as target databases.

@@ -406,6 +406,33 @@ uv run pytest --slow \
     "packages/climate-ref-example/tests/integration/test_diagnostics.py::test_run_test_cases[global-mean-timeseries/default]"
 ```
 
+### Diagnosing integration test failures
+
+The integration workflow runs one xdist worker per job.
+The pytest controller samples memory once a second and at test boundaries.
+It logs progress every minute and warns when the runner reaches 85% of its memory limit.
+If the worker dies, the controller can still report the active test and start a replacement.
+Losing the whole runner prevents the report from being uploaded.
+
+Check the GitHub job summary for failures and high memory use.
+The `resources-*` artifact contains JUnit XML and `test-resources.jsonl` with one record per test.
+The cgroup peak covers the runner container, and the process-tree peak sums RSS across pytest
+and its descendants, which can count shared pages more than once.
+Both include memory already in use when the test started and can miss short spikes.
+An increase in `events.oom_kill` means the kernel killed a process in the cgroup during that interval.
+It does not identify the victim. A worker crash alone is insufficient evidence of an OOM.
+
+To reproduce the CI settings on Linux, run
+
+```bash
+uv run pytest -n 1 -p climate_ref.pytest_resources --timeout=1800 --timeout-method=signal \
+    packages/climate-ref-example --slow -m test_cases
+```
+
+The workflow reads the per-test timeout in seconds from the GitHub Actions variable
+`REF_TEST_TIMEOUT_SECONDS` and defaults to 30 minutes.
+The separate workflow step deadline still applies if a native library blocks signal handling.
+
 ### Writing custom tests
 
 For behaviour the standard drift check doesn't cover,

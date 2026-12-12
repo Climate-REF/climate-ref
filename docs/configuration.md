@@ -65,15 +65,13 @@ provider = "climate_ref_pmp:provider"
 
 ## SQLite backups
 
-By default, REF takes a snapshot when a write command such as `ref solve` or `ref datasets ingest`
-opens a local SQLite database, even when the schema is current.
-Existing configurations keep this behaviour without any changes.
+By default, REF takes a snapshot when a write command
+such as `ref solve` or `ref datasets ingest` is run.
+Manual backups can also be made via `ref db backup`.
 
 To back up only before schema upgrades, set `backup_policy = "migration"` under `[db]`
 or set `REF_BACKUP_POLICY=migration`.
-This includes upgrades that add controlled vocabulary columns.
 With this policy, ordinary writes to an up-to-date database have no automatic recovery snapshot.
-Use `ref db backup` to take one manually or set `backup_policy = "always"` to restore the default.
 
 REF keeps the latest `db.max_backups` snapshots per database in the adjacent `backups/` directory.
 These settings do not apply to PostgreSQL.

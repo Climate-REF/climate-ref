@@ -9,7 +9,9 @@ def config(config):
     """
     Overwrite the default test config to use the diagnostic providers for CMIP7 Assessment Fast Track
     """
-    # Use the local executor to parallelise the executions
+    # Exercise the real process boundary but reuse one worker for all 15 diagnostics.
+    # Per-execution resource accounting has its own integration tests.
+    config.executor.measure_resources = False
     config.executor.executor = "climate_ref.executor.LocalExecutor"
     config.executor.config = {"n": 1}
 

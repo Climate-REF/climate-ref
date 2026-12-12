@@ -7,13 +7,13 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from climate_ref.conftest_plugin import (
+from climate_ref._test_parsers import (
     catalog_pid_parser as _pid_parser,
 )
-from climate_ref.conftest_plugin import (
+from climate_ref._test_parsers import (
     catalog_reject_txt_parser as _mixed_parser,
 )
-from climate_ref.conftest_plugin import (
+from climate_ref._test_parsers import (
     catalog_stub_parser as _good_parser,
 )
 from climate_ref.datasets.catalog_builder import (

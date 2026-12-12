@@ -9,12 +9,16 @@ codecov:
     wait_for_ci: true
 coverage:
   status:
+    # Keep main uploads as the coverage baseline.
+    # Enforce coverage thresholds only on pull requests.
     project:
       default:
+        only_pulls: true
         target: auto
         threshold: 5%
     patch:
       default:
+        only_pulls: true
         target: auto
         threshold: 5%
 comment:

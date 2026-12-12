@@ -41,6 +41,13 @@ class TestLocalExecutor:
         assert executor.name == "local"
         assert isinstance(executor, Executor)
 
+    @pytest.mark.parametrize("measure, expected", [(True, 1), (False, None)])
+    def test_worker_recycling(self, config, db, mocker, measure, expected):
+        pool = mocker.patch("climate_ref.executor.local.ProcessPoolExecutor")
+        config.executor.measure_resources = measure
+        LocalExecutor(config=config, database=db, n=1)
+        assert pool.call_args.kwargs["max_tasks_per_child"] == expected
+
     def test_takes_process_pool(self):
         pool = concurrent.futures.ThreadPoolExecutor(max_workers=1)
         executor = LocalExecutor(pool=pool)

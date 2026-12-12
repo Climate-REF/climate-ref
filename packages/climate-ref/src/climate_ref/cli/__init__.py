@@ -101,7 +101,8 @@ class CLIContext:
             if self.inspect_schema:
                 state = self._database.migration_status(self.config)["state"]
                 if state is MigrationState.UNMANAGED and self._database.is_empty():
-                    self._database.migrate(self.config)
+                    # An empty snapshot could evict the last usable recovery copy.
+                    self._database.migrate(self.config, skip_backup=True)
                 elif state is MigrationState.REMOVED:
                     logger.error(
                         "This database revision is no longer supported and cannot be migrated. "

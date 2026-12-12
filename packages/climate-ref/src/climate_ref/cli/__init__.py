@@ -46,6 +46,7 @@ _READ_ONLY_COMMANDS: set[tuple[str, str]] = {
     ("executions", "resources"),
     ("providers", "list"),
     ("providers", "show"),
+    ("providers", "check-health"),
     # test-cases commands operate on test artifacts (filesystem, native store, manifests).
     ("test-cases", "fetch"),
     ("test-cases", "list"),

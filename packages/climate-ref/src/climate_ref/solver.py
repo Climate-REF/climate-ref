@@ -1191,7 +1191,8 @@ def solve_required_executions(  # noqa: PLR0912, PLR0913, PLR0915
                     detail=f"submit to the executor failed: {exc!r}",
                 )
             else:
-                submitted_ids.append(pending_execution.id)
+                if wait:
+                    submitted_ids.append(pending_execution.id)
 
         if limit_reached:
             logger.info(f"Reached execution limit of {limit}")

@@ -38,7 +38,7 @@ results = "${REF_CONFIGURATION}/results"
 [db]
 database_url = "sqlite:///${REF_CONFIGURATION}/db/climate_ref.db"
 run_migrations = true
-backup_policy = "always"
+backup_policy = "auto"
 max_backups = 5
 
 [executor]

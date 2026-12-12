@@ -447,8 +447,8 @@ class DiagnosticProviderConfig:
 
 def _backup_policy(value: str) -> str:
     # Environment overrides bypass the TOML loader's Literal validation.
-    if value not in ("always", "migration"):
-        raise ValueError("backup_policy must be 'always' or 'migration'")
+    if value not in ("auto", "migration"):
+        raise ValueError("backup_policy must be 'auto' or 'migration'")
     return value
 
 
@@ -490,13 +490,13 @@ class DbConfig:
     The oldest backups are automatically removed when this limit is exceeded.
     """
 
-    backup_policy: Literal["always", "migration"] = env_field(
-        name="BACKUP_POLICY", default="always", converter=_backup_policy
+    backup_policy: Literal["auto", "migration"] = env_field(
+        name="BACKUP_POLICY", default="auto", converter=_backup_policy
     )
     """
     When to back up an on-disk SQLite database automatically.
 
-    `always` takes a snapshot when a write command opens the database.
+    `auto` takes a snapshot when a write command opens the database.
     `migration` takes one only before schema changes, including new vocabulary columns.
     """
 

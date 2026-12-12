@@ -1,4 +1,4 @@
-| Command | Access | Read-only connection | Backup (always) | Backup (migration) |
+| Command | Access | Read-only connection | Backup (auto) | Backup (migration) |
 | --- | --- | --- | --- | --- |
 | `celery list-config` | None | — | No | No |
 | `celery start-worker` | None | — | No | No |

@@ -230,7 +230,7 @@ def test_inspection_can_initialise_empty_database(invoke_cli_unmigrated):
     assert "Database is up to date" in invoke_cli_unmigrated(["db", "status"]).stdout
 
 
-@pytest.mark.parametrize("policy", ["always", "migration"])
+@pytest.mark.parametrize("policy", ["auto", "migration"])
 def test_pending_dimension_at_head_requires_protected_migration(
     db, config, invoke_cli_unmigrated, mocker, policy
 ):

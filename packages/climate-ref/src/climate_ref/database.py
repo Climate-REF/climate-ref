@@ -505,7 +505,7 @@ class Database:
 
         needs_upgrade = status["state"] is not MigrationState.UP_TO_DATE
         db_path = _get_sqlite_path(self.url)
-        if not skip_backup and db_path is not None and (needs_upgrade or config.db.backup_policy == "always"):
+        if not skip_backup and db_path is not None and (needs_upgrade or config.db.backup_policy == "auto"):
             _create_backup(db_path, config.db.max_backups)
 
         if needs_upgrade:

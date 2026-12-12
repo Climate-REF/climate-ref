@@ -84,13 +84,13 @@ def observe_access(db, mocker, monkeypatch):
     return observed
 
 
-@pytest.mark.parametrize("policy", ["always", "migration"])
-@pytest.mark.parametrize("command,access,readonly,always,migration", ROWS, ids=[row[0] for row in ROWS])
+@pytest.mark.parametrize("policy", ["auto", "migration"])
+@pytest.mark.parametrize("command,access,readonly,auto,migration", ROWS, ids=[row[0] for row in ROWS])
 def test_database_access(
     command,
     access,
     readonly,
-    always,
+    auto,
     migration,
     policy,
     observe_access,
@@ -119,5 +119,5 @@ def test_database_access(
         mocker.patch("climate_ref.baseline_report.collect.collect", return_value=Report("main", "abc", ()))
 
     invoke_cli_unmigrated([*command.split(), *ARGS.get(command, ())])
-    expected = always if policy == "always" else migration
+    expected = auto if policy == "auto" else migration
     assert observe_access() == (access, readonly, expected)

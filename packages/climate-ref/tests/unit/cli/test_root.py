@@ -7,6 +7,7 @@ from rich.console import Console
 
 from climate_ref import __version__
 from climate_ref.cli import _SUBCOMMANDS, CLIContext, app, available_subcommands
+from climate_ref.cli.access import Access
 from climate_ref_core import __version__ as __core_version__
 
 
@@ -169,12 +170,12 @@ def test_cli_context_lazy_database(config, mocker):
     mock_from_config.return_value = mock_db
 
     # Create context - database should NOT be created yet
-    ctx = CLIContext(config=config, console=Console())
+    ctx = CLIContext(config=config, console=Console(), access=Access.READ_WRITE)
     mock_from_config.assert_not_called()
 
     # Access database - NOW it should be created
     db = ctx.database
-    mock_from_config.assert_called_once_with(config, run_migrations=True)
+    mock_from_config.assert_called_once_with(config, run_migrations=True, read_only=False)
     assert db is mock_db
 
     # Second access should return same instance, not create new one
@@ -189,13 +190,14 @@ def test_cli_context_lazy_database(config, mocker):
         ["datasets", "stats"],
         ["datasets", "--", "stats"],
         ["--log-level", "info", "doctor"],
-        ["providers", "list"],
-        ["providers", "check-health"],
-        ["test-cases", "list"],
+        ["executions", "stats"],
+        ["diagnostics", "list"],
     ],
 )
 def test_inspection_refuses_pending_migrations(db, invoke_cli_unmigrated, command, mocker):
-    invoke_cli_unmigrated(["db", "sql", "UPDATE alembic_version SET version_num = 'fake_old_rev'"])
+    invoke_cli_unmigrated(
+        ["db", "sql", "--read-write", "UPDATE alembic_version SET version_num = 'fake_old_rev'"]
+    )
     upgrade = mocker.patch("alembic.command.upgrade")
 
     result = invoke_cli_unmigrated(command, expected_exit_code=1)
@@ -205,7 +207,9 @@ def test_inspection_refuses_pending_migrations(db, invoke_cli_unmigrated, comman
 
 
 def test_inspection_does_not_suggest_migrating_removed_revision(db, invoke_cli_unmigrated):
-    invoke_cli_unmigrated(["db", "sql", "UPDATE alembic_version SET version_num = 'ea2aa1134cb3'"])
+    invoke_cli_unmigrated(
+        ["db", "sql", "--read-write", "UPDATE alembic_version SET version_num = 'ea2aa1134cb3'"]
+    )
 
     result = invoke_cli_unmigrated(["datasets", "stats"], expected_exit_code=1)
 
@@ -225,9 +229,23 @@ def test_backup_policy_on_current_database(invoke_cli_unmigrated, db, mocker):
     backup.assert_called_once()
 
 
-def test_inspection_can_initialise_empty_database(invoke_cli_unmigrated):
-    invoke_cli_unmigrated(["datasets", "stats"])
-    assert "Database is up to date" in invoke_cli_unmigrated(["db", "status"]).stdout
+@pytest.mark.parametrize("empty_file", [True, False])
+@pytest.mark.parametrize("command", [["datasets", "stats"], ["executions", "fail-running"]])
+def test_explicit_requires_initialisation(config, invoke_cli_unmigrated, monkeypatch, command, empty_file):
+    from climate_ref.database import _get_sqlite_path
+
+    monkeypatch.setenv("REF_MIGRATION_POLICY", "explicit")
+    path = _get_sqlite_path(config.db.database_url)
+    if empty_file:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.touch()
+    result = invoke_cli_unmigrated(command, expected_exit_code=1)
+    assert "ref db migrate" in result.stderr
+    assert path.exists() == empty_file
+    assert not empty_file or path.stat().st_size == 0
+    assert not (path.parent / "backups").exists()
+    invoke_cli_unmigrated(["db", "migrate"])
+    invoke_cli_unmigrated(command)
 
 
 @pytest.mark.parametrize("policy", ["auto", "migration"])
@@ -248,10 +266,39 @@ def test_pending_dimension_at_head_requires_protected_migration(
     assert "ref db migrate" in result.stderr
     backup.assert_not_called()
 
+    config.db.migration_policy = "explicit"
+    config.save()
+    result = invoke_cli_unmigrated(["executions", "fail-running"], expected_exit_code=1)
+    assert "ref db migrate" in result.stderr
+    backup.assert_not_called()
+
     invoke_cli_unmigrated(["db", "migrate"])
     backup.assert_called_once()
     invoke_cli_unmigrated(["datasets", "stats"])
     backup.assert_called_once()
+
+
+@pytest.mark.parametrize("policy", ["auto", "migration"])
+def test_explicit_on_current_schema(db, invoke_cli_unmigrated, monkeypatch, mocker, policy):
+    monkeypatch.setenv("REF_MIGRATION_POLICY", "explicit")
+    monkeypatch.setenv("REF_BACKUP_POLICY", policy)
+    backup = mocker.patch("climate_ref.database._create_backup")
+    migrate = mocker.spy(type(db), "migrate")
+    invoke_cli_unmigrated(["db", "sql", "--read-write", "SELECT 1"])
+    migrate.assert_not_called()
+    assert backup.call_count == int(policy == "auto")
+
+
+@pytest.mark.parametrize("command", [["providers", "list"], ["test-cases", "list"]])
+def test_provider_discovery_without_database(invoke_cli_unmigrated, command, mocker):
+    opened = mocker.patch("climate_ref.database.Database.from_config")
+    invoke_cli_unmigrated(command)
+    opened.assert_not_called()
+
+
+def test_undeclared_access_fails(config):
+    with pytest.raises(RuntimeError, match="declare"):
+        CLIContext(config=config, console=Console()).database
 
 
 def test_cli_context_close_without_database(config):
@@ -272,10 +319,9 @@ def test_config_list_skips_database(invoke_cli, mocker):
     mock_from_config.assert_not_called()
 
 
-def test_cli_database_access_migrates_fresh_database(invoke_cli_unmigrated):
-    result = invoke_cli_unmigrated(["datasets", "list"])
-
-    assert result.exit_code == 0
+def test_read_only_rejects_fresh_database(invoke_cli_unmigrated):
+    result = invoke_cli_unmigrated(["datasets", "list"], expected_exit_code=1)
+    assert "ref db migrate" in result.stderr
 
 
 def test_uncaught_exception_is_logged_to_file(invoke_cli, config, mocker):

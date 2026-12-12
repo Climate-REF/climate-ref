@@ -452,6 +452,12 @@ def _backup_policy(value: str) -> str:
     return value
 
 
+def _migration_policy(value: str) -> str:
+    if value not in ("auto", "explicit"):
+        raise ValueError("migration_policy must be 'auto' or 'explicit'")
+    return value
+
+
 @config(prefix=env_prefix)
 class DbConfig:
     """
@@ -482,6 +488,12 @@ class DbConfig:
     ```
     """
     run_migrations: bool = field(default=True)
+    """Legacy configuration field. Use `migration_policy` to control schema changes."""
+
+    migration_policy: Literal["auto", "explicit"] = env_field(
+        name="MIGRATION_POLICY", default="auto", converter=_migration_policy
+    )
+    """Allow automatic schema changes on read-write access or require `ref db migrate`."""
 
     max_backups: int = env_field(name="MAX_BACKUPS", default=5)
     """

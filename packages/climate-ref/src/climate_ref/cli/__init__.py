@@ -16,6 +16,7 @@ from rich.console import Console
 from typer.core import TyperCommand, TyperGroup
 
 from climate_ref import __version__
+from climate_ref.cli.access import Access
 from climate_ref.config import Config
 from climate_ref.constants import CONFIG_FILENAME
 from climate_ref_core import __version__ as __core_version__
@@ -24,39 +25,6 @@ from climate_ref_core.logging import initialise_logging
 
 if TYPE_CHECKING:
     from climate_ref.database import Database
-
-# Inspection commands may initialise an empty schema, but must not upgrade an existing one.
-_INSPECTION_COMMANDS: set[tuple[str, str]] = {
-    ("config", "list"),
-    ("config", "get"),
-    ("config", "validate"),
-    ("datasets", "list"),
-    ("datasets", "list-columns"),
-    ("datasets", "stats"),
-    ("db", "status"),
-    ("db", "heads"),
-    ("db", "history"),
-    ("db", "tables"),
-    ("diagnostics", "list"),
-    ("executions", "list-groups"),
-    ("executions", "inspect"),
-    ("executions", "stats"),
-    ("executions", "values"),
-    ("executions", "resources"),
-    ("providers", "list"),
-    ("providers", "show"),
-    ("providers", "check-health"),
-    # test-cases commands operate on test artifacts (filesystem, native store, manifests).
-    ("test-cases", "fetch"),
-    ("test-cases", "list"),
-    ("test-cases", "run"),
-    ("test-cases", "replay"),
-    ("test-cases", "mint"),
-    ("test-cases", "ci-gate"),
-}
-
-# Inspection commands that sit at the top level rather than inside a group.
-_INSPECTION_TOP_LEVEL_COMMANDS: set[str] = {"doctor"}
 
 
 class LogLevel(StrEnum):
@@ -83,55 +51,34 @@ class CLIContext:
     console: Console
     configuration_directory: Path | None = None
     config_load_error: str | None = None
-    inspect_schema: bool = False
+    access: Access | None = None
     _database: "Database | None" = field(default=None, alias="_database")
-    _database_unmigrated: "Database | None" = field(default=None, alias="_database_unmigrated")
 
     @property
     def database(self) -> "Database":
-        """
-        Get the database instance, creating it lazily if needed.
-
-        Inspection commands never upgrade an existing database implicitly.
-        """
+        """Open once using the resolved command's declared access."""
+        if self.access is None:
+            raise RuntimeError("Command must declare its database access")
         if self._database is None:
-            from climate_ref.database import Database, MigrationState
+            from climate_ref.database import Database, SchemaError
 
-            self._database = Database.from_config(self.config, run_migrations=not self.inspect_schema)
-            if self.inspect_schema:
-                state = self._database.migration_status(self.config)["state"]
-                if state is MigrationState.UNMANAGED and self._database.is_empty():
-                    self._database.migrate(self.config)
-                elif state is MigrationState.REMOVED:
-                    logger.error(
-                        "This database revision is no longer supported and cannot be migrated. "
-                        "Preserve the old database and start with a new one."
-                    )
-                    raise typer.Exit(code=1)
-                elif state is not MigrationState.UP_TO_DATE:
-                    logger.error("Database schema is incompatible. Run 'ref db migrate' before retrying.")
-                    raise typer.Exit(code=1)
+            try:
+                self._database = Database.from_config(
+                    self.config,
+                    run_migrations=self.access is Access.READ_WRITE,
+                    read_only=self.access is Access.READ_ONLY,
+                )
+                if self.access is Access.READ_ONLY:
+                    self._database.require_current_schema(self.config)
+            except SchemaError as error:
+                logger.error(str(error))
+                raise typer.Exit(code=1) from error
         return self._database
-
-    @property
-    def database_unmigrated(self) -> "Database":
-        """
-        Get a database instance without running migrations.
-
-        Used by ``db`` subcommands that inspect or manage migration state directly.
-        """
-        if self._database_unmigrated is None:
-            from climate_ref.database import Database
-
-            self._database_unmigrated = Database.from_config(self.config, run_migrations=False)
-        return self._database_unmigrated
 
     def close(self) -> None:
         """Close the database connection if it was opened."""
         if self._database is not None:
             self._database.close()
-        if self._database_unmigrated is not None:
-            self._database_unmigrated.close()
 
 
 def _version_callback(value: bool) -> None:
@@ -290,14 +237,6 @@ class _RootGroup(TyperGroup):
         with self._listing():
             return super().shell_complete(ctx, incomplete)
 
-    def parse_args(self, ctx: Any, args: list[str]) -> list[str]:
-        # Typer clears ctx.args before the root callback. Save the nested command after
-        # parsing root options so programmatic invocations work independently of sys.argv.
-        remaining = super().parse_args(ctx, args)
-        # A group can consume an option terminator before its command, e.g. datasets -- stats.
-        ctx.meta["ref_subcommand"] = next((arg for arg in remaining if arg != "--"), None)
-        return remaining
-
     def invoke(self, ctx: Any) -> Any:
         try:
             return super().invoke(ctx)
@@ -385,16 +324,11 @@ def main(  # noqa: PLR0913
     if "celery" not in available_subcommands():
         logger.debug("Celery CLI not available")
 
-    inspect_schema = (
-        group in _INSPECTION_TOP_LEVEL_COMMANDS
-        or (group, ctx.meta.get("ref_subcommand")) in _INSPECTION_COMMANDS
-    )
     cli_context = CLIContext(
         config=config,
         console=_create_console(),
         configuration_directory=configuration_directory,
         config_load_error=config_load_error,
-        inspect_schema=inspect_schema,
     )
     ctx.obj = cli_context
 

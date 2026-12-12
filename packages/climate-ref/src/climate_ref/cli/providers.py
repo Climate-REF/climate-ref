@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Annotated
 import typer
 from loguru import logger
 
+from climate_ref.cli import access as database
 from climate_ref.cli._utils import OutputFormat, pretty_print_df, render_dataframe
 
 if TYPE_CHECKING:
@@ -39,9 +40,8 @@ def list_(
     from climate_ref_core.providers import CondaDiagnosticProvider, DiagnosticProvider
 
     config = ctx.obj.config
-    db = ctx.obj.database
     console = ctx.obj.console
-    provider_registry = ProviderRegistry.build_from_config(config, db)
+    provider_registry = ProviderRegistry.build_from_config(config, register=False)
 
     def get_env(provider: DiagnosticProvider) -> str:
         env = ""
@@ -111,9 +111,8 @@ def show(
     from climate_ref_core.summary import summarize_provider
 
     config = ctx.obj.config
-    db = ctx.obj.database
     console = ctx.obj.console
-    provider_registry = ProviderRegistry.build_from_config(config, db)
+    provider_registry = ProviderRegistry.build_from_config(config, register=False)
 
     try:
         prov = provider_registry.get(provider)
@@ -206,6 +205,7 @@ def _show_list(summary: "ProviderSummary", console: "Console") -> None:
 
 
 @app.command(deprecated=True)
+@database.read_write
 def create_env(
     ctx: typer.Context,
     provider: Annotated[
@@ -286,6 +286,7 @@ def _setup_provider(  # noqa: PLR0913
 
 
 @app.command()
+@database.read_write
 def setup(  # noqa: PLR0913
     ctx: typer.Context,
     provider: Annotated[
@@ -385,7 +386,7 @@ def check_health(
 
     config = ctx.obj.config
     console = ctx.obj.console
-    providers = ProviderRegistry.build_from_config(config, ctx.obj.database, register=False).providers
+    providers = ProviderRegistry.build_from_config(config, register=False).providers
 
     health = check_provider_health(providers, config, SolveFilterOptions(provider=provider))
     for slug, problems in health.items():

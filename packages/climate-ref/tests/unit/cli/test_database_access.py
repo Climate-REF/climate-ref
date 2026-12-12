@@ -6,6 +6,7 @@ import pytest
 import typer
 
 from climate_ref.cli import CLIContext, available_subcommands
+from climate_ref.cli.access import Access
 from climate_ref.database import Database, _get_sqlite_path
 
 # Include every registered command, even those that never open the database.
@@ -24,6 +25,7 @@ ARGS = {
     "datasets retract": ("example",),
     "datasets unretract": ("example",),
     "db sql": ("SELECT 1",),
+    "db sql --read-write": ("SELECT 1",),
     "executions flag-dirty": ("1",),
     "executions inspect": ("1",),
     "executions values": ("1",),
@@ -35,17 +37,52 @@ ARGS = {
 }
 
 
-def test_every_command_has_one_database_policy():
-    groups = available_subcommands()
-    actual = set()
-    for name, spec in groups.items():
-        children = getattr(spec.load(name), "commands", {})
+def render_table():
+    """Build the checked-in reference from the resolved Typer callbacks."""
+    lines = [
+        "| Command | Access | Read-only connection | Backup (auto) | Backup (migration) |",
+        "| --- | --- | --- | --- | --- |",
+    ]
+    commands = {}
+    for name, spec in available_subcommands().items():
+        root = spec.load(name)
+        children = getattr(root, "commands", {})
         if children:
-            actual.update(f"{name} {child}" for child in children)
+            commands.update({f"{name} {child}": cmd for child, cmd in children.items()})
         else:
-            actual.add(name)
-    expected = [row[0] for row in ROWS if not row[0].startswith("celery ") or "celery" in groups]
-    assert sorted(expected) == sorted(actual)
+            commands[name] = root
+
+    modes = {name: getattr(command.callback, "database_access", None) for name, command in commands.items()}
+    # SQL explicitly opts into the write policy via a flag, regardless of the statement.
+    modes["db sql --read-write"] = Access.READ_WRITE
+    for name, mode in sorted(modes.items()):
+        if name == "db backup":
+            flags = "— | Yes | Yes"
+        elif mode is Access.READ_WRITE:
+            flags = "No | Yes | No"
+        elif mode is Access.READ_ONLY:
+            flags = "Yes | No | No"
+        elif mode is Access.MAINTENANCE:
+            flags = "No | No | No"
+        else:
+            flags = "— | No | No"
+        lines.append(f"| `{name}` | {mode} | {flags} |")
+    return "\n".join(lines) + "\n"
+
+
+def test_every_command_has_one_database_policy():
+    expected = TABLE.read_text()
+    if "celery" not in available_subcommands():
+        expected = "".join(
+            line for line in expected.splitlines(keepends=True) if not line.startswith("| `celery ")
+        )
+    assert render_table() == expected
+
+
+if __name__ == "__main__":
+    if "celery" not in available_subcommands():
+        raise SystemExit("Install climate-ref-celery to include all commands")
+    TABLE.write_text(render_table())
 
 
 @pytest.fixture
@@ -54,12 +91,9 @@ def observe_access(db, mocker, monkeypatch):
     opened = mocker.spy(Database, "from_config")
     status = mocker.spy(Database, "migration_status")
     get_database = CLIContext.database.fget
-    managed = False
 
     def stop_after_open(ctx):
-        nonlocal managed
         get_database(ctx)
-        managed = True
         raise typer.Exit()
 
     monkeypatch.setattr(CLIContext, "database", property(stop_after_open))
@@ -70,15 +104,18 @@ def observe_access(db, mocker, monkeypatch):
         assert len(backups) <= 1
         snapshot = "Yes" if backups else "No"
         if not opened.called:
-            return ("Snapshot" if backups else "None", "—", snapshot)
+            return ("Maintenance" if backups else "None", "—", snapshot)
         opened.assert_called_once()
         options = opened.call_args.kwargs
-        if managed:
+        if options.get("read_only"):
             assert status.called
-            mode = "Auto" if options.get("run_migrations", True) else "Inspect"
-        else:
             assert not options["run_migrations"]
-            mode = "Direct"
+            mode = "Read-only"
+        elif options["run_migrations"]:
+            assert status.called
+            mode = "Read-write"
+        else:
+            mode = "Maintenance"
         return mode, "Yes" if options.get("read_only") else "No", snapshot
 
     return observed
@@ -101,6 +138,15 @@ def test_database_access(
 ):
     monkeypatch.setenv("REF_BACKUP_POLICY", policy)
     monkeypatch.chdir(tmp_path)
+    if (
+        access == "None"
+        and command.startswith(("providers ", "test-cases "))
+        and command != "test-cases diff"
+    ):
+        # Stop before provider setup, downloads, or external tools.
+        mocker.patch(
+            "climate_ref.provider_registry.ProviderRegistry.build_from_config", side_effect=typer.Exit
+        )
     if command.startswith("celery "):
         pytest.importorskip("climate_ref_celery")
         mocker.patch("climate_ref_celery.cli.create_celery_app")

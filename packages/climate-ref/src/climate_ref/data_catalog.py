@@ -8,6 +8,8 @@ This module provides a wrapper around pandas DataFrames that supports:
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Mapping, Sequence
+
 import pandas as pd
 from attrs import define
 
@@ -15,6 +17,15 @@ from climate_ref.database import Database
 from climate_ref.datasets.base import DatasetAdapter
 from climate_ref.datasets.mixins import FinaliseableDatasetAdapterMixin
 from climate_ref_core.exceptions import RefException
+
+
+def filter_frame(df: pd.DataFrame, filters: Iterable[tuple[str, Sequence[str]]]) -> pd.DataFrame:
+    """Keep rows matching every facet present in this source catalog."""
+    mask = pd.Series(True, index=df.index)
+    for facet, values in filters:
+        if facet in df.columns:
+            mask &= df[facet].isin(values)
+    return df[mask]
 
 
 @define
@@ -32,6 +43,7 @@ class DataCatalog:
     database: Database | None
     adapter: DatasetAdapter | None
     _df: pd.DataFrame | None = None
+    _filters: tuple[tuple[str, tuple[str, ...]], ...] = ()
 
     @property
     def columns_requiring_finalisation(self) -> frozenset[str]:
@@ -64,6 +76,16 @@ class DataCatalog:
         """
         return DataCatalog(database=None, adapter=None, df=df)
 
+    def filtered(self, filters: Mapping[str, Sequence[str]]) -> DataCatalog:
+        """Return a lazy catalog that retains its facet filters across cache invalidations."""
+        criteria = tuple((facet, tuple(values)) for facet, values in filters.items())
+        return DataCatalog(
+            database=self.database,
+            adapter=self.adapter,
+            df=filter_frame(self._df, criteria) if self._df is not None else None,
+            filters=self._filters + criteria,
+        )
+
     def to_frame(self) -> pd.DataFrame:
         """
         Get the catalog as a DataFrame, lazily loading from DB on first access.
@@ -72,7 +94,8 @@ class DataCatalog:
             if self.adapter is None or self.database is None:
                 raise RefException("Cannot load catalog: adapter and database must be provided")
 
-            self._df = self.adapter.load_catalog(self.database)
+            frame = self.adapter.load_catalog(self.database)
+            self._df = filter_frame(frame, self._filters) if self._filters else frame
         return self._df
 
     def finalise(self, subset: pd.DataFrame) -> pd.DataFrame:
@@ -111,10 +134,7 @@ class DataCatalog:
         # reloads from DB with correct finalised metadata.
         # In-place cache updates are unreliable because _apply_fixes()
         # can change the DataFrame's index structure.
-        # Note: this invalidation does NOT affect the current iteration in
-        # extract_covered_datasets (which operates on a local catalog_df copy).
-        # It ensures the *next* DataRequirement processed against this
-        # DataCatalog gets fresh data from the DB.
+        # Both constraints and subsequent requirements need the refreshed, filtered catalog.
         self._df = None
 
         return result

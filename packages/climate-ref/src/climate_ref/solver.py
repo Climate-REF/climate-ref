@@ -18,7 +18,7 @@ from loguru import logger
 from sqlalchemy import func
 
 from climate_ref.config import Config, refresh_ignore_datasets_file
-from climate_ref.data_catalog import DataCatalog
+from climate_ref.data_catalog import DataCatalog, filter_frame
 from climate_ref.database import Database
 from climate_ref.datasets import (
     CMIP6DatasetAdapter,
@@ -575,22 +575,9 @@ def apply_dataset_filters(
     filtered: dict[SourceDatasetType, DataCatalog | pd.DataFrame] = {}
     for source_type, catalog in data_catalog.items():
         if isinstance(catalog, DataCatalog):
-            df = catalog.to_frame()
-            mask = pd.Series(True, index=df.index)
-            for facet, values in dataset_filters.items():
-                if facet not in df.columns:
-                    continue
-                mask &= df[facet].isin(values)
-            filtered[source_type] = DataCatalog(
-                database=catalog.database, adapter=catalog.adapter, df=df[mask]
-            )
+            filtered[source_type] = catalog.filtered(dataset_filters)
         else:
-            mask = pd.Series(True, index=catalog.index)
-            for facet, values in dataset_filters.items():
-                if facet not in catalog.columns:
-                    continue
-                mask &= catalog[facet].isin(values)
-            filtered[source_type] = catalog[mask]
+            filtered[source_type] = filter_frame(catalog, dataset_filters.items())
     return filtered
 
 

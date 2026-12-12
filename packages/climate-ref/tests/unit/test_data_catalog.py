@@ -6,6 +6,8 @@ import pytest
 from climate_ref.data_catalog import DataCatalog
 from climate_ref.datasets.base import DatasetAdapter
 from climate_ref.datasets.mixins import FinaliseableDatasetAdapterMixin
+from climate_ref.solver import apply_dataset_filters
+from climate_ref_core.datasets import SourceDatasetType
 
 
 @pytest.fixture
@@ -76,6 +78,34 @@ class TestDataCatalogToFrame:
 
 
 class TestDataCatalogFinalise:
+    @pytest.mark.parametrize("preload", [False, True])
+    def test_dataset_filters_survive_finalisation(self, mock_db, mock_finaliseable_adapter, preload):
+        source = SourceDatasetType.CMIP6
+        catalog = DataCatalog(database=mock_db, adapter=mock_finaliseable_adapter)
+        if preload:
+            catalog.to_frame()
+
+        filtered = apply_dataset_filters({source: catalog}, {"variable_id": ["tas"]})[source]
+        assert isinstance(filtered, DataCatalog)
+        if not preload:
+            mock_finaliseable_adapter.load_catalog.assert_not_called()
+        subset = filtered.to_frame()
+        assert subset["variable_id"].tolist() == ["tas"]
+        assert not subset["finalised"].any()
+
+        # The adapter always reloads the entire catalog after finalisation.
+        mock_finaliseable_adapter.finalise_datasets.return_value = subset.assign(finalised=True)
+        mock_finaliseable_adapter.load_catalog.return_value = pd.DataFrame(
+            {"variable_id": ["pr", "tas"], "finalised": [True, True]}
+        )
+        filtered.finalise(subset)
+
+        reloaded = filtered.to_frame()
+        assert reloaded["variable_id"].tolist() == ["tas"]
+        assert reloaded["finalised"].all()
+        assert mock_finaliseable_adapter.load_catalog.call_count == 2
+        assert set(catalog.to_frame()["variable_id"]) == {"tas", "pr"}
+
     def test_returns_subset_unchanged_for_non_finaliseable_adapter(self, mock_db, mock_adapter):
         catalog = DataCatalog(database=mock_db, adapter=mock_adapter)
         subset = pd.DataFrame({"variable_id": ["tas"], "finalised": [False]})

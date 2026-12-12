@@ -1,6 +1,5 @@
 """Exercise the CLI against the published database access table."""
 
-import shlex
 from pathlib import Path
 
 import pytest
@@ -16,23 +15,23 @@ ROWS = [
     for line in TABLE.read_text().splitlines()[2:]
 ]
 ARGS = {
-    "config init": "--force",
-    "config get": "log_level",
-    "config set": "log_level INFO",
-    "config unset": "log_level",
-    "datasets fetch-data": "--registry example",
-    "datasets ingest": "--source-type cmip6 .",
-    "datasets retract": "example",
-    "datasets unretract": "example",
-    "db sql": "'SELECT 1'",
-    "executions flag-dirty": "1",
-    "executions inspect": "1",
-    "executions values": "1",
-    "providers show": "--provider example",
-    "test-cases diff": "--html-dir report --no-fetch",
-    "test-cases mint": "--provider example",
-    "test-cases replay": "--provider example",
-    "test-cases run": "--provider example",
+    "config init": ("--force",),
+    "config get": ("log_level",),
+    "config set": ("log_level", "INFO"),
+    "config unset": ("log_level",),
+    "datasets fetch-data": ("--registry", "example"),
+    "datasets ingest": ("--source-type", "cmip6", "."),
+    "datasets retract": ("example",),
+    "datasets unretract": ("example",),
+    "db sql": ("SELECT 1",),
+    "executions flag-dirty": ("1",),
+    "executions inspect": ("1",),
+    "executions values": ("1",),
+    "providers show": ("--provider", "example"),
+    "test-cases diff": ("--html-dir", "report", "--no-fetch"),
+    "test-cases mint": ("--provider", "example"),
+    "test-cases replay": ("--provider", "example"),
+    "test-cases run": ("--provider", "example"),
 }
 
 
@@ -119,6 +118,6 @@ def test_database_access(
         mocker.patch("climate_ref.cli.test_cases.diff.get_repo_for_path")
         mocker.patch("climate_ref.baseline_report.collect.collect", return_value=Report("main", "abc", ()))
 
-    invoke_cli_unmigrated([*command.split(), *shlex.split(ARGS.get(command, ""))])
+    invoke_cli_unmigrated([*command.split(), *ARGS.get(command, ())])
     expected = always if policy == "always" else migration
     assert observe_access() == (access, readonly, expected)

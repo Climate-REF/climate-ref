@@ -25,9 +25,8 @@ from climate_ref_core.logging import initialise_logging
 if TYPE_CHECKING:
     from climate_ref.database import Database
 
-# Registry of read-only command paths (group, command)
 # Inspection commands may initialise an empty schema, but must not upgrade an existing one.
-_READ_ONLY_COMMANDS: set[tuple[str, str]] = {
+_INSPECTION_COMMANDS: set[tuple[str, str]] = {
     ("config", "list"),
     ("config", "get"),
     ("config", "validate"),
@@ -56,8 +55,8 @@ _READ_ONLY_COMMANDS: set[tuple[str, str]] = {
     ("test-cases", "ci-gate"),
 }
 
-# Read-only commands that sit at the top level rather than inside a group.
-_READ_ONLY_TOP_LEVEL_COMMANDS: set[str] = {"doctor"}
+# Inspection commands that sit at the top level rather than inside a group.
+_INSPECTION_TOP_LEVEL_COMMANDS: set[str] = {"doctor"}
 
 
 class LogLevel(StrEnum):
@@ -365,10 +364,10 @@ def main(  # noqa: PLR0913
 
     logger.remove()
 
-    tolerate_config_problems = ctx.invoked_subcommand == "config"
+    group = ctx.invoked_subcommand
     config, config_load_error = _load_config(
         configuration_directory,
-        tolerate_problems=tolerate_config_problems,
+        tolerate_problems=group == "config",
     )
     if log_level is not None:
         config.log_level = log_level.value
@@ -386,12 +385,9 @@ def main(  # noqa: PLR0913
     if "celery" not in available_subcommands():
         logger.debug("Celery CLI not available")
 
-    # Create context with lazy database initialization
-    # The database is only created when first accessed
-    group = ctx.invoked_subcommand
     inspect_schema = (
-        group in _READ_ONLY_TOP_LEVEL_COMMANDS
-        or (group, ctx.meta.get("ref_subcommand")) in _READ_ONLY_COMMANDS
+        group in _INSPECTION_TOP_LEVEL_COMMANDS
+        or (group, ctx.meta.get("ref_subcommand")) in _INSPECTION_COMMANDS
     )
     cli_context = CLIContext(
         config=config,

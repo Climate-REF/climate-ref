@@ -194,8 +194,7 @@ def test_cli_context_lazy_database(config, mocker):
         ["test-cases", "list"],
     ],
 )
-def test_inspection_refuses_pending_migrations(invoke_cli_unmigrated, command, mocker):
-    invoke_cli_unmigrated(["db", "migrate"])
+def test_inspection_refuses_pending_migrations(db, invoke_cli_unmigrated, command, mocker):
     invoke_cli_unmigrated(["db", "sql", "UPDATE alembic_version SET version_num = 'fake_old_rev'"])
     upgrade = mocker.patch("alembic.command.upgrade")
 

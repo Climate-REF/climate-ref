@@ -2,7 +2,19 @@ import pytest
 import sqlalchemy
 
 from climate_ref.database import Database
-from climate_ref.provider_registry import ProviderRegistry
+from climate_ref.models import Diagnostic
+from climate_ref.provider_registry import ProviderRegistry, _register_provider
+
+
+def test_register_provider_recovers_from_concurrent_insert(db, provider, mocker):
+    # Simulate a stale read after a second writer has already inserted these slugs.
+    with db.session.begin():
+        _register_provider(db, provider)
+        mocker.patch.object(db.session, "scalars", return_value=iter(()))
+        _register_provider(db, provider)
+        assert sorted(d.slug for d in db.session.query(Diagnostic)) == sorted(
+            d.slug for d in provider.diagnostics()
+        )
 
 
 class TestProviderRegistry:

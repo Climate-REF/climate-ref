@@ -25,7 +25,6 @@ from climate_ref_core.datasets import (
     Selector,
     SourceDatasetType,
 )
-from climate_ref_core.esgf.base import ESGFRequest
 from climate_ref_core.paths import safe_path
 from climate_ref_core.regression.manifest import COMMITTED_DIRNAME, Manifest
 
@@ -33,6 +32,7 @@ if TYPE_CHECKING:
     from _pytest.mark.structures import ParameterSet
 
     from climate_ref_core.diagnostics import Diagnostic
+    from climate_ref_core.esgf.base import ESGFRequest
     from climate_ref_core.providers import DiagnosticProvider
 
 

@@ -28,26 +28,28 @@ diagnostics = [
 ]
 
 
+@pytest.fixture(scope="module")
+def recipe_catalog(esgf_data_catalog_trimmed):
+    # Use the best-populated ensemble member without mutating the shared catalog.
+    cmip6 = esgf_data_catalog_trimmed[SourceDatasetType.CMIP6]
+    return {**esgf_data_catalog_trimmed, SourceDatasetType.CMIP6: cmip6[cmip6["variant_label"] == "r1i1p1f1"]}
+
+
 @pytest.mark.parametrize("diagnostic", diagnostics)
 def test_write_recipe(
     tmp_path: Path,
     file_regression: FileRegressionFixture,
-    esgf_data_catalog_trimmed: dict[SourceDatasetType, pd.DataFrame],
+    recipe_catalog: dict[SourceDatasetType, pd.DataFrame],
     diagnostic: ESMValToolDiagnostic,
 ) -> None:
     """Test that the recipes are updated correctly."""
-
-    # Select the first ensemble member as it has the most data
-    cmip6_catalog = esgf_data_catalog_trimmed[SourceDatasetType.CMIP6]
-    cmip6_catalog = cmip6_catalog[cmip6_catalog["variant_label"] == "r1i1p1f1"]
-    esgf_data_catalog_trimmed[SourceDatasetType.CMIP6] = cmip6_catalog
 
     def get_source_types(execution):
         return tuple(sorted(k.value for k in execution.datasets.keys()))
 
     seen = set()
     for execution in solve_executions(
-        data_catalog=esgf_data_catalog_trimmed,
+        data_catalog=recipe_catalog,
         diagnostic=diagnostic,
         provider=diagnostic.provider,
     ):

@@ -11,6 +11,8 @@ These diagnostics cannot be run locally, but can be executed using other executo
 
 from attrs import field, frozen
 from loguru import logger
+from sqlalchemy import insert, select
+from sqlalchemy.exc import IntegrityError
 
 from climate_ref.config import Config
 from climate_ref.database import Database
@@ -44,18 +46,37 @@ def _register_provider(db: Database, provider: DiagnosticProvider) -> None:
         logger.info(f"Created provider {provider.slug}")
         db.session.flush()
 
-    for diagnostic in provider.diagnostics():
-        diagnostic_model, created = db.get_or_create(
-            DiagnosticModel,
-            slug=diagnostic.slug,
-            provider_id=provider_model.id,
-            defaults={
-                "name": diagnostic.name,
-            },
+    existing = set(
+        db.session.scalars(
+            select(DiagnosticModel.slug).where(DiagnosticModel.provider_id == provider_model.id)
         )
-        if created:
-            db.session.flush()
-            logger.info(f"Created diagnostic {diagnostic_model.full_slug()}")
+    )
+    missing = [
+        {"slug": diagnostic.slug, "provider_id": provider_model.id, "name": diagnostic.name}
+        for diagnostic in provider.diagnostics()
+        if diagnostic.slug not in existing
+    ]
+    if not missing:
+        return
+
+    # One savepoint for the whole provider. If another writer registered a
+    # diagnostic concurrently, retry individually to distinguish genuine errors.
+    try:
+        with db.session.begin_nested():
+            db.session.execute(insert(DiagnosticModel), missing)
+    except IntegrityError:
+        for row in missing:
+            _, created = db.get_or_create(
+                DiagnosticModel,
+                slug=row["slug"],
+                provider_id=row["provider_id"],
+                defaults={"name": row["name"]},
+            )
+            if created:
+                logger.info(f"Created diagnostic {provider.slug}/{row['slug']}")
+    else:
+        for row in missing:
+            logger.info(f"Created diagnostic {provider.slug}/{row['slug']}")
 
 
 @frozen

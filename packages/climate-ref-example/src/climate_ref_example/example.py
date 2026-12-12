@@ -47,6 +47,11 @@ def calculate_annual_mean_timeseries(input_files: list[Path]) -> xr.Dataset:
         compat="no_conflicts",
     )
 
+    # For small inputs, building a Dask graph for every year costs more than
+    # the reduction. Bound the eager path by decoded size, not compressed file size.
+    if xr_ds.nbytes <= 32 * 1024**2:
+        xr_ds.load()
+
     annual_mean = xr_ds.resample(time="YS").mean()
 
     # Drop time_bnds before weighted mean to avoid dtype=object division error

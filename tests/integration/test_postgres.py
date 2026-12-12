@@ -6,13 +6,14 @@ This runs the migrations and ingests some datasets as a test.
 This test requires a running PostgreSQL server, which is started as a Docker container.
 """
 
-import time
+from uuid import uuid4
 
 import alembic.command
+import docker.errors
 import psycopg
 import pytest
 from loguru import logger
-from pytest_docker_tools import container, fetch, wrappers
+from pytest_docker_tools import container, wrappers
 
 from climate_ref.database import Database
 from climate_ref.datasets.cmip6 import CMIP6DatasetAdapter
@@ -44,7 +45,6 @@ class PostgresContainer(wrappers.Container):
             except psycopg.OperationalError as e:
                 logger.info(str(e).strip())
                 logger.info("Postgres isn't ready")
-                time.sleep(3)
 
         return False
 
@@ -53,9 +53,16 @@ class PostgresContainer(wrappers.Container):
         return f"postgresql://{POSTGRES_USER}:{POSTGRES_PASSWORD}@localhost:{port}/postgres"
 
 
-postgres_image = fetch(repository="postgres:17")
+@pytest.fixture(scope="module")
+def postgres_image(docker_client):
+    try:
+        return docker_client.images.get("postgres:17")
+    except docker.errors.ImageNotFound:
+        return docker_client.images.pull("postgres:17")
+
 
 postgres_container = container(
+    scope="module",
     image="{postgres_image.id}",
     ports={
         PostgresContainer.PORT_ID: None,
@@ -71,7 +78,12 @@ postgres_container = container(
 
 @pytest.fixture
 def config(config, postgres_container):
-    config.db.database_url = postgres_container.connection_url()
+    # Share server startup, but give each migration chain a fresh, empty database.
+    url = postgres_container.connection_url()
+    name = f"test_{uuid4().hex}"
+    with psycopg.connect(url, autocommit=True) as conn:
+        conn.execute(psycopg.sql.SQL("CREATE DATABASE {}").format(psycopg.sql.Identifier(name)))
+    config.db.database_url = f"{url.rsplit('/', 1)[0]}/{name}"
     config.save()
 
     return config

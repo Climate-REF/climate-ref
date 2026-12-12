@@ -361,6 +361,8 @@ class ExecutorConfig:
 
     The measurement is what `ref executions resources` aggregates,
     so turning it off leaves that command without new samples.
+    The local executor then reuses worker processes across executions.
+    Leave measurement enabled if diagnostics require a fresh process for each run.
     Set it to `false` where the sampling thread is unwelcome,
     for example in a memory-constrained container or a profiling run.
     """

@@ -131,40 +131,42 @@ def assert_covers_allocation(result: dict) -> None:
 
 
 def test_cpu_seconds_match_the_cpu_spent():
-    with measure_resources(interval=0.05) as recorder:
-        burn_cpu(1.0)
+    # Use the production sampling interval for CPU tests. Frequent memory
+    # sweeps of a busy host add measurable CPU time to the process.
+    with measure_resources() as recorder:
+        burn_cpu(0.5)
 
     usage = recorder.usage
-    assert usage.cpu_seconds == pytest.approx(1.0, abs=0.4)
+    assert usage.cpu_seconds == pytest.approx(0.5, abs=0.2)
     # A loaded machine stretches wall time without limit,
     # so only the lower bound holds: one thread's CPU time cannot exceed the wall it ran in.
     assert usage.wall_seconds >= 0.9 * usage.cpu_seconds
 
 
 def test_sleeping_costs_wall_time_and_not_cpu_time():
-    with measure_resources(interval=0.05) as recorder:
-        time.sleep(1.0)
+    with measure_resources() as recorder:
+        time.sleep(0.3)
 
     usage = recorder.usage
-    assert usage.wall_seconds >= 1.0
-    assert usage.cpu_seconds < 0.5
+    assert usage.wall_seconds >= 0.3
+    assert usage.cpu_seconds < 0.15
 
 
 def test_cpu_seconds_cover_more_than_one_thread():
-    """Two threads spending half a second each cost one CPU second, not half of one."""
+    """Two threads spending a quarter second each cost half a CPU second."""
 
     def spend() -> None:
-        workers = [threading.Thread(target=burn_cpu, args=(0.5,)) for _ in range(2)]
+        workers = [threading.Thread(target=burn_cpu, args=(0.25,)) for _ in range(2)]
         for worker in workers:
             worker.start()
         for worker in workers:
             worker.join()
 
-    with measure_resources(interval=0.05) as recorder:
+    with measure_resources() as recorder:
         spend()
 
-    # The lower bound has to sit above 0.5, or a count of a single thread would pass.
-    assert recorder.usage.cpu_seconds == pytest.approx(1.0, abs=0.4)
+    # The lower bound has to sit above 0.25, or a count of a single thread would pass.
+    assert recorder.usage.cpu_seconds == pytest.approx(0.5, abs=0.2)
 
 
 def test_peak_covers_an_allocation_made_in_process():
@@ -221,14 +223,14 @@ def test_peak_covers_an_allocation_made_by_a_child_process():
 def test_a_failing_block_still_reports_what_it_spent():
     """A run that dies is the run whose cost is most worth knowing."""
     with pytest.raises(RuntimeError, match="deliberate"):
-        with measure_resources(interval=0.05) as recorder:
-            burn_cpu(0.5)
+        with measure_resources() as recorder:
+            burn_cpu(0.25)
             raise RuntimeError("deliberate")
 
     usage = recorder.usage
     assert usage is not None
-    assert usage.cpu_seconds >= 0.4
-    assert usage.wall_seconds >= 0.4
+    assert usage.cpu_seconds >= 0.2
+    assert usage.wall_seconds >= 0.2
 
 
 def test_overlapping_blocks_in_one_process_are_not_exclusive():

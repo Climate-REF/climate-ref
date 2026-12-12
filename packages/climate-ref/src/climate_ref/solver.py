@@ -37,7 +37,7 @@ from climate_ref.models import Provider as ProviderModel
 from climate_ref.models.diagnostic import recompute_promoted_version
 from climate_ref.models.execution import Execution, ExecutionFailureReason
 from climate_ref.provider_registry import ProviderRegistry
-from climate_ref_core.constraints import apply_constraint
+from climate_ref_core.constraints import AddSupplementaryDataset, GroupConstraint, apply_constraint
 from climate_ref_core.datasets import (
     DatasetCollection,
     ExecutionDatasetCollection,
@@ -216,6 +216,10 @@ def extract_covered_datasets(
     else:
         groups = list(subset.groupby(list(requirement.group_by)))  # type: ignore[arg-type]
 
+    constraints = [
+        constraint.prepare(catalog_df) if isinstance(constraint, AddSupplementaryDataset) else constraint
+        for constraint in requirement.constraints or ()
+    ]
     results = {}
 
     for name, group in groups:
@@ -225,7 +229,7 @@ def extract_covered_datasets(
         else:
             group_keys = tuple(zip(requirement.group_by, name))
 
-        constrained_group = _process_group_constraints(catalog_df, group, requirement, data_catalog_source)
+        constrained_group = _process_group_constraints(catalog_df, group, constraints, data_catalog_source)
 
         if constrained_group is not None:
             results[group_keys] = constrained_group
@@ -236,10 +240,10 @@ def extract_covered_datasets(
 def _process_group_constraints(
     data_catalog: pd.DataFrame,
     group: pd.DataFrame,
-    requirement: DataRequirement,
+    constraints: Sequence[GroupConstraint],
     data_catalog_source: DataCatalog | None = None,
 ) -> pd.DataFrame | None:
-    for constraint in requirement.constraints or []:
+    for constraint in constraints:
         constrained_group = apply_constraint(group, constraint, data_catalog)
         if constrained_group is None:
             return None

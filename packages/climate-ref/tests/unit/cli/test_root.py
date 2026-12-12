@@ -174,7 +174,7 @@ def test_cli_context_lazy_database(config, mocker):
 
     # Access database - NOW it should be created
     db = ctx.database
-    mock_from_config.assert_called_once_with(config, skip_backup=False)
+    mock_from_config.assert_called_once_with(config, run_migrations=True)
     assert db is mock_db
 
     # Second access should return same instance, not create new one
@@ -183,47 +183,48 @@ def test_cli_context_lazy_database(config, mocker):
     mock_from_config.assert_called_once()  # Still only called once
 
 
-def test_cli_context_skip_backup(config, mocker):
-    """Test that CLIContext passes skip_backup to Database.from_config."""
-    mock_from_config = mocker.patch("climate_ref.database.Database.from_config")
-    mock_db = mocker.MagicMock()
-    mock_from_config.return_value = mock_db
-
-    # Create context with skip_backup=True
-    ctx = CLIContext(config=config, console=Console(), skip_backup=True)
-    _ = ctx.database
-
-    mock_from_config.assert_called_once_with(config, skip_backup=True)
-
-
 @pytest.mark.parametrize(
-    "command, expected",
+    "command",
     [
-        # test-cases commands operate on test artifacts, never the database.
-        (["test-cases", "fetch"], True),
-        (["test-cases", "list"], True),
-        (["test-cases", "run", "--provider", "example"], True),
-        (["test-cases", "replay", "--provider", "example"], True),
-        (["test-cases", "mint", "--provider", "example"], True),
-        # A read-only top-level command is still recognised behind a global option.
-        (["doctor"], True),
-        (["--log-level", "info", "doctor"], True),
-        (["--configuration-directory", "somewhere", "config", "list"], True),
-        # Data-modifying commands must still take a pre-migration backup.
-        (["datasets", "ingest"], False),
-        (["providers", "create-env"], False),
-        (["solve"], False),
-        # A command name appearing as an argument value does not make the command read-only.
-        (["datasets", "ingest", "doctor"], False),
-        (["--configuration-directory", "doctor", "solve"], False),
+        ["datasets", "stats"],
+        ["--log-level", "info", "doctor"],
+        ["providers", "list"],
+        ["test-cases", "list"],
     ],
 )
-def test_is_read_only_command(command, expected, monkeypatch):
-    """Read-only commands skip the pre-migration backup; data-modifying ones do not."""
-    from climate_ref.cli import _is_read_only_command
+def test_inspection_refuses_pending_migrations(invoke_cli_unmigrated, command, mocker):
+    invoke_cli_unmigrated(["db", "migrate"])
+    invoke_cli_unmigrated(["db", "sql", "UPDATE alembic_version SET version_num = 'fake_old_rev'"])
+    upgrade = mocker.patch("alembic.command.upgrade")
 
-    monkeypatch.setattr("sys.argv", ["ref", *command])
-    assert _is_read_only_command() is expected
+    result = invoke_cli_unmigrated(command, expected_exit_code=1)
+
+    assert "ref db migrate" in result.stderr
+    upgrade.assert_not_called()
+
+
+def test_inspection_can_initialise_empty_database(invoke_cli_unmigrated):
+    invoke_cli_unmigrated(["datasets", "stats"])
+    assert "Database is up to date" in invoke_cli_unmigrated(["db", "status"]).stdout
+
+
+def test_pending_dimension_at_head_requires_protected_migration(db, config, invoke_cli_unmigrated, mocker):
+    from climate_ref_core.pycmec.controlled_vocabulary import CV
+
+    dimension = CV.load(config.paths.dimensions_cv_resource).dimensions[0].name
+    with db._engine.begin() as connection:
+        connection.exec_driver_sql(f'DROP INDEX "ix_execution_output_{dimension}"')
+        connection.exec_driver_sql(f'ALTER TABLE execution_output RENAME COLUMN "{dimension}" TO missing')
+    backup = mocker.patch("climate_ref.database._create_backup")
+
+    result = invoke_cli_unmigrated(["datasets", "stats"], expected_exit_code=1)
+    assert "ref db migrate" in result.stderr
+    backup.assert_not_called()
+
+    invoke_cli_unmigrated(["db", "migrate"])
+    backup.assert_called_once()
+    invoke_cli_unmigrated(["datasets", "stats"])
+    backup.assert_called_once()
 
 
 def test_cli_context_close_without_database(config):

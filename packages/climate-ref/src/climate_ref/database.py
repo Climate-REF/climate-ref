@@ -11,6 +11,7 @@ It provides a session object that can be used to interact with the database and 
 import enum
 import importlib.resources
 import os
+import re
 import sqlite3
 import tempfile
 from collections.abc import Iterator
@@ -20,6 +21,7 @@ from pathlib import Path
 from types import TracebackType
 from typing import TYPE_CHECKING, Any
 from urllib import parse as urlparse
+from uuid import uuid4
 
 import alembic.command
 import pandas as pd
@@ -136,8 +138,19 @@ def _create_backup(db_path: Path, max_backups: int) -> Path:
     backup_dir = db_path.parent / "backups"
     backup_dir.mkdir(exist_ok=True)
 
-    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    backup_path = backup_dir / f"{db_path.stem}_{timestamp}{db_path.suffix}"
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+    backup_path = backup_dir / f"{db_path.stem}_{timestamp}_{uuid4().hex}{db_path.suffix}"
+
+    # List candidates before publishing this snapshot so overlapping rotations cannot
+    # each delete the other writer's new backup. Match legacy names as well, but never
+    # another database sharing the prefix.
+    pattern = re.compile(
+        rf"{re.escape(db_path.stem)}_\d{{8}}_\d{{6}}(?:_\d{{6}}_[0-9a-f]{{32}})?{re.escape(db_path.suffix)}"
+    )
+    backups = sorted(
+        (p for p in backup_dir.iterdir() if pattern.fullmatch(p.name) and p.is_file()),
+        reverse=True,
+    )
 
     logger.info(f"Creating backup of database at {backup_path}")
     # A partial file must never look like a backup to the rotation below.
@@ -156,11 +169,9 @@ def _create_backup(db_path: Path, max_backups: int) -> Path:
         partial_path.unlink(missing_ok=True)
         raise
 
-    # Clean up old backups
-    backups = sorted(backup_dir.glob(f"{db_path.stem}_*{db_path.suffix}"), reverse=True)
-    for old_backup in backups[max_backups:]:
+    for old_backup in [backup_path, *backups][max_backups:]:
         logger.info(f"Removing old backup {old_backup}")
-        old_backup.unlink()
+        old_backup.unlink(missing_ok=True)
 
     return backup_path
 
@@ -409,6 +420,19 @@ class Database:
 
         return alembic_config
 
+    def is_empty(self) -> bool:
+        """Return whether the database has no tables and can be initialised from scratch."""
+        return not sqlalchemy.inspect(self._engine).get_table_names()
+
+    def _has_dimension_columns(self, config: "Config") -> bool:
+        """Check the extra columns installed by migrations/env.py outside Alembic revisions."""
+        expected = {dimension.name for dimension in CV.load(config.paths.dimensions_cv_resource).dimensions}
+        inspector = sqlalchemy.inspect(self._engine)
+        return all(
+            expected.issubset(column["name"] for column in inspector.get_columns(table))
+            for table in ("metric_value", "execution_output")
+        )
+
     def migration_status(self, config: "Config") -> dict[str, Any]:
         """
         Report the current migration state of the database.
@@ -442,7 +466,7 @@ class Database:
             state = MigrationState.REMOVED
         elif current_rev is None:
             state = MigrationState.UNMANAGED
-        elif current_rev == head_rev:
+        elif current_rev == head_rev and self._has_dimension_columns(config):
             state = MigrationState.UP_TO_DATE
         else:
             state = MigrationState.BEHIND
@@ -461,19 +485,17 @@ class Database:
             This is passed to alembic
         skip_backup
             If True, skip creating a backup before running migrations.
-            Useful for read-only commands that don't modify the database.
+            Only use for disposable databases or when a backup already exists.
         """
-        # Check if the database revision is one of the removed revisions
-        # If it is, then we need to delete the database and start again
-        with self._engine.connect() as connection:
-            current_rev = _get_database_revision(connection)
-            logger.debug(f"Current database revision: {current_rev}")
-            if current_rev in _REMOVED_REVISIONS:
-                raise ValueError(
-                    f"Database revision {current_rev!r} has been removed in "
-                    f"https://github.com/Climate-REF/climate-ref/pull/271. "
-                    "Please delete your database and start again."
-                )
+        status = self.migration_status(config)
+        if status["state"] is MigrationState.UP_TO_DATE:
+            return
+        if status["state"] is MigrationState.REMOVED:
+            raise ValueError(
+                f"Database revision {status['current']!r} has been removed in "
+                f"https://github.com/Climate-REF/climate-ref/pull/271. "
+                "Please delete your database and start again."
+            )
 
         # Create backup before running migrations (unless skipped)
         db_path = _get_sqlite_path(self.url)
@@ -505,7 +527,7 @@ class Database:
             Forced to False when ``read_only=True``.
         skip_backup
             If True, skip creating a backup before running migrations.
-            Useful for read-only commands that don't modify the database.
+            Only use for disposable databases or when a backup already exists.
         read_only
             If True, open the database in read-only mode and skip migrations.
 

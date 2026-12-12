@@ -305,7 +305,15 @@ a migration must also be added (see below).
 The migration definitions (and the alembic configuration file)
 are included in the `climate_ref` package (`packages/climate-ref/src/climate_ref/migrations`)
 to enable users to apply these migrations transparently.
-Any new migrations are performed automatically when using the `ref` command line tool.
+Commands that write data apply pending migrations automatically.
+Inspection commands such as `ref datasets list` can initialise an empty database.
+If an existing database needs an upgrade, run `ref db status` to check it and `ref db migrate` to apply the changes.
+This includes new controlled vocabulary dimensions even if the Alembic revision has not changed.
+
+REF backs up local SQLite databases in the adjacent `backups/` directory before migrations.
+Opening an up-to-date database skips the backup.
+To take a snapshot at another time, run `ref db backup`.
+The `db.max_backups` setting controls how many snapshots REF keeps for each database.
 
 /// admonition | Note
 

@@ -91,7 +91,7 @@ The primary module providers interact with.
 
 | Symbol                | Kind     | Description                                |
 | --------------------- | -------- | ------------------------------------------ |
-| `Executor`            | Protocol | Interface for execution backends           |
+| `Executor`            | ABC      | Base class for execution backends          |
 | `execute_locally`     | Function | Run a diagnostic in the current process    |
 | `import_executor_cls` | Function | Import an executor by fully qualified name |
 

@@ -75,7 +75,7 @@ class CeleryExecutor(Executor):
     def __init__(self, *, config: Config, **kwargs: Any) -> None:
         self.config = config
         self._database: Database | None = kwargs.get("database")
-        super().__init__(**kwargs)  # type: ignore
+        super().__init__(**kwargs)
         self._results: list[celery.result.AsyncResult[ExecutionResult]] = []
         self._execution_ids: list[int] = []
         self._queue_counts: Counter[str] = Counter()

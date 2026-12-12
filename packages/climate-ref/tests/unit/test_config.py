@@ -243,9 +243,20 @@ filename = "sqlite://climate_ref.db"
                 "database_url": "sqlite:///test/db/climate_ref.db",
                 "max_backups": 5,
                 "backup_policy": "auto",
+                "migration_policy": "auto",
                 "run_migrations": True,
             },
         }
+
+    def test_migration_policy(self, tmp_path, monkeypatch):
+        path = tmp_path / "ref.toml"
+        path.write_text('[db]\nmigration_policy = "explicit"\n')
+        assert Config.load(path).db.migration_policy == "explicit"
+        monkeypatch.setenv("REF_MIGRATION_POLICY", "auto")
+        assert Config.load(path).db.migration_policy == "auto"
+        monkeypatch.setenv("REF_MIGRATION_POLICY", "never")
+        with pytest.raises(ValueError):
+            Config.load(path)
 
     def test_backup_policy(self, tmp_path, monkeypatch):
         path = tmp_path / "ref.toml"

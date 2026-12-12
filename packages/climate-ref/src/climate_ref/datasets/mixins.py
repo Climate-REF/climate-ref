@@ -102,7 +102,7 @@ class FinaliseableDatasetAdapterMixin:
 
     def finalise_datasets(
         self,
-        db: Database,
+        db: Database | None,
         datasets: pd.DataFrame,
         chunk_size: int = DEFAULT_FINALISE_CHUNK_SIZE,
     ) -> pd.DataFrame:
@@ -119,7 +119,7 @@ class FinaliseableDatasetAdapterMixin:
         Parameters
         ----------
         db
-            Database instance for persisting updated metadata
+            Database to persist metadata in, or None for in-memory finalisation
         datasets
             DataFrame containing datasets to finalise (should have finalised=False)
         chunk_size
@@ -170,7 +170,7 @@ class FinaliseableDatasetAdapterMixin:
 
     def _finalise_chunk(
         self,
-        db: Database,
+        db: Database | None,
         chunk: pd.DataFrame,
         parsing_func: DatasetParsingFunction,
         n_jobs: int,
@@ -181,7 +181,7 @@ class FinaliseableDatasetAdapterMixin:
         Parameters
         ----------
         db
-            Database instance for persisting updated metadata
+            Database to persist metadata in, or None for in-memory finalisation
         chunk
             Every row of a whole number of datasets, with a unique index.
             Rows that are already finalised are left alone.
@@ -236,7 +236,8 @@ class FinaliseableDatasetAdapterMixin:
             # A chunk holds whole datasets, so per-dataset fixes see all of their files.
             chunk = self._post_finalise_fixes(chunk)
 
-        self._persist_finalised_metadata(db, chunk, pending_index)
+        if db is not None:
+            self._persist_finalised_metadata(db, chunk, pending_index)
 
         return chunk
 

@@ -16,6 +16,7 @@ import pandas as pd
 import typer
 from loguru import logger
 
+from climate_ref.cli import access as database
 from climate_ref.cli._utils import OutputFormat, parse_facet_filters, pretty_print_df, render_dataframe
 from climate_ref.datasets import get_dataset_adapter, skip_ingested
 from climate_ref.datasets.base import SkipFunction
@@ -56,6 +57,7 @@ def _collection_to_dataframe(collection: DatasetCollection, *, include_files: bo
 
 
 @app.command(name="list")
+@database.read_only
 def list_(  # noqa: PLR0913
     ctx: typer.Context,
     source_type: Annotated[
@@ -169,6 +171,7 @@ def list_(  # noqa: PLR0913
 
 
 @app.command()
+@database.read_only
 def list_columns(
     ctx: typer.Context,
     source_type: Annotated[
@@ -189,6 +192,7 @@ def list_columns(
 
 
 @app.command()
+@database.read_write
 def retract(ctx: typer.Context, slug: str) -> None:
     """
     Retract a dataset so it is excluded from future solve-time selection.
@@ -221,6 +225,7 @@ def retract(ctx: typer.Context, slug: str) -> None:
 
 
 @app.command()
+@database.read_write
 def unretract(ctx: typer.Context, slug: str) -> None:
     """
     Restore a retracted dataset to solve-eligibility.
@@ -253,6 +258,7 @@ def _log_nothing_to_ingest(directory: Path, skip_existing: bool) -> None:
 
 
 @app.command()
+@database.read_write
 def ingest(  # noqa
     ctx: typer.Context,
     file_or_directory: list[Path],
@@ -452,6 +458,7 @@ _ALLOWED_GROUP_BY = ("source_id", "variable_id")
 
 
 @app.command()
+@database.read_only
 def stats(
     ctx: typer.Context,
     source_type: Annotated[SourceDatasetType | None, typer.Option(help="Filter by dataset type")] = None,
@@ -555,6 +562,7 @@ def _fetch_sample_data(
 
 
 @app.command(name="fetch-data")
+@database.read_write
 def fetch_data(  # noqa: PLR0913
     ctx: typer.Context,
     registry: Annotated[

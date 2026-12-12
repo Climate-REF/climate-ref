@@ -219,7 +219,7 @@ class VerbDriver:
         self.provider = provider
         # When a specific case is named, an unusable test case is a hard failure.
         self.named = bool(diagnostic or test_case)
-        self.registry = ProviderRegistry.build_from_config(ctx.obj.config, ctx.obj.database)
+        self.registry = ProviderRegistry.build_from_config(ctx.obj.config, register=False)
         _validate_provider_in_registry(self.registry, provider)
         _validate_requested_filters(
             self.registry, provider=provider, diagnostic=diagnostic, test_case=test_case

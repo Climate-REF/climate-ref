@@ -38,7 +38,7 @@ class TestDbStatus:
     def test_status_behind(self, invoke_cli):
         # Migrate, then stamp with a fake old revision so the DB appears behind
         invoke_cli(["db", "migrate"])
-        invoke_cli(["db", "sql", "UPDATE alembic_version SET version_num = 'fake_old_rev'"])
+        invoke_cli(["db", "sql", "--read-write", "UPDATE alembic_version SET version_num = 'fake_old_rev'"])
 
         result = invoke_cli(["db", "status"])
 
@@ -143,21 +143,36 @@ class TestDbSql:
 
         assert "Results (0 of 0 rows)" in result.stdout
 
+    @pytest.mark.parametrize("flags", [[], ["--read-only"]])
+    def test_sql_defaults_to_read_only(self, db, invoke_cli, flags):
+        invoke_cli(["db", "sql", *flags, "DROP TABLE provider"], expected_exit_code=1)
+        assert "Results" in invoke_cli(["db", "sql", "SELECT * FROM provider"]).stdout
+
     def test_update_query(self, invoke_cli):
         invoke_cli(["db", "migrate"])
 
         result = invoke_cli(
-            ["db", "sql", "INSERT INTO provider (slug, name, version) VALUES ('test', 'Test', '1.0')"]
+            [
+                "db",
+                "sql",
+                "--read-write",
+                "INSERT INTO provider (slug, name, version) VALUES ('test', 'Test', '1.0')",
+            ]
         )
 
         assert "Query executed successfully" in result.stdout
 
-    def test_select_with_limit(self, invoke_cli):
-        invoke_cli(["db", "migrate"])
-        # Insert some rows
-        for i in range(5):
-            stmt = f"INSERT INTO provider (slug, name, version) VALUES ('t{i}', 'T{i}', '1.0')"  # noqa: S608
-            invoke_cli(["db", "sql", stmt])
+    def test_returning_commits(self, db, invoke_cli):
+        stmt = "INSERT INTO provider (slug, name, version) VALUES ('added', 'Added', '1') RETURNING slug"
+        invoke_cli(["db", "sql", "--read-write", stmt])
+        assert "added" in invoke_cli(["db", "sql", "SELECT slug FROM provider"]).stdout
+
+    def test_select_with_limit(self, db, invoke_cli):
+        with db._engine.begin() as conn:
+            conn.exec_driver_sql(
+                "INSERT INTO provider (slug, name, version) VALUES (?, ?, ?)",
+                [(f"t{i}", f"T{i}", "1.0") for i in range(5)],
+            )
 
         result = invoke_cli(["db", "sql", "SELECT * FROM provider", "--limit", "2"])
 
@@ -165,8 +180,7 @@ class TestDbSql:
         assert "additional rows not shown" in result.stdout
 
     def test_sql_no_tables(self, invoke_cli):
-        # No migrate, so database has no tables. SQLite auto-creates the file
-        # but querying a non-existent table should fail.
+        # A read-only query cannot initialise the missing database.
         result = invoke_cli(
             ["db", "sql", "SELECT * FROM provider"],
             expected_exit_code=1,

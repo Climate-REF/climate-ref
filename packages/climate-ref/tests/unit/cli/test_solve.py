@@ -201,6 +201,18 @@ class TestSolve:
         _args, kwargs = mock_solve.call_args
         assert kwargs["limit"] is None
 
+    @pytest.mark.parametrize("limit", ["0", "-1"])
+    def test_solve_rejects_nonpositive_limit(self, invoke_cli, mock_solve, limit):
+        result = invoke_cli(["solve", "--limit", limit], expected_exit_code=2)
+        assert "--limit" in result.stderr
+        mock_solve.assert_not_called()
+
+    def test_local_executor_requires_wait(self, invoke_cli, config):
+        config.executor.executor = "climate_ref.executor.LocalExecutor"
+        config.save()
+        result = invoke_cli(["solve", "--no-wait"], expected_exit_code=1)
+        assert "without --no-wait" in result.stderr
+
     def test_solve_with_rerun_failed(self, sample_data_dir, db, invoke_cli, mock_solve):
         invoke_cli(["solve", "--rerun-failed"])
 
@@ -293,6 +305,8 @@ class TestSolveLockFile:
     [
         (SolveOutcome(), 0),
         (SolveOutcome(failed_executions=2), 1),
+        (SolveOutcome(failed_submissions=1), 1),
+        (SolveOutcome(failed_diagnostics=["example/mock"]), 1),
     ],
 )
 def test_solve_exit_code(sample_data_dir, db, invoke_cli, mock_solve, outcome, expected_exit_code):

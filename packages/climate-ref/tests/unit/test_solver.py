@@ -34,7 +34,7 @@ from climate_ref.solver import (
 from climate_ref_core.constraints import AddParentDataset, AddSupplementaryDataset, RequireFacets
 from climate_ref_core.datasets import SourceDatasetType
 from climate_ref_core.diagnostics import DataRequirement, FacetFilter
-from climate_ref_core.exceptions import InvalidDiagnosticException
+from climate_ref_core.exceptions import InvalidDiagnosticException, InvalidExecutorException
 
 
 @pytest.fixture
@@ -78,7 +78,9 @@ def mock_metric_execution(
 
 @pytest.fixture
 def mock_executor(mocker):
-    return mocker.patch.object(ExecutorConfig, "build")
+    build = mocker.patch.object(ExecutorConfig, "build")
+    build.return_value.collects_results_on_join = False
+    return build
 
 
 class TestMetricSolver:
@@ -708,6 +710,22 @@ def test_solve_waits_when_timeout_zero(mocker, mock_metric_execution, mock_execu
 
     mock_executor.return_value.join.assert_called_once()
     assert mock_executor.return_value.join.call_args.kwargs["timeout"] == 0
+
+
+def test_no_wait_rejected_before_starting_pool_or_reaping(mocker, config, db_seeded, mock_executor):
+    config.executor.executor = "climate_ref.executor.LocalExecutor"
+    reap = mocker.patch("climate_ref.solver.fail_stale_in_progress_executions")
+    with pytest.raises(InvalidExecutorException, match="without --no-wait"):
+        solve_required_executions(db_seeded, config=config, wait=False)
+    mock_executor.assert_not_called()
+    reap.assert_not_called()
+
+
+def test_no_wait_rejected_for_instance_only_flag(db_seeded, mock_executor):
+    mock_executor.return_value.collects_results_on_join = True
+    with pytest.raises(InvalidExecutorException, match="without --no-wait"):
+        solve_required_executions(db_seeded, wait=False)
+    mock_executor.return_value.run.assert_not_called()
 
 
 def test_solve_skips_join_when_no_wait(mocker, mock_metric_execution, mock_executor, db_seeded):
@@ -1396,6 +1414,7 @@ def test_solve_with_one_per_provider(
         solve_required_executions(db_seeded, solver=solver, one_per_provider=True)
 
     assert "Skipping execution due to one-of check" in caplog.text
+    assert db_seeded.session.query(ExecutionGroup).count() == 1
 
     # Check that only one result is created
     assert db_seeded.session.query(Execution).count() == 1
@@ -1452,6 +1471,13 @@ def test_solve_with_one_per_diagnostic_different_diagnostics(
 
     # Check that multiple diagnostics are created
     assert db_seeded.session.query(Execution).count() == 2
+
+
+@pytest.mark.parametrize("limit", [0, -1])
+def test_solve_rejects_nonpositive_limit(db_seeded, mock_executor, limit):
+    with pytest.raises(ValueError, match="limit must be at least 1"):
+        solve_required_executions(db_seeded, limit=limit)
+    mock_executor.assert_not_called()
 
 
 def test_solve_with_limit(db_seeded, mock_metric_execution, mock_diagnostic, caplog, mock_executor):
@@ -2260,8 +2286,10 @@ def test_solve_logs_diagnostics_skipped_during_solve(mocker, db_seeded, provider
     solver = ExecutionSolver(provider_registry=ProviderRegistry(providers=[provider]), data_catalog={})
 
     with caplog.at_level("INFO"):
-        assert not list(solver.solve())
+        outcome = solve_required_executions(db_seeded, solver=solver, dry_run=True)
 
+    assert not outcome.ok
+    assert outcome.failed_diagnostics == [provider.get("failed").full_slug()]
     assert "Skipped 2 diagnostics: 1 with no matching data, 1 errored" in caplog.text
 
 

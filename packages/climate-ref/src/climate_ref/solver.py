@@ -9,7 +9,7 @@ import itertools
 import pathlib
 import typing
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 
 import attrs
 import pandas as pd
@@ -46,7 +46,8 @@ from climate_ref_core.datasets import (
     version_sort_key,
 )
 from climate_ref_core.diagnostics import DataRequirement, Diagnostic, ExecutionDefinition
-from climate_ref_core.exceptions import InvalidDiagnosticException
+from climate_ref_core.exceptions import InvalidDiagnosticException, InvalidExecutorException
+from climate_ref_core.executor import Executor, import_executor_cls
 from climate_ref_core.logging import EXECUTION_LOG_FILENAME
 from climate_ref_core.output_files import copy_output_file
 from climate_ref_core.providers import DiagnosticProvider
@@ -675,7 +676,10 @@ class ExecutionSolver:
         )
 
     def solve(
-        self, filters: SolveFilterOptions | None = None
+        self,
+        filters: SolveFilterOptions | None = None,
+        *,
+        on_error: Callable[[str], None] | None = None,
     ) -> typing.Generator[DiagnosticExecution, None, None]:
         """
         Solve which executions need to be calculated for a dataset
@@ -683,6 +687,9 @@ class ExecutionSolver:
         The solving scheme is iterative,
         for each iteration we find all diagnostics that can be solved and calculate them.
         After each iteration we check if there are any more diagnostics to solve.
+
+        When supplied, ``on_error`` receives the full slug of each diagnostic that failed
+        unexpectedly. A diagnostic with no matching data is an expected skip.
 
         Yields
         ------
@@ -712,6 +719,8 @@ class ExecutionSolver:
                         # One broken diagnostic must not abort the solve and orphan work already submitted
                         logger.exception(f"Failed to solve {diagnostic.full_slug()}, skipping it")
                         errored += 1
+                        if on_error is not None:
+                            on_error(diagnostic.full_slug())
         finally:
             if no_data or errored:
                 logger.info(
@@ -824,10 +833,21 @@ class SolveOutcome:
     Undercounts when a result is recorded after ``join`` returns, eg. a slow Celery result callback.
     """
 
+    failed_submissions: int = 0
+    """Executions rejected by the executor, including when the solve did not wait."""
+
+    failed_diagnostics: list[str] = attrs.field(factory=list)
+    """Full slugs of diagnostics that raised unexpected errors during discovery."""
+
     @property
     def ok(self) -> bool:
-        """Whether every provider was healthy and no submitted execution failed"""
-        return not self.unhealthy_providers and not self.failed_executions
+        """Whether the solve completed without any known failures."""
+        return not (
+            self.unhealthy_providers
+            or self.failed_diagnostics
+            or self.failed_submissions
+            or self.failed_executions
+        )
 
 
 def check_provider_health(
@@ -887,6 +907,25 @@ def _log_submitted_outcomes(db: Database, execution_ids: list[int]) -> int:
     return failed
 
 
+def _build_executor(config: Config, db: Database, wait: bool) -> Executor:
+    """Reject queue-and-exit when results would be left in scratch."""
+    if wait:
+        return config.executor.build(config, db)
+
+    def require_independent_collection(executor: type[Executor] | Executor) -> None:
+        if getattr(executor, "collects_results_on_join", False) is True:
+            raise InvalidExecutorException(
+                config.executor.executor,
+                "This executor only persists results during join. Re-run without --no-wait.",
+            )
+
+    # Check before starting a pool or Parsl, then cover plugins with instance-only flags.
+    require_independent_collection(import_executor_cls(config.executor.executor))
+    executor = config.executor.build(config, db)
+    require_independent_collection(executor)
+    return executor
+
+
 def solve_required_executions(  # noqa: PLR0912, PLR0913, PLR0915
     db: Database,
     dry_run: bool = False,
@@ -919,15 +958,22 @@ def solve_required_executions(  # noqa: PLR0912, PLR0913, PLR0915
     Returns
     -------
     :
-        The providers left out as unhealthy and how many submitted executions failed
+        Provider, diagnostic, submission and execution failures known when the solve returned
 
     Raises
     ------
+    ValueError
+        If ``limit`` is less than one
+    InvalidExecutorException
+        If the executor needs to collect results during ``join`` and ``wait`` is False
     TimeoutError
         If the executions aren't completed within a positive ``timeout``
     """
+    if limit is not None and limit < 1:
+        raise ValueError("limit must be at least 1")
     if config is None:
         config = Config.default()
+    executor = _build_executor(config, db, wait) if execute and not dry_run else None
     if solver is None:
         solver = ExecutionSolver.build_from_db(config, db)
 
@@ -945,18 +991,6 @@ def solve_required_executions(  # noqa: PLR0912, PLR0913, PLR0915
             db, scratch_root=config.paths.scratch, results_root=config.paths.results
         )
 
-    executor = None if dry_run else config.executor.build(config, db)
-
-    if executor is not None and not wait and getattr(executor, "collects_results_on_join", False):
-        logger.warning(
-            f"--no-wait was requested with the {getattr(executor, 'name', 'configured')!r} executor, "
-            f"which only persists results while waiting (during join). "
-            f"Queued executions will run, "
-            f"but their outputs will be left in the scratch directory and never copied to the results "
-            f"directory or ingested into the database. Re-run without --no-wait, or recover existing "
-            f"scratch outputs with `ref executions reingest --include-failed`."
-        )
-
     unhealthy: list[str] = []
     # Optional executor attribute, so executors from other packages need not define it.
     if check_health and execute and getattr(executor, "runs_on_solve_host", False):
@@ -972,6 +1006,8 @@ def solve_required_executions(  # noqa: PLR0912, PLR0913, PLR0915
     total_count = 0
     skipped: Counter[str] = Counter()
     submitted_ids: list[int] = []
+    failed_submissions = 0
+    failed_diagnostics: list[str] = []
 
     # Prefetch all (provider_slug, diagnostic_slug) -> diagnostic_id mappings
     # so the per-iteration loop body avoids an N+1 SELECT against the
@@ -984,7 +1020,7 @@ def solve_required_executions(  # noqa: PLR0912, PLR0913, PLR0915
             ).join(DiagnosticModel.provider)
         }
 
-    for potential_execution in solver.solve(filters):
+    for potential_execution in solver.solve(filters, on_error=failed_diagnostics.append):
         definition = potential_execution.build_execution_definition(output_root=config.paths.scratch)
         provider_slug = potential_execution.provider.slug
         diagnostic_full_slug = potential_execution.diagnostic.full_slug()
@@ -1004,13 +1040,16 @@ def solve_required_executions(  # noqa: PLR0912, PLR0913, PLR0915
 
         diagnostic_id = diagnostic_id_by_slug[(provider_slug, potential_execution.diagnostic.slug)]
         diagnostic_version = potential_execution.diagnostic.version
+        one_of_check_failed = (one_per_provider and provider_count[provider_slug] > 0) or (
+            one_per_diagnostic and diagnostic_count[diagnostic_full_slug] > 0
+        )
 
         # Use a transaction to make sure that the models
         # are created correctly before potentially executing out of process
         with db.session.begin():
-            if dry_run:
-                # Read-only preview: look the group up without creating it.
-                # A group that does not exist yet is one this solve *would* create and run.
+            if dry_run or one_of_check_failed:
+                # Preserve the more specific skip reason for existing groups without creating
+                # or promoting a group that will never be run by this solve.
                 execution_group = (
                     db.session.query(ExecutionGroup)
                     .filter_by(
@@ -1039,20 +1078,12 @@ def solve_required_executions(  # noqa: PLR0912, PLR0913, PLR0915
                     db.session.flush()
                     recompute_promoted_version(diagnostic_id, db.session)
 
-            # TODO: Move this logic to the solver
-            # Check if we should run given the one_per_provider or one_per_diagnostic flags
-            one_of_check_failed = (one_per_provider and provider_count.get(provider_slug, 0) > 0) or (
-                one_per_diagnostic and diagnostic_count.get(diagnostic_full_slug, 0) > 0
-            )
-
             logger.debug(
                 f"one_per_provider={one_per_provider}, one_per_diagnostic={one_per_diagnostic}, "
                 f"one_of_check_failed={one_of_check_failed}, diagnostic_count={diagnostic_count}, "
                 f"provider_count={provider_count}"
             )
 
-            # A not-yet-created group (dry-run only) would always run;
-            # an existing group defers to its should_run logic.
             skip_reason = (
                 execution_group.skip_reason(
                     definition.datasets.hash, rerun_failed=rerun_failed, stale_cutoff=stale_cutoff
@@ -1064,7 +1095,7 @@ def solve_required_executions(  # noqa: PLR0912, PLR0913, PLR0915
                 skipped[skip_reason.value] += 1
                 continue
 
-            if (one_per_provider or one_per_diagnostic) and one_of_check_failed:
+            if one_of_check_failed:
                 skipped["one-of check"] += 1
                 logger.info(
                     f"Skipping execution due to one-of check: {potential_execution.execution_slug()!r}"
@@ -1130,13 +1161,13 @@ def solve_required_executions(  # noqa: PLR0912, PLR0913, PLR0915
         # ``pending`` is only set on the non-dry-run path, where the executor exists.
         if pending is not None and executor is not None:
             pending_definition, pending_execution = pending
-            submitted_ids.append(pending_execution.id)
             try:
                 executor.run(
                     definition=pending_definition,
                     execution=pending_execution,
                 )
             except Exception as exc:
+                failed_submissions += 1
                 logger.exception(f"Failed to submit {pending_definition.execution_slug()!r}")
                 mark_execution_failed(
                     db,
@@ -1146,6 +1177,9 @@ def solve_required_executions(  # noqa: PLR0912, PLR0913, PLR0915
                     retryable=True,
                     detail=f"submit to the executor failed: {exc!r}",
                 )
+            else:
+                if wait:
+                    submitted_ids.append(pending_execution.id)
 
         if limit_reached:
             logger.info(f"Reached execution limit of {limit}")
@@ -1169,10 +1203,13 @@ def solve_required_executions(  # noqa: PLR0912, PLR0913, PLR0915
     if log_submission_summary is not None:
         log_submission_summary()
 
-    if not (wait and executor is not None):
-        return SolveOutcome(unhealthy_providers=unhealthy)
-
-    executor.join(timeout=timeout)
+    failed_executions = 0
+    if wait and executor is not None:
+        executor.join(timeout=timeout)
+        failed_executions = _log_submitted_outcomes(db, submitted_ids)
     return SolveOutcome(
-        unhealthy_providers=unhealthy, failed_executions=_log_submitted_outcomes(db, submitted_ids)
+        unhealthy_providers=unhealthy,
+        failed_diagnostics=failed_diagnostics,
+        failed_submissions=failed_submissions,
+        failed_executions=failed_executions,
     )

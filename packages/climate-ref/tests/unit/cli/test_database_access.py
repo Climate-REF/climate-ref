@@ -1,4 +1,4 @@
-"""Exercise the CLI against the database access table published in the configuration guide."""
+"""Exercise the CLI against the published database access table."""
 
 import shlex
 from pathlib import Path

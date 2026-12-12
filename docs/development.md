@@ -317,7 +317,7 @@ The `db.max_backups` setting controls how many snapshots REF keeps for each data
 
 When adding or changing a CLI command, update
 `packages/climate-ref/tests/unit/cli/database_access.md`.
-This table appears in the [configuration guide](configuration.md#database-access-by-command).
+This table appears in [Database access by command](database-access.md).
 `test_database_access.py` checks it against the registered commands and exercises each command under both policies.
 Add any required arguments or stubs for external services in that test.
 

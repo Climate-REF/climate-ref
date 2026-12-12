@@ -72,7 +72,7 @@ def solve(  # noqa: PLR0913
         bool,
         typer.Option(
             help="Wait for executions to complete before exiting. "
-            "Use --no-wait to queue executions and exit immediately."
+            "Use --no-wait only with executors that persist results independently, such as Celery."
         ),
     ] = True,
     one_per_provider: bool = typer.Option(
@@ -120,7 +120,7 @@ def solve(  # noqa: PLR0913
     ] = None,
     limit: Annotated[
         int | None,
-        typer.Option(help="Maximum number of executions to run. If not set, all executions are run."),
+        typer.Option(min=1, help="Maximum number of executions to run. If not set, all executions are run."),
     ] = None,
     rerun_failed: Annotated[
         bool,
@@ -167,6 +167,7 @@ def solve(  # noqa: PLR0913
     `--diagnostic` and `--provider` for more information.
     """
     from climate_ref.solver import SolveFilterOptions, solve_required_executions
+    from climate_ref_core.exceptions import InvalidExecutorException
 
     config = ctx.obj.config
 
@@ -187,20 +188,24 @@ def solve(  # noqa: PLR0913
     with exclusive_lock(resolve_lock_file(lock, lock_file)):
         # Opening the database backs it up and migrates it, so it must happen under the lock
         db = ctx.obj.database
-        outcome = solve_required_executions(
-            config=config,
-            db=db,
-            dry_run=dry_run,
-            execute=execute,
-            wait=wait,
-            timeout=timeout,
-            one_per_provider=one_per_provider,
-            one_per_diagnostic=one_per_diagnostic,
-            filters=filters,
-            limit=limit,
-            rerun_failed=rerun_failed,
-            check_health=check_health,
-        )
+        try:
+            outcome = solve_required_executions(
+                config=config,
+                db=db,
+                dry_run=dry_run,
+                execute=execute,
+                wait=wait,
+                timeout=timeout,
+                one_per_provider=one_per_provider,
+                one_per_diagnostic=one_per_diagnostic,
+                filters=filters,
+                limit=limit,
+                rerun_failed=rerun_failed,
+                check_health=check_health,
+            )
+        except InvalidExecutorException as exc:
+            logger.error(str(exc))
+            raise typer.Exit(code=1) from exc
         if not dry_run:
             db.optimize()
     if not outcome.ok:

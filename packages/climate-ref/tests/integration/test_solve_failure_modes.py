@@ -256,17 +256,26 @@ def test_hpc_system_failure_reason(
     assert "walltime exceeded" in trailer
 
 
-def test_submit_failure_reason(mocker, db_with_provider, config, provider, potential_execution):
+@pytest.mark.parametrize("wait", [True, False])
+def test_submit_failure_reason(mocker, db_with_provider, config, potential_execution, wait):
     executor = mock.MagicMock()
+    executor.collects_results_on_join = False
     executor.run.side_effect = RuntimeError("queue is down")
     mocker.patch.object(ExecutorConfig, "build", return_value=executor)
-    mark_failed = mocker.patch("climate_ref.solver.mark_execution_failed")
     solver = mock.MagicMock(spec=ExecutionSolver)
     solver.solve.return_value = [potential_execution]
 
-    solve_required_executions(db_with_provider, solver=solver, config=config)
+    outcome = solve_required_executions(db_with_provider, solver=solver, config=config, wait=wait)
 
-    assert "queue is down" in mark_failed.call_args.kwargs["detail"]
+    assert not outcome.ok
+    assert outcome.failed_submissions == 1
+    assert outcome.failed_executions == 0
+    with db_with_provider.session.begin():
+        execution = db_with_provider.session.query(Execution).one()
+        assert execution.successful is False
+        assert execution.execution_group.dirty
+        log_path = config.paths.results / execution.output_fragment / EXECUTION_LOG_FILENAME
+    assert "queue is down" in log_path.read_text()
 
 
 def test_local_join_does_not_claim_success_when_all_failed(

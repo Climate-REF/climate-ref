@@ -61,6 +61,17 @@ executor = "climate_ref.executor.SynchronousExecutor"
 
 Once configured, run `ref solve` as usual and the REF will use your chosen executor to schedule and execute diagnostics.
 
+## Waiting for results
+
+By default, `ref solve` waits for submitted diagnostics to finish.
+The local and HPC executors copy outputs from scratch and record results in the database during this wait.
+Both reject `--no-wait` before submitting any work.
+
+With Celery, use `ref solve --no-wait` to return once the broker has accepted the tasks.
+The command exits with a nonzero status if a diagnostic could not be solved due to an unexpected error
+or a submission failed. A successful exit does not guarantee that queued tasks will succeed.
+Use `ref executions list-groups` to check their progress.
+
 /// note | Configuring Dask
 It is recommended to configure Dask for the system running your executors, to
 avoid excessive memory use or context switching. Go to

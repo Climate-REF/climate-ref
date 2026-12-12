@@ -13,6 +13,9 @@
 # Ruff cache
 .ruff_cache
 
+# Opt-in pytest resource report
+/test-resources.jsonl
+
 # Licence check
 licence-check.txt
 

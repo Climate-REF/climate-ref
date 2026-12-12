@@ -24,6 +24,10 @@ on:
   schedule:
     - cron: '2 15 * * 6'
 
+# Leave time for pytest to report a hung test before the step deadline.
+env:
+  REF_TEST_TIMEOUT_SECONDS: ${{ vars.REF_TEST_TIMEOUT_SECONDS || '1800' }}
+
 permissions:
   contents: read
 
@@ -107,7 +111,18 @@ jobs:
       - name: Run tests
         run: |
           uv sync
-          uv run pytest packages tests --slow --no-docker -m "not test_cases" -r a -v
+          uv run pytest -n 1 -p climate_ref.pytest_resources \
+            --timeout="$REF_TEST_TIMEOUT_SECONDS" --timeout-method=signal \
+            packages tests --junitxml=test-results.xml --slow --no-docker -m "not test_cases" -r a -v
+      - name: Upload test resource report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: resources-slow-${{ matrix.python-version }}
+          path: |
+            test-resources.jsonl
+            test-results.xml
+          retention-days: 7
       # Upload the scratch and executions directories as artifacts
       - name: Upload scratch artifacts
         uses: actions/upload-artifact@v7
@@ -151,9 +166,20 @@ jobs:
           uv sync
           # Keep only the outputs of failing cases: passing ESMValTool cases alone leave >30 GB,
           # which the artifact upload cannot finish before its signed URL expires.
-          uv run pytest packages/climate-ref-${{ matrix.provider }} -m test_cases --slow -v -r a \
+          uv run pytest -n 1 -p climate_ref.pytest_resources \
+            --timeout="$REF_TEST_TIMEOUT_SECONDS" --timeout-method=signal \
+            packages/climate-ref-${{ matrix.provider }} -m test_cases --slow -v -r a \
             -o tmp_path_retention_policy=failed \
             --basetemp=test-case-outputs --junitxml=test-case-results.xml
+      - name: Upload test resource report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: resources-cases-${{ matrix.provider }}
+          path: |
+            test-resources.jsonl
+            test-case-results.xml
+          retention-days: 7
       - name: Upload test case outputs
         uses: actions/upload-artifact@v7
         if: always()

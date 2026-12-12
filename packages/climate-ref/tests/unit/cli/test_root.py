@@ -1,4 +1,6 @@
 import re
+import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -244,6 +246,30 @@ def test_explicit_requires_initialisation(config, invoke_cli_unmigrated, monkeyp
     assert not (path.parent / "backups").exists()
     invoke_cli_unmigrated(["db", "migrate"])
     invoke_cli_unmigrated(command)
+
+
+@pytest.mark.parametrize("policy", ["auto", "migration"])
+def test_inspection_preserves_last_backup_when_database_is_missing(
+    config, tmp_path, invoke_cli_unmigrated, policy
+):
+    config.db.database_url = f"sqlite:///{tmp_path}/ref.db"
+    config.db.max_backups = 1
+    config.db.backup_policy = policy
+    config.save()
+
+    snapshot = tmp_path / "backups" / "ref_20250101_120000.db"
+    snapshot.parent.mkdir()
+    with closing(sqlite3.connect(snapshot)) as connection:
+        connection.execute("CREATE TABLE recovery AS SELECT 42 AS value")
+        connection.commit()
+    original = snapshot.read_bytes()
+
+    result = invoke_cli_unmigrated(["datasets", "stats"], expected_exit_code=1)
+    assert "ref db migrate" in result.stderr
+    assert not (tmp_path / "ref.db").exists()
+
+    assert list(snapshot.parent.glob("*.db")) == [snapshot]
+    assert snapshot.read_bytes() == original
 
 
 @pytest.mark.parametrize("policy", ["auto", "migration"])

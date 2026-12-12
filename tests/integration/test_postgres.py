@@ -48,9 +48,9 @@ class PostgresContainer(wrappers.Container):
 
         return False
 
-    def connection_url(self) -> str:
+    def connection_url(self, database="postgres") -> str:
         port = self.ports[self.PORT_ID][0]
-        return f"postgresql://{POSTGRES_USER}:{POSTGRES_PASSWORD}@localhost:{port}/postgres"
+        return f"postgresql://{POSTGRES_USER}:{POSTGRES_PASSWORD}@localhost:{port}/{database}"
 
 
 @pytest.fixture(scope="module")
@@ -83,7 +83,7 @@ def config(config, postgres_container):
     name = f"test_{uuid4().hex}"
     with psycopg.connect(url, autocommit=True) as conn:
         conn.execute(psycopg.sql.SQL("CREATE DATABASE {}").format(psycopg.sql.Identifier(name)))
-    config.db.database_url = f"{url.rsplit('/', 1)[0]}/{name}"
+    config.db.database_url = postgres_container.connection_url(name)
     config.save()
 
     return config

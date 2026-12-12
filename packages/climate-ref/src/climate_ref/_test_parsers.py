@@ -18,7 +18,7 @@ def catalog_reject_txt_parser(file: str, **kwargs: Any) -> dict[str, Any]:
     """Like :func:`catalog_stub_parser` but marks ``.txt`` files invalid."""
     if file.endswith(".txt"):
         return {"INVALID_ASSET": file, "TRACEBACK": "not a netCDF file"}
-    return {"path": file, "name": Path(file).name}
+    return catalog_stub_parser(file, **kwargs)
 
 
 def catalog_pid_parser(file: str, **kwargs: Any) -> dict[str, Any]:

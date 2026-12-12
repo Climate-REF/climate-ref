@@ -345,7 +345,8 @@ class _SupplementaryIndex:
             if not candidates:
                 continue
             # max keeps the first entry on ties, in original catalog order.
-            winner = max(candidates, key=lambda match: match.rank(row[self.required :]))
+            requested = row[self.required :]
+            winner = max(candidates, key=lambda match: match.rank(requested))
             # Missing facets do not equal themselves in the file selection.
             if not any(pd.isna(value) for value in winner.facets):
                 selected.update(candidates[winner])
@@ -448,6 +449,7 @@ class RequireTimerange:
         """
         Check that all subgroups of the group have a contiguous timerange.
         """
+        contiguous = RequireContiguousTimerange(group_by=self.group_by)
         select = pd.Series(True, index=group.index)
         for _, subgroup in group.dropna(subset=["start_time", "end_time"]).groupby(list(self.group_by)):
             start = subgroup["start_time"].min()
@@ -465,9 +467,7 @@ class RequireTimerange:
                     f"is before required end time for {', '.join(subgroup['path'])}"
                 )
                 result = False
-            if result:
-                result = RequireContiguousTimerange(group_by=self.group_by).is_contiguous(subgroup)
-            if not result:
+            if not result or not contiguous.is_contiguous(subgroup):
                 select.loc[subgroup.index] = False
         return group[select]
 
@@ -497,6 +497,9 @@ class RequireContiguousTimerange:
 
     def is_contiguous(self, subgroup: pd.DataFrame) -> bool:
         """Check a single, already grouped set of files with known start and end times."""
+        if len(subgroup) < 2:  # noqa: PLR2004
+            return True
+
         # Maximum allowed gap between the end of one file and the start of the
         # next. Assumes monthly frequency: 45 days clears a monthly step while
         # staying below two steps, so genuine month-sized holes still fail.
@@ -508,8 +511,6 @@ class RequireContiguousTimerange:
                 f"{', '.join(subgroup['path'])}"
             )
             return False
-        if len(subgroup) < 2:  # noqa: PLR2004
-            return True
 
         sorted_group = subgroup.sort_values("start_time", kind="stable")
         start_series = sorted_group["start_time"]

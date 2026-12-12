@@ -103,6 +103,12 @@ class CLIContext:
                 state = self._database.migration_status(self.config)["state"]
                 if state is MigrationState.UNMANAGED and self._database.is_empty():
                     self._database.migrate(self.config)
+                elif state is MigrationState.REMOVED:
+                    logger.error(
+                        "This database revision is no longer supported and cannot be migrated. "
+                        "Preserve the old database and start with a new one."
+                    )
+                    raise typer.Exit(code=1)
                 elif state is not MigrationState.UP_TO_DATE:
                     logger.error("Database schema is incompatible. Run 'ref db migrate' before retrying.")
                     raise typer.Exit(code=1)

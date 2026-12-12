@@ -1,6 +1,6 @@
+import fcntl
 import re
 import sqlite3
-import tempfile
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
@@ -378,16 +378,23 @@ def test_concurrent_backups_respect_retention(tmp_path, mocker):
     db_path = tmp_path / "ref.db"
     _write_sqlite(db_path, "data")
     barrier = threading.Barrier(2, timeout=10)
-    mkstemp = tempfile.mkstemp
+    connect = sqlite3.connect
 
-    def start_together(**kwargs):
-        # Both calls have started before either can publish a completed snapshot.
+    def start_together(_):
         barrier.wait()
-        return mkstemp(**kwargs)
+        return _create_backup(db_path, max_backups=1)
 
-    mocker.patch("climate_ref.database.tempfile.mkstemp", side_effect=start_together)
+    def connect_under_lock(path, **kwargs):
+        # Serialising only publication could let an older copy evict a newer snapshot.
+        if path == db_path:
+            with (tmp_path / "backups" / ".ref.db.lock").open("a") as lock:
+                with pytest.raises(BlockingIOError):
+                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return connect(path, **kwargs)
+
+    mocker.patch("sqlite3.connect", side_effect=connect_under_lock)
     with ThreadPoolExecutor(max_workers=2) as pool:
-        backups = list(pool.map(lambda _: _create_backup(db_path, max_backups=1), range(2)))
+        backups = list(pool.map(start_together, range(2)))
 
     remaining = [path for path in backups if path.exists()]
     assert len(remaining) == 1
@@ -401,7 +408,7 @@ def test_create_backup_removes_partial_file_on_failure(tmp_path):
     with pytest.raises(sqlite3.DatabaseError):
         _create_backup(db_path, max_backups=3)
 
-    assert not list((tmp_path / "backups").iterdir())
+    assert [p.name for p in (tmp_path / "backups").iterdir()] == [".test.db.lock"]
 
 
 def test_create_backup_includes_committed_wal_pages(tmp_path):

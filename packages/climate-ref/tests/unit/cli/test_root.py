@@ -205,6 +205,15 @@ def test_inspection_refuses_pending_migrations(invoke_cli_unmigrated, command, m
     upgrade.assert_not_called()
 
 
+def test_inspection_does_not_suggest_migrating_removed_revision(db, invoke_cli_unmigrated):
+    invoke_cli_unmigrated(["db", "sql", "UPDATE alembic_version SET version_num = 'ea2aa1134cb3'"])
+
+    result = invoke_cli_unmigrated(["datasets", "stats"], expected_exit_code=1)
+
+    assert "cannot be migrated" in result.stderr
+    assert "ref db migrate" not in result.stderr
+
+
 def test_backup_policy_on_current_database(invoke_cli_unmigrated, db, mocker):
     backup = mocker.patch("climate_ref.database._create_backup")
     invoke_cli_unmigrated(["datasets", "stats"])

@@ -138,6 +138,17 @@ def _create_backup(db_path: Path, max_backups: int) -> Path:
     backup_dir = db_path.parent / "backups"
     backup_dir.mkdir(exist_ok=True)
 
+    import fcntl  # noqa: PLC0415 - only local SQLite backups require POSIX locking
+
+    # Serialise capture as well as rotation. A slow older copy must never replace a
+    # newer snapshot. Closing the file releases the lock even when copying fails.
+    with (backup_dir / f".{db_path.name}.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        return _copy_and_rotate(db_path, backup_dir, max_backups)
+
+
+def _copy_and_rotate(db_path: Path, backup_dir: Path, max_backups: int) -> Path:
+    """Copy and publish a SQLite snapshot while holding the database's backup lock."""
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
     backup_path = backup_dir / f"{db_path.stem}_{timestamp}_{uuid4().hex}{db_path.suffix}"
 
@@ -153,33 +164,24 @@ def _create_backup(db_path: Path, max_backups: int) -> Path:
         ):
             # The backup API copies a consistent snapshot while other processes write.
             source.backup(target)
-        _publish_backup(db_path, partial_path, backup_path, max_backups)
+        partial_path.replace(backup_path)
     except BaseException:
         partial_path.unlink(missing_ok=True)
         raise
-
-    return backup_path
-
-
-def _publish_backup(db_path: Path, partial: Path, destination: Path, max_backups: int) -> None:
-    """Serialise publication and rotation per database while allowing concurrent copies."""
-    import fcntl  # noqa: PLC0415 - only local SQLite backups require POSIX locking
 
     # Include legacy timestamped snapshots but exclude other databases sharing the prefix.
     pattern = re.compile(
         rf"{re.escape(db_path.stem)}_\d{{8}}_\d{{6}}(?:_\d{{6}}_[0-9a-f]{{32}})?{re.escape(db_path.suffix)}"
     )
-    directory = destination.parent
-    with (directory / f".{db_path.name}.lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        previous = sorted(
-            (p for p in directory.iterdir() if pattern.fullmatch(p.name) and p.is_file()),
-            reverse=True,
-        )
-        partial.replace(destination)
-        for old_backup in [destination, *previous][max_backups:]:
-            logger.info(f"Removing old backup {old_backup}")
-            old_backup.unlink(missing_ok=True)
+    previous = sorted(
+        (p for p in backup_dir.iterdir() if p != backup_path and pattern.fullmatch(p.name) and p.is_file()),
+        reverse=True,
+    )
+    for old_backup in [backup_path, *previous][max_backups:]:
+        logger.info(f"Removing old backup {old_backup}")
+        old_backup.unlink(missing_ok=True)
+
+    return backup_path
 
 
 def validate_database_url(database_url: str) -> str:

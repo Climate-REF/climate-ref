@@ -210,7 +210,7 @@ class TestFetchAndBuildCatalog:
                 "climate_ref_core.testing.TestCasePaths.from_diagnostic",
                 return_value=mock_paths,
             ),
-            patch("climate_ref_core.testing.save_datasets_to_yaml", return_value=True) as mock_save,
+            patch("climate_ref_core.catalog_yaml.save_datasets_to_yaml", return_value=True) as mock_save,
         ):
             _, written = _fetch_and_build_catalog(mock_diagnostic, mock_test_case)
 
@@ -1269,7 +1269,7 @@ class TestRunTestCaseCommand:
             "climate_ref_core.testing.TestCasePaths.from_diagnostic",
             return_value=real_paths,
         )
-        mocker.patch("climate_ref_core.testing.load_datasets_from_yaml", return_value=MagicMock())
+        mocker.patch("climate_ref_core.catalog_yaml.load_datasets_from_yaml", return_value=MagicMock())
         mocker.patch("climate_ref.testing.TestCaseRunner", return_value=mock_runner)
         mocker.patch("climate_ref_core.testing.get_catalog_hash", return_value="abc123")
 
@@ -1578,7 +1578,7 @@ class TestFetchAndBuildCatalogSourceTypes:
                 "climate_ref_core.testing.TestCasePaths.from_diagnostic",
                 return_value=mock_paths,
             ),
-            patch("climate_ref_core.testing.save_datasets_to_yaml", return_value=True) as mock_save,
+            patch("climate_ref_core.catalog_yaml.save_datasets_to_yaml", return_value=True) as mock_save,
         ):
             _fetch_and_build_catalog(mock_diagnostic, mock_test_case, force=True)
 
@@ -2501,7 +2501,7 @@ class TestMintCommand:
             return_value=registry,
         )
         mocker.patch("climate_ref_core.testing.TestCasePaths.from_diagnostic", return_value=paths)
-        mocker.patch("climate_ref_core.testing.load_datasets_from_yaml", return_value=MagicMock())
+        mocker.patch("climate_ref_core.catalog_yaml.load_datasets_from_yaml", return_value=MagicMock())
         mocker.patch("climate_ref.testing.TestCaseRunner", return_value=runner)
         mocker.patch("climate_ref_core.testing.get_catalog_hash", return_value=None)
         mocker.patch("climate_ref_core.regression.store.build_native_store", return_value=store)

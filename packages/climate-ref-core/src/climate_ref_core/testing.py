@@ -1,9 +1,8 @@
 """
 Test infrastructure for diagnostic testing.
 
-This module provides:
-- TestCase and TestDataSpecification for defining test scenarios
-- YAML serialization for dataset catalogs (with local paths stored separately, under the cache)
+Define test scenarios with TestCase and TestDataSpecification.
+For catalog snapshots and local path sidecars, use climate_ref_core.catalog_yaml.
 """
 
 from __future__ import annotations
@@ -17,8 +16,7 @@ import yaml
 from attrs import field, frozen
 from loguru import logger
 
-from climate_ref_core.catalog_yaml import load_datasets_from_yaml as load_datasets_from_yaml  # noqa: PLC0414
-from climate_ref_core.catalog_yaml import save_datasets_to_yaml as save_datasets_to_yaml  # noqa: PLC0414
+from climate_ref_core import catalog_yaml
 from climate_ref_core.data import resolve_cache_dir
 from climate_ref_core.datasets import (
     Catalog,
@@ -33,6 +31,11 @@ if TYPE_CHECKING:
 
     from climate_ref_core.diagnostics import Diagnostic
     from climate_ref_core.providers import DiagnosticProvider
+
+
+# Deprecated re-exports. Import from climate_ref_core.catalog_yaml instead.
+load_datasets_from_yaml = catalog_yaml.load_datasets_from_yaml
+save_datasets_to_yaml = catalog_yaml.save_datasets_to_yaml
 
 
 def excluded_test_case_diagnostics() -> set[str]:
@@ -400,7 +403,7 @@ def validate_catalog_paths(path: Path, paths_file: Path) -> Catalog:
     from climate_ref_core.exceptions import DatasetResolutionError  # noqa: PLC0415
 
     try:
-        datasets = load_datasets_from_yaml(path, paths_file)
+        datasets = catalog_yaml.load_datasets_from_yaml(path, paths_file)
     except Exception as e:
         raise DatasetResolutionError(f"Could not load catalog paths for {path}: {e}") from e
 

@@ -5,6 +5,8 @@ import pandas as pd
 import pytest
 import yaml
 
+from climate_ref_core import testing
+from climate_ref_core.catalog_yaml import load_datasets_from_yaml, save_datasets_to_yaml
 from climate_ref_core.datasets import DatasetCollection, ExecutionDatasetCollection, SourceDatasetType
 from climate_ref_core.exceptions import DatasetResolutionError
 from climate_ref_core.regression.manifest import SCHEMA_VERSION, Manifest
@@ -17,10 +19,13 @@ from climate_ref_core.testing import (
     collect_test_case_params,
     get_catalog_hash,
     load_catalog_datasets,
-    load_datasets_from_yaml,
-    save_datasets_to_yaml,
     validate_catalog_paths,
 )
+
+
+def test_legacy_catalog_imports():
+    assert testing.load_datasets_from_yaml is load_datasets_from_yaml
+    assert testing.save_datasets_to_yaml is save_datasets_to_yaml
 
 
 def _paths_file(catalog: Path) -> Path:

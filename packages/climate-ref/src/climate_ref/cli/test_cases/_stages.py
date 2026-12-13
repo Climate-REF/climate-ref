@@ -188,7 +188,7 @@ def stage_rebuild_from_slot(
     The slot is its own output directory, so the placeholder map is bound to it
     (``placeholders.with_output(slot)``) before hydrating.
     """
-    from climate_ref_core.testing import load_datasets_from_yaml
+    from climate_ref_core.catalog_yaml import load_datasets_from_yaml
 
     placeholders.with_output(slot).hydrate(slot)
     datasets = load_datasets_from_yaml(paths.catalog, paths.catalog_paths)

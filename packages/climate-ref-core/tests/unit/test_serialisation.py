@@ -449,3 +449,33 @@ def test_frame_with_timestamps_is_rejected_naming_the_column():
 
     with pytest.raises(TypeError, match="column 'start_time'"):
         to_wire(frame)
+
+
+def test_pre_catalog_worker_payload():
+    """Payload produced by d285fd498, including duplicate historical index labels."""
+    payload = {
+        "__ref_type__": "execution_definition",
+        "key": "key",
+        "datasets": {
+            "cmip6": {
+                "datasets": {
+                    "__ref_type__": "dataframe",
+                    "index": [75, 75],
+                    "index_name": None,
+                    "index_dtype": "int64",
+                    "columns": [
+                        {"name": "instance_id", "dtype": "str", "values": ["x", "x"]},
+                        {"name": "path", "dtype": "str", "values": ["a.nc", "b.nc"]},
+                    ],
+                },
+                "slug_column": "instance_id",
+                "selector": [["source_id", "A"]],
+            }
+        },
+        "output_directory": "/scratch/fragment",
+        "root_directory": "/scratch",
+        "diagnostic_full_slug": "example/global-mean-timeseries",
+    }
+    definition = from_wire(json.loads(json.dumps(payload)))
+    assert definition.datasets.to_pandas("cmip6").path.tolist() == ["a.nc", "b.nc"]
+    assert json.loads(json.dumps(to_wire(definition))) == payload

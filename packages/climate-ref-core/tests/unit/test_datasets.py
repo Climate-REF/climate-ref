@@ -34,7 +34,7 @@ def execution_dataset(dataset_collection) -> ExecutionDatasetCollection:
 
 class TestExecutionDatasetCollection:
     def test_repr(self, execution_dataset: ExecutionDatasetCollection) -> None:
-        assert repr(execution_dataset) == f"ExecutionDatasetCollection({execution_dataset._collection})"
+        assert repr(execution_dataset) == f"Catalog({execution_dataset._collection})"
 
     def test_get_item(self, execution_dataset):
         assert execution_dataset["cmip6"] == execution_dataset._collection[SourceDatasetType.CMIP6]
@@ -57,7 +57,7 @@ class TestExecutionDatasetCollection:
         assert tuple(execution_dataset.values()) == tuple(execution_dataset._collection.values())
 
     def test_items(self, execution_dataset):
-        assert execution_dataset.items() == execution_dataset._collection.items()
+        assert dict(execution_dataset.items()) == execution_dataset._collection
 
     def test_python_hash(self, execution_dataset, cmip6_data_catalog, data_regression):
         dataset_hash = hash(execution_dataset)

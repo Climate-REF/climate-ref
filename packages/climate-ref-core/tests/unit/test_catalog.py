@@ -1,0 +1,200 @@
+"""The same selection can move from discovery to an offline fixture and back."""
+
+import json
+from pathlib import Path
+
+import cftime
+import pandas as pd
+import pytest
+
+from climate_ref_core.catalog import Catalog, DatasetCollection
+from climate_ref_core.datasets import ExecutionDatasetCollection, SourceDatasetType
+
+CMIP6 = SourceDatasetType.CMIP6
+OBS = SourceDatasetType.obs4MIPs
+
+
+@pytest.fixture
+def rows():
+    return pd.DataFrame(
+        {
+            "instance_id": ["tas.v1", "tas.v1", "tas.v2"],
+            "path": ["/old/b.nc", "/old/a.nc", "/old/new.nc"],
+            "source_type": ["AOGCM", "AOGCM", "ESM"],
+            "start_time": [cftime.Datetime360Day(2000, 2, 30)] * 3,
+        },
+        index=[99, 99, 10],
+    )
+
+
+def test_scope_and_copy(rows):
+    catalog = Catalog.from_frames({CMIP6: rows, OBS: pd.DataFrame({"instance_id": ["ref"]})})
+    rows.loc[:, "instance_id"] = "modified"
+    with pytest.raises(ValueError, match="one source"):
+        catalog.to_pandas()
+    scoped = catalog.filter(source_type=["AOGCM"]).filter(instance_id="tas.v1")
+    assert scoped.to_pandas(OBS).empty
+    selected = scoped.select("cmip6")
+    frame = selected.to_pandas()
+    assert frame["instance_id"].tolist() == ["tas.v1", "tas.v1"]
+    frame.loc[:, "instance_id"] = "changed"
+    assert selected.to_pandas()["instance_id"].tolist() == ["tas.v1", "tas.v1"]
+    assert len(catalog.to_pandas(CMIP6)) == 3
+    assert catalog.filter(source_type="ESM").to_pandas(OBS)["instance_id"].tolist() == ["ref"]
+
+
+def test_pinned_selection(rows, tmp_path):
+    selector = (("experiment_id", "historical"),)
+    catalog = Catalog({CMIP6: DatasetCollection(rows, "instance_id", selector)})
+    pinned = catalog.filter(instance_id="tas.v1").materialize()
+    rows.loc[:, "instance_id"] = "changed"
+    path = tmp_path / "catalog.yaml"
+    pinned.save(path)
+    assert "/old/" not in path.read_text()
+    offline = Catalog.load(path)
+    assert isinstance(offline, ExecutionDatasetCollection)
+    assert offline.selectors == {"cmip6": selector}
+    assert offline.hash == pinned.hash
+    assert offline.to_pandas()["filename"].tolist() == ["b.nc", "a.nc"]
+    assert offline.to_pandas()["start_time"].iloc[0].calendar == "360_day"
+
+    def locate(source, slug, name):
+        assert source == CMIP6 and slug == "tas.v1"
+        return tmp_path / name
+
+    with pytest.raises(FileNotFoundError):
+        offline.resolve(locate)
+    for filename in ["a.nc", "b.nc"]:
+        (tmp_path / filename).touch()
+    rebound = offline.resolve(locate)
+    assert rebound.to_pandas()["path"].tolist() == [str(tmp_path / name) for name in ("b.nc", "a.nc")]
+    assert "path" not in offline.to_pandas()
+    assert rebound.hash == pinned.hash
+
+
+def test_ambiguous_reference_retains_both_rows(rows, tmp_path):
+    rows["path"] = ["/one/a.nc", "/two/a.nc", "/three/b.nc"]
+    path = tmp_path / "catalog.yaml"
+    Catalog.from_frames({CMIP6: rows}).save(path)
+    catalog = Catalog.load(path)
+    assert len(catalog.to_pandas()) == 3
+    with pytest.raises(ValueError, match="Ambiguous"):
+        catalog.resolve(lambda source, slug, name: tmp_path / name)
+
+
+def test_empty_selection(rows, tmp_path):
+    empty = Catalog.from_frames({"cmip6": rows}).filter(instance_id="absent")
+    path = tmp_path / "empty.yaml"
+    empty.save(path)
+    loaded = Catalog.load(path)
+    assert loaded.to_pandas().empty
+    assert "instance_id" in loaded.to_pandas()
+    assert loaded.hash == empty.hash
+
+
+def test_resolve_uses_origin_and_preserves_requested_source(tmp_path):
+    rows = pd.DataFrame(
+        {
+            "instance_id": ["registry.v1"],
+            "origin_source": ["obs4ref"],
+            "filename": ["obs.nc"],
+        }
+    )
+    catalog = Catalog.from_frames({OBS: rows})
+    (tmp_path / "obs4ref").mkdir()
+    (tmp_path / "obs4ref/obs.nc").touch()
+    resolved = catalog.resolve(lambda origin, slug, name: tmp_path / origin.value / name)
+    assert list(resolved) == [OBS]
+    assert resolved.to_pandas()["path"].tolist() == [str(tmp_path / "obs4ref/obs.nc")]
+
+
+def test_rebinding_preserves_filename(tmp_path: Path):
+    catalog = Catalog.from_frames(
+        {"cmip6": pd.DataFrame({"instance_id": ["tas.v1"], "filename": ["original.nc"]})}
+    )
+    cache = tmp_path / "cache-key.nc"
+    cache.touch()
+    pinned = tmp_path / "snapshot.yaml"
+    catalog.resolve(lambda *args: cache).save(pinned)
+    assert Catalog.load(pinned).to_pandas().filename.tolist() == ["original.nc"]
+
+
+def test_legacy_fallback_origin(tmp_path):
+    cat = Catalog.from_frames(
+        {OBS: pd.DataFrame({"instance_id": ["obs4REF.test.v1"], "filename": ["test.nc"]})}
+    )
+    path = tmp_path / "test.nc"
+    path.touch()
+
+    def locate(origin, slug, name):
+        assert origin == SourceDatasetType.obs4REF
+        return path
+
+    assert list(cat.resolve(locate)) == [OBS]
+
+
+@pytest.mark.parametrize("name", ["../escape.nc", "/local/test.nc", "..", ""])
+def test_invalid_portable_filename(tmp_path, name):
+    cat = Catalog.from_frames({OBS: pd.DataFrame({"instance_id": ["test.v1"], "filename": [name]})})
+    with pytest.raises(ValueError, match="Invalid filename"):
+        cat.save(tmp_path / "bad.json")
+
+
+def test_json_offline_calendar_and_relocation(tmp_path, rows):
+    cat = Catalog.from_frames({CMIP6: rows})
+    path = tmp_path / "inputs.json"
+    cat.save(path)
+    data = json.loads(path.read_text())
+    assert data["_metadata"]["hash"] == cat.hash
+    assert "/old/" not in path.read_text()
+    restored = Catalog.load(path)
+    assert restored.hash == cat.hash
+    assert restored.to_pandas()["start_time"].iloc[0].calendar == "360_day"
+    assert restored.to_pandas()["filename"].tolist() == ["b.nc", "a.nc", "new.nc"]
+
+
+@pytest.mark.parametrize("calendar, day", [("360_day", "2000-02-30"), (None, "2000-02-29")])
+def test_legacy_dates_follow_the_source_calendar(tmp_path, calendar, day):
+    path = tmp_path / "catalog.yaml"
+    path.write_text(
+        json.dumps(
+            {
+                "cmip6": {
+                    "datasets": [
+                        {
+                            "instance_id": "tas.v1",
+                            "filename": "a.nc",
+                            "calendar": calendar,
+                            "start_time": day + " 12:00:00",
+                            "end_time": "2001-02-01 12:00:00",
+                        }
+                    ]
+                }
+            }
+        )
+    )
+    loaded = Catalog.load(path)
+    frame = loaded.to_pandas()
+    assert str(frame.start_time.iloc[0]).startswith(day)
+    assert frame.start_time.iloc[0] < frame.end_time.iloc[0]
+
+
+@pytest.mark.parametrize("ext", ["yaml", "json"])
+def test_saved_timestamp_is_still_comparable(tmp_path, ext):
+    stamp = pd.Timestamp("2002-03-04 00:00:00.123456")
+    frame = pd.DataFrame(
+        {"instance_id": ["a"], "path": ["/data/a.nc"], "start_time": [stamp], "end_time": [stamp]}
+    )
+    path = tmp_path / f"inputs.{ext}"
+    Catalog.from_frames({CMIP6: frame}).save(path)
+    loaded = Catalog.load(path)
+    assert loaded.to_pandas().start_time.iloc[0].microsecond == 123456
+    assert loaded.to_pandas().start_time.iloc[0] == loaded.to_pandas().end_time.iloc[0]
+
+
+def test_invalid_legacy_date_cannot_silently_skip_a_time_constraint(tmp_path):
+    path = tmp_path / "bad.json"
+    row = {"instance_id": "v1", "filename": "a.nc", "calendar": "noleap", "start_time": "2001-02-29"}
+    path.write_text(json.dumps({"cmip6": {"datasets": [row]}}))
+    with pytest.raises(ValueError, match="Invalid start_time"):
+        Catalog.load(path)

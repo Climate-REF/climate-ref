@@ -24,6 +24,38 @@ This protocol defines the interface that all diagnostics must implement, includi
 - `def build_execution_result(self, definition: ExecutionDefinition) -> ExecutionResult`:
   The method that builds the execution result, returning an `ExecutionResult` object.
 
+## Working with diagnostic inputs
+
+`definition.datasets` is a `climate_ref_core.catalog.Catalog`. The same operations work
+on a fixture created with `Catalog.from_frames({"cmip6": frame})`. Use the versioned
+`instance_id` and file path to identify a local file. Pandas index labels are disposable.
+
+```python
+from pathlib import Path
+
+from climate_ref_core.catalog import Catalog
+
+models = definition.datasets.select("cmip6").filter(variable_id=["tas", "pr"])
+frame = models.to_pandas()  # A copy for the diagnostic
+snapshot = Path("inputs.yaml")
+definition.datasets.materialize().save(snapshot)
+offline = Catalog.load(snapshot)
+```
+
+`select` restricts sources. `filter` keeps rows matching every supplied facet present
+in that source. Select a source before filtering when other sources lack that facet.
+Existing providers can still use `definition.datasets["cmip6"].datasets` and import
+`ExecutionDatasetCollection` as an alias for `Catalog`.
+
+In REF, `climate_ref.data_catalog.catalog_from_database(config, db)` loads metadata
+on demand.
+
+`materialize()` captures the selected rows, including any inputs added by constraints.
+It does not copy data files or open them to resolve missing metadata. A YAML or JSON snapshot omits local paths and loads without
+searching for newer versions. To bind it to local files, call `offline.resolve(locate)`.
+Supply a function taking the origin source type, dataset identifier and filename and
+returning a local `Path`. Missing files and ambiguous references raise errors.
+
 ## 1. Scaffold a new provider
 
 Use the [climate-ref-example](https://github.com/Climate-REF/climate-ref/tree/main/packages/climate-ref-example) package as a template:

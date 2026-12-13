@@ -21,8 +21,9 @@ import numpy as np
 import pandas as pd
 from cattrs.gen import make_dict_unstructure_fn, override
 
-from climate_ref_core.datasets import DatasetCollection, ExecutionDatasetCollection, SourceDatasetType
+from climate_ref_core.catalog import Catalog, DatasetCollection
 from climate_ref_core.diagnostics import ExecutionDefinition, ExecutionResult
+from climate_ref_core.source_types import SourceDatasetType
 
 TAG = "__ref_type__"
 """Key marking an object as a tagged value rather than a plain mapping."""
@@ -195,20 +196,18 @@ _converter.register_unstructure_hook(pd.DataFrame, _encode_frame)
 _converter.register_structure_hook(pd.DataFrame, lambda value, _: _decode_frame(value))
 
 
-def _unstructure_execution_datasets(collection: ExecutionDatasetCollection) -> dict[str, Any]:
+def _unstructure_execution_datasets(collection: Catalog) -> dict[str, Any]:
     return {
         source_type.value: _converter.unstructure(datasets) for source_type, datasets in collection.items()
     }
 
 
-def _structure_execution_datasets(payload: dict[str, Any], _: type) -> ExecutionDatasetCollection:
-    return ExecutionDatasetCollection(
-        {key: _converter.structure(value, DatasetCollection) for key, value in payload.items()}
-    )
+def _structure_execution_datasets(payload: dict[str, Any], _: type) -> Catalog:
+    return Catalog({key: _converter.structure(value, DatasetCollection) for key, value in payload.items()})
 
 
-_converter.register_unstructure_hook(ExecutionDatasetCollection, _unstructure_execution_datasets)
-_converter.register_structure_hook(ExecutionDatasetCollection, _structure_execution_datasets)
+_converter.register_unstructure_hook(Catalog, _unstructure_execution_datasets)
+_converter.register_structure_hook(Catalog, _structure_execution_datasets)
 
 _unstructure_definition_fields = make_dict_unstructure_fn(
     ExecutionDefinition,
@@ -232,7 +231,7 @@ def _structure_definition(payload: dict[str, Any], _: type) -> ExecutionDefiniti
         diagnostic=None,
         diagnostic_full_slug=payload["diagnostic_full_slug"],
         key=payload["key"],
-        datasets=_converter.structure(payload["datasets"], ExecutionDatasetCollection),
+        datasets=_converter.structure(payload["datasets"], Catalog),
         output_directory=_converter.structure(payload["output_directory"], pathlib.Path),
         root_directory=_converter.structure(payload["root_directory"], pathlib.Path),
     )

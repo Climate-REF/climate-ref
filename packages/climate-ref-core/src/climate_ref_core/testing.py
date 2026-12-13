@@ -13,16 +13,15 @@ import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-import pandas as pd
 import yaml
 from attrs import field, frozen
 from loguru import logger
 
+from climate_ref_core.catalog_yaml import load_datasets_from_yaml as load_datasets_from_yaml  # noqa: PLC0414
+from climate_ref_core.catalog_yaml import save_datasets_to_yaml as save_datasets_to_yaml  # noqa: PLC0414
 from climate_ref_core.data import resolve_cache_dir
 from climate_ref_core.datasets import (
-    DatasetCollection,
-    ExecutionDatasetCollection,
-    Selector,
+    Catalog,
     SourceDatasetType,
 )
 from climate_ref_core.esgf.base import ESGFRequest
@@ -330,80 +329,6 @@ def _get_provider_test_data_dir(diag: Diagnostic) -> Path | None:
     return test_data_dir
 
 
-def load_datasets_from_yaml(path: Path, paths_file: Path) -> ExecutionDatasetCollection:
-    """
-    Load ExecutionDatasetCollection from a YAML file.
-
-    The YAML file structure:
-
-    ```yaml
-    cmip6:
-      slug_column: instance_id
-      selector:
-        source_id: ACCESS-ESM1-5
-      datasets:
-        - instance_id: CMIP6.CMIP...
-          variable_id: tas
-          filename: tas_Amon_ACCESS-ESM1-5_historical_r1i1p1f1_gn_185001-201412.nc
-          # ... other metadata
-    ```
-
-    Paths are loaded from ``paths_file`` if it exists, allowing the main catalog to be
-    version-controlled while paths remain machine-specific. Multi-file datasets have
-    multiple rows with paths keyed by `{instance_id}::{filename}`.
-
-    Parameters
-    ----------
-    path
-        Path to the catalog YAML file
-    paths_file
-        Path to the local-paths sidecar (see :attr:`TestCasePaths.catalog_paths`).
-        If it does not exist, the loaded datasets carry no ``path`` column.
-    """
-    with open(path) as f:
-        data = yaml.safe_load(f)
-
-    paths_map: dict[str, str] = {}
-    if paths_file.exists():
-        with open(paths_file) as f:
-            paths_map = yaml.safe_load(f) or {}
-
-    collections: dict[SourceDatasetType | str, DatasetCollection] = {}
-
-    for source_type_str, source_data in data.items():
-        if source_type_str == "_metadata":
-            continue  # Skip metadata section
-        source_type = SourceDatasetType(source_type_str)
-        selector_dict = source_data.get("selector", {})
-        selector: Selector = tuple(sorted(selector_dict.items()))
-        datasets_list = source_data.get("datasets", [])
-        slug_column = source_data.get("slug_column", "instance_id")
-
-        # Merge paths from paths file using composite key
-        for dataset in datasets_list:
-            instance_id = dataset.get(slug_column)
-            filename = dataset.get("filename")
-            if instance_id and filename:
-                # Try composite key first (new format for multi-file datasets)
-                composite_key = f"{instance_id}::{filename}"
-                if composite_key in paths_map:
-                    dataset["path"] = paths_map[composite_key]
-                elif instance_id in paths_map:
-                    # Fall back to simple key for backward compatibility
-                    dataset["path"] = paths_map[instance_id]
-            elif instance_id and instance_id in paths_map:
-                # Legacy format without filename
-                dataset["path"] = paths_map[instance_id]
-
-        collections[source_type] = DatasetCollection(
-            datasets=pd.DataFrame(datasets_list),
-            slug_column=slug_column,
-            selector=selector,
-        )
-
-    return ExecutionDatasetCollection(collections)
-
-
 def load_catalog_datasets(path: Path) -> dict[str, tuple[dict[str, Any], ...]]:
     """
     Read the datasets recorded in a catalog YAML file.
@@ -448,7 +373,7 @@ def load_catalog_datasets(path: Path) -> dict[str, tuple[dict[str, Any], ...]]:
     return datasets
 
 
-def validate_catalog_paths(path: Path, paths_file: Path) -> ExecutionDatasetCollection:
+def validate_catalog_paths(path: Path, paths_file: Path) -> Catalog:
     """Load a catalog and check that every row resolves to a local file.
 
     Loading remains permissive because callers also use catalogs for metadata-only
@@ -572,147 +497,6 @@ def catalog_changed_since_regression(paths: TestCasePaths) -> bool:
         return True  # Legacy manifest without a recorded catalog hash, needs to run
 
     return stored_hash != get_catalog_hash(paths.catalog)
-
-
-def _sanitize_for_yaml(value: Any) -> Any:
-    """Convert non-YAML-safe values to plain Python types."""
-    if value is None:
-        return None
-    if isinstance(value, (str, int, bool)):
-        return value
-    if isinstance(value, float):
-        return None if pd.isna(value) else value
-    # Convert datetime-like objects (cftime, datetime, pd.Timestamp) to strings
-    if hasattr(value, "strftime"):
-        return str(value)
-    return value
-
-
-def _serialise_datasets(
-    datasets: ExecutionDatasetCollection,
-) -> tuple[dict[str, Any], dict[str, str]]:
-    """
-    Build the version-controlled catalog payload and its separate local-paths map.
-
-    Returns a ``(data, paths_map)`` tuple: ``data`` is the catalog content (metadata plus
-    per-source records with local paths stripped out), and ``paths_map`` maps
-    ``{instance_id}::{filename}`` to each local file path. The two are written to
-    ``catalog.yaml`` (in the package tree) and ``catalog.paths.yaml`` (under the dataset
-    cache) respectively.
-    """
-    data: dict[str, Any] = {
-        "_metadata": {"hash": datasets.hash},
-    }
-    paths_map: dict[str, str] = {}
-
-    for source_type, collection in datasets.items():
-        slug_column = collection.slug_column
-        datasets_records = collection.datasets.to_dict(orient="records")
-
-        # Extract paths to separate map, keeping all rows (including multi-file datasets)
-        filtered_records = []
-        for record in datasets_records:
-            instance_id = record.get(slug_column)
-            if not isinstance(instance_id, str) or not instance_id:
-                raise ValueError(
-                    f"Dataset is missing the required {slug_column!r} identity field and cannot be saved"
-                )
-            file_path = record.get("path")
-            if not isinstance(file_path, (str, Path)) or not str(file_path):
-                raise ValueError(
-                    f"Dataset {instance_id!r} is missing the required 'path' field and cannot be saved"
-                )
-            record.pop("path")
-            filename = Path(file_path).name
-            # Store filename in record for matching when loading
-            record["filename"] = filename
-            # Use composite key to support multiple files per instance_id
-            paths_map[f"{instance_id}::{filename}"] = str(file_path)
-            # Sanitize and sort fields within each record alphabetically
-            sanitized_record = {k: _sanitize_for_yaml(v) for k, v in record.items()}
-            sorted_record = dict(sorted(sanitized_record.items()))
-            filtered_records.append(sorted_record)
-
-        # Sort records by instance_id, then by filename for stability
-        filtered_records.sort(key=lambda r: (r.get(slug_column, ""), r.get("filename", "")))
-
-        data[source_type.value] = {
-            "slug_column": slug_column,
-            "selector": dict(collection.selector),
-            "datasets": filtered_records,
-        }
-
-    return data, paths_map
-
-
-def _write_paths_file(paths_file: Path, paths_map: dict[str, str]) -> None:
-    """Write the local-paths sidecar (``catalog.paths.yaml``, under the dataset cache)."""
-    paths_file.parent.mkdir(parents=True, exist_ok=True)
-    with open(paths_file, "w") as f:
-        yaml.dump(paths_map, f, default_flow_style=False, sort_keys=False)
-
-
-def save_datasets_to_yaml(
-    datasets: ExecutionDatasetCollection,
-    path: Path,
-    paths_file: Path,
-    *,
-    force: bool = False,
-) -> bool:
-    """
-    Save ExecutionDatasetCollection to a YAML file.
-
-    Paths are saved to a separate sidecar file to allow the main catalog to be
-    version-controlled while paths remain machine-specific.
-
-    Multi-file datasets (e.g., time-chunked data) are stored as multiple rows,
-    one per file. Paths are keyed by `{instance_id}::{filename}` to support
-    multiple files per dataset.
-
-    By default, the catalog is only written if its content would change -- which covers
-    the datasets selected and the metadata recorded for them. Use `force=True` to always
-    write.
-
-    The paths sidecar is regenerated on every save, even when the catalog content is
-    unchanged. Local cache contents can change independently of the version-controlled
-    catalog, so retaining an existing sidecar can leave missing or stale paths behind.
-
-    Parameters
-    ----------
-    datasets
-        The datasets to save
-    path
-        Path to write the YAML file
-    paths_file
-        Path to write the local-paths sidecar (see :attr:`TestCasePaths.catalog_paths`)
-    force
-        If True, always write the catalog even if unchanged
-
-    Returns
-    -------
-    :
-        True if the catalog was (re)written, False if the catalog was left unchanged
-        (the paths sidecar may still have been regenerated).
-    """
-    data, paths_map = _serialise_datasets(datasets)
-    content = yaml.dump(data, default_flow_style=False, sort_keys=False)
-
-    # Compared as content rather than by the stored hash: that hash identifies which
-    # datasets were selected, deliberately ignoring their metadata, so going by it alone
-    # would leave a catalog whose datasets are unchanged but whose recorded metadata is
-    # stale. The hash is part of the content, so a different selection still writes.
-    if not force and path.exists() and path.read_text() == content:
-        # Keep the tracked catalog byte-identical, but always refresh its machine-local
-        # paths. An existing sidecar may be partial or point at an old cache location.
-        _write_paths_file(paths_file, paths_map)
-        logger.info(f"Catalog unchanged, refreshed paths file: {paths_file}")
-        return False
-
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(content)
-    _write_paths_file(paths_file, paths_map)
-    logger.info(f"Saved catalog to {path} (paths: {paths_file})")
-    return True
 
 
 def collect_test_case_params(provider: DiagnosticProvider) -> list[ParameterSet]:

@@ -186,3 +186,13 @@ def test_database_catalog_scopes_before_reading(config, db_seeded, mocker, tmp_p
     assert set(pinned.to_pandas()["variable_id"]) == {"tas"}
     read.assert_called_once()
     other.assert_not_called()
+
+
+@pytest.mark.parametrize("facet", ["calendar", "source_type"])
+def test_catalog_rejects_lazy_filters_that_require_file_metadata(config, mock_db, mocker, facet):
+    catalog = catalog_from_database(config, mock_db).select("cmip6")
+    source = catalog.sources()[SourceDatasetType.CMIP6]
+    read = mocker.spy(source.adapter, "load_catalog")
+    with pytest.raises(ValueError, match=rf"cmip6.*finalisation.*{facet}"):
+        catalog.filter(**{facet: "pending"})
+    read.assert_not_called()

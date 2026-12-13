@@ -207,6 +207,11 @@ class Catalog:
             elif isinstance(part, DatasetCollection):
                 selected[key] = evolve(part, datasets=filter_frame(part.datasets, filters.items()))
             else:
+                pending = part.columns_requiring_finalisation.intersection(filters)
+                if pending:
+                    raise ValueError(
+                        f"Cannot filter {key.value} on columns that require finalisation: {sorted(pending)}"
+                    )
                 selected[key] = part.filtered(filters)
         return Catalog(selected)
 

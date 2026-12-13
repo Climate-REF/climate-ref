@@ -48,11 +48,13 @@ Existing providers can still use `definition.datasets["cmip6"].datasets` and imp
 `ExecutionDatasetCollection` as an alias for `Catalog`.
 
 In REF, `climate_ref.data_catalog.catalog_from_database(config, db)` loads metadata
-on demand.
+on demand. Lazy sources reject filters on fields that require file reads, such as
+`calendar` for CMIP6. Filter on these fields only once the metadata is available in a frame.
 
 `materialize()` captures the selected rows, including any inputs added by constraints.
-It does not copy data files or open them to resolve missing metadata. A YAML or JSON snapshot omits local paths and loads without
-searching for newer versions. To bind it to local files, call `offline.resolve(locate)`.
+It does not copy data files or open them to resolve missing metadata.
+A YAML or JSON snapshot omits local paths and loads without searching for newer versions.
+To bind it to local files, call `offline.resolve(locate)`.
 Supply a function taking the origin source type, dataset identifier and filename and
 returning a local `Path`. Missing files and ambiguous references raise errors.
 

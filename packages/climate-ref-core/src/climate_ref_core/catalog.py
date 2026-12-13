@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any, Protocol, Self
 
 import pandas as pd
-from attrs import field, frozen
+from attrs import evolve, field, frozen
 
 from climate_ref_core.source_types import Selector, SourceDatasetType
 
@@ -128,6 +128,13 @@ def filter_frame(df: pd.DataFrame, filters: Iterable[tuple[str, Sequence[str]]])
     return df[mask]
 
 
+def _validate_filename(name: object) -> str:
+    """Require a portable basename for both snapshot writes and local lookups."""
+    if not isinstance(name, str) or not name or name == ".." or Path(name).name != name:
+        raise ValueError(f"Invalid filename: {name!r}")
+    return name
+
+
 class Catalog:
     """Available or selected datasets, grouped by source type.
 
@@ -198,9 +205,7 @@ class Catalog:
             if not filters:
                 selected[key] = part
             elif isinstance(part, DatasetCollection):
-                selected[key] = DatasetCollection(
-                    filter_frame(part.datasets, filters.items()), part.slug_column, part.selector
-                )
+                selected[key] = evolve(part, datasets=filter_frame(part.datasets, filters.items()))
             else:
                 selected[key] = part.filtered(filters)
         return Catalog(selected)
@@ -215,12 +220,7 @@ class Catalog:
 
     def materialize(self) -> Catalog:
         """Fix exactly the selected rows without reapplying filters or opening data files."""
-        return Catalog(
-            {
-                key: DatasetCollection(part.to_pandas(), part.slug_column, part.selector)
-                for key, part in self.items()
-            }
-        )
+        return Catalog({key: evolve(part, datasets=part.to_pandas()) for key, part in self.items()})
 
     @property
     def hash(self) -> str:
@@ -281,13 +281,11 @@ class Catalog:
             for slug, name, origin in identities.itertuples(index=False, name=None):
                 if not isinstance(slug, str) or not slug:
                     raise ValueError(f"Invalid dataset identifier: {slug!r}")
-                if not isinstance(name, str) or not name or name == ".." or Path(name).name != name:
-                    raise ValueError(f"Invalid filename: {name!r}")
-                path = locate(SourceDatasetType(origin), slug, name)
+                path = locate(SourceDatasetType(origin), slug, _validate_filename(name))
                 if not path.is_file():
                     raise FileNotFoundError(path)
                 paths.append(str(path))
             if len(set(paths)) != len(paths):
                 raise ValueError(f"Ambiguous local file for {source.value}")
-            bound[source] = DatasetCollection(frame.assign(path=paths), part.slug_column, part.selector)
+            bound[source] = evolve(part, datasets=frame.assign(path=paths))
         return Catalog(bound)

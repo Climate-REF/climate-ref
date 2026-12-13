@@ -9,7 +9,7 @@ import pandas as pd
 import yaml
 from loguru import logger
 
-from climate_ref_core.catalog import Catalog, DatasetCollection
+from climate_ref_core.catalog import Catalog, DatasetCollection, _validate_filename
 from climate_ref_core.catalog_times import coerce_catalog_times
 from climate_ref_core.serialisation import TAG, from_wire, to_wire
 from climate_ref_core.source_types import Selector, SourceDatasetType
@@ -137,8 +137,7 @@ def _serialise_datasets(
         datasets_records = collection.datasets.to_dict(orient="records")
 
         # Extract paths to separate map, keeping all rows (including multi-file datasets)
-        filtered_records = []
-        for record in datasets_records:
+        for i, record in enumerate(datasets_records):
             instance_id = record.get(slug_column)
             if not isinstance(instance_id, str) or not instance_id:
                 raise ValueError(
@@ -153,38 +152,27 @@ def _serialise_datasets(
                 raise ValueError(
                     f"Dataset {instance_id!r} is missing the required 'path' field and cannot be saved"
                 )
-            if (
-                not isinstance(filename, str)
-                or not filename
-                or filename == ".."
-                or Path(filename).name != filename
-            ):
-                raise ValueError(f"Invalid filename: {filename!r}")
-            record["filename"] = filename
+            record["filename"] = _validate_filename(filename)
             if include_paths:
                 key = f"{instance_id}::{filename}"
                 if key in paths_map and paths_map[key] != str(file_path):
                     raise ValueError(f"Ambiguous file identity: {key}")
                 paths_map[key] = str(file_path)
-            # Sanitize and sort fields within each record alphabetically
-            sanitized_record = {
-                k: to_wire(v)
-                if isinstance(v, cftime.datetime)
-                and (not include_paths or not isinstance(record.get("calendar"), str))
-                else _sanitize_for_yaml(v)
-                for k, v in record.items()
+            # Replace each row as we go so we only retain one list of records.
+            tag_dates = not include_paths or not isinstance(record.get("calendar"), str)
+            datasets_records[i] = {
+                k: to_wire(v) if tag_dates and isinstance(v, cftime.datetime) else _sanitize_for_yaml(v)
+                for k, v in sorted(record.items())
             }
-            sorted_record = dict(sorted(sanitized_record.items()))
-            filtered_records.append(sorted_record)
 
         # Sort records by instance_id, then by filename for stability
         if include_paths:
-            filtered_records.sort(key=lambda r: (r.get(slug_column, ""), r.get("filename", "")))
+            datasets_records.sort(key=lambda r: (r.get(slug_column, ""), r.get("filename", "")))
 
         data[source_type.value] = {
             "slug_column": slug_column,
             "selector": collection.selector_dict(),
-            "datasets": filtered_records,
+            "datasets": datasets_records,
         }
 
         if not include_paths:

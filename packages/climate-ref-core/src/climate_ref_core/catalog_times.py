@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from functools import lru_cache
+from itertools import repeat
 from typing import Any
 
 import cftime
@@ -83,12 +84,7 @@ def parse_cftime_dates(
             logger.error(f"Failed to create cftime date from: {date_str} (calendar={cal})")
             return None
 
-    # Determine per-row calendar values
-    if isinstance(calendar, str):
-        calendars = [calendar] * len(dt_str)
-    else:
-        calendars = list(calendar)
-
+    calendars = repeat(calendar) if isinstance(calendar, str) else calendar
     return pd.Series(
         [_inner(dt, cal) for dt, cal in zip(dt_str, calendars)],
         index=dt_str.index,
@@ -106,12 +102,12 @@ def coerce_catalog_times(catalog: pd.DataFrame, *, strict: bool = False) -> pd.D
     otherwise ``"standard"``. Mutates and returns ``catalog``. In strict mode reject
     malformed stored dates so a time constraint cannot mistake them for undated files.
     """
-    if "start_time" in catalog.columns or "end_time" in catalog.columns:
-        cal = catalog["calendar"] if "calendar" in catalog.columns else "standard"
-        for column in ("start_time", "end_time"):
-            if column in catalog.columns:
-                parsed = parse_cftime_dates(catalog[column], cal)
-                if strict and (catalog[column].notna() & parsed.isna()).any():
-                    raise ValueError(f"Invalid {column} for the declared calendar")
-                catalog[column] = parsed
+    cal = catalog.get("calendar", "standard")
+    for column in ("start_time", "end_time"):
+        if column not in catalog:
+            continue
+        parsed = parse_cftime_dates(catalog[column], cal)
+        if strict and (catalog[column].notna() & parsed.isna()).any():
+            raise ValueError(f"Invalid {column} for the declared calendar")
+        catalog[column] = parsed
     return catalog

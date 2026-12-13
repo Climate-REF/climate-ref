@@ -8,6 +8,7 @@ import pandas as pd
 import pytest
 
 from climate_ref_core.catalog import Catalog, DatasetCollection
+from climate_ref_core.catalog_yaml import load_datasets_from_yaml, save_datasets_to_yaml
 from climate_ref_core.datasets import ExecutionDatasetCollection, SourceDatasetType
 
 CMIP6 = SourceDatasetType.CMIP6
@@ -90,6 +91,8 @@ def test_empty_selection(rows, tmp_path):
     assert loaded.to_pandas().empty
     assert "instance_id" in loaded.to_pandas()
     assert loaded.hash == empty.hash
+    resolved = loaded.resolve(lambda *_: pytest.fail("No file lookup for an empty catalog"))
+    assert resolved.to_pandas().empty
 
 
 def test_resolve_uses_origin_and_preserves_requested_source(tmp_path):
@@ -198,3 +201,74 @@ def test_invalid_legacy_date_cannot_silently_skip_a_time_constraint(tmp_path):
     path.write_text(json.dumps({"cmip6": {"datasets": [row]}}))
     with pytest.raises(ValueError, match="Invalid start_time"):
         Catalog.load(path)
+
+
+@pytest.mark.parametrize(
+    ("row", "error"),
+    [
+        ({"instance_id": "tas.v1"}, "Missing file identity"),
+        ({"instance_id": "tas.v1", "filename": None}, "Missing file identity"),
+        ({"instance_id": "", "filename": "tas.nc"}, "Invalid dataset identifier"),
+    ],
+)
+def test_incomplete_file_identity_is_rejected_before_lookup(row, error):
+    catalog = Catalog.from_frames({CMIP6: pd.DataFrame([row])})
+    with pytest.raises(ValueError, match=error):
+        catalog.resolve(lambda *_: pytest.fail("Unexpected lookup"))
+
+
+def test_distinct_files_cannot_resolve_to_the_same_path(tmp_path):
+    catalog = Catalog.from_frames(
+        {CMIP6: pd.DataFrame({"instance_id": ["tas.v1", "tas.v1"], "filename": ["a.nc", "b.nc"]})}
+    )
+    cache_file = tmp_path / "cache.nc"
+    cache_file.touch()
+    with pytest.raises(ValueError, match="Ambiguous local file"):
+        catalog.resolve(lambda *_: cache_file)
+
+
+def test_conflicting_local_paths_cannot_overwrite_sidecar(tmp_path, rows):
+    rows["path"] = ["/one/a.nc", "/two/a.nc", "/three/b.nc"]
+    catalog = Catalog.from_frames({CMIP6: rows})
+    sidecar = tmp_path / "paths.yaml"
+    sidecar.write_text("existing: /local/ref.nc")
+    with pytest.raises(ValueError, match="Ambiguous file identity"):
+        save_datasets_to_yaml(catalog, tmp_path / "catalog.yaml", sidecar)
+    assert sidecar.read_text() == "existing: /local/ref.nc"
+
+
+def test_legacy_path_fallback_and_file_override(tmp_path):
+    path = tmp_path / "catalog.yaml"
+    path.write_text(
+        "cmip6:\n  datasets:\n  - {instance_id: tas.v1, filename: a.nc}\n  - {instance_id: pr.v1}\n"
+    )
+    sidecar = tmp_path / "paths.yaml"
+    sidecar.write_text("tas.v1: /old.nc\ntas.v1::a.nc: /new.nc\npr.v1: /pr.nc\n")
+    catalog = load_datasets_from_yaml(path, sidecar)
+    assert catalog.to_pandas().path.tolist() == ["/new.nc", "/pr.nc"]
+
+
+@pytest.mark.parametrize("ext", ["yaml", "json"])
+def test_snapshot_with_missing_metadata_is_reusable(tmp_path, ext):
+    frame = pd.DataFrame(
+        {
+            "instance_id": ["tas.v1"],
+            "filename": ["file.nc"],
+            "units": [pd.NA],
+            "latitude": [float("nan")],
+            "date": [pd.Timestamp("2001-01-01")],
+        }
+    )
+    catalog = Catalog.from_frames({CMIP6: frame})
+    path = tmp_path / f"inputs.{ext}"
+    catalog.filter().save(path)
+    restored = Catalog.load(path)
+    assert restored.to_pandas().iloc[0].to_dict() == {
+        "instance_id": "tas.v1",
+        "filename": "file.nc",
+        "units": None,
+        "latitude": None,
+        "date": "2001-01-01 00:00:00",
+    }
+    restored.save(path)
+    assert Catalog.load(path).hash == catalog.hash

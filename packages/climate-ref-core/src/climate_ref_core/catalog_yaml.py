@@ -1,6 +1,7 @@
 """Portable REF catalog metadata and optional machine-local file bindings."""
 
 import json
+from datetime import MAXYEAR
 from pathlib import Path
 from typing import Any
 
@@ -161,7 +162,9 @@ def _serialise_datasets(
             # Replace each row as we go so we only retain one list of records.
             tag_dates = not include_paths or not isinstance(record.get("calendar"), str)
             datasets_records[i] = {
-                k: to_wire(v) if tag_dates and isinstance(v, cftime.datetime) else _sanitize_for_yaml(v)
+                k: to_wire(v)
+                if isinstance(v, cftime.datetime) and (tag_dates or not 0 <= v.year <= MAXYEAR)
+                else _sanitize_for_yaml(v)
                 for k, v in sorted(record.items())
             }
 

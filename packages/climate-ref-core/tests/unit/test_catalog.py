@@ -272,3 +272,16 @@ def test_snapshot_with_missing_metadata_is_reusable(tmp_path, ext):
     }
     restored.save(path)
     assert Catalog.load(path).hash == catalog.hash
+
+
+@pytest.mark.parametrize("year", [-1, 10000])
+def test_sidecar_preserves_dates_outside_four_digit_years(tmp_path, year):
+    date = cftime.datetime(year, 1, 1, calendar="noleap")
+    frame = pd.DataFrame(
+        [{"instance_id": "tas.v1", "path": "/tas.nc", "start_time": date, "calendar": date.calendar}]
+    )
+    path, sidecar = tmp_path / "inputs.yaml", tmp_path / "paths.yaml"
+    save_datasets_to_yaml(Catalog.from_frames({CMIP6: frame}), path, sidecar)
+    restored = load_datasets_from_yaml(path, sidecar).to_pandas()
+    assert restored.start_time.iloc[0] == date
+    assert restored.path.iloc[0] == "/tas.nc"

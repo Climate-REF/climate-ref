@@ -478,4 +478,7 @@ def test_pre_catalog_worker_payload():
     }
     definition = from_wire(json.loads(json.dumps(payload)))
     assert definition.datasets.to_pandas("cmip6").path.tolist() == ["a.nc", "b.nc"]
+    # pandas 2 normalises the "str" alias to "object" when decoding the frame.
+    for column in payload["datasets"]["cmip6"]["datasets"]["columns"]:
+        column["dtype"] = str(pd.Series([], dtype="str").dtype)
     assert json.loads(json.dumps(to_wire(definition))) == payload

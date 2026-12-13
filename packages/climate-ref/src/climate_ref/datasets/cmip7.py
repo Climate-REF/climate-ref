@@ -51,6 +51,7 @@ class CMIP7DatasetAdapter(FinaliseableDatasetAdapterMixin, DatasetAdapter):
             "standard_name",
             "long_name",
             "units",
+            "tracking_id",
             # Time metadata
             "time_units",
             "calendar",

@@ -152,6 +152,7 @@ class TestCMIP7Adapter:
 
         # These SHOULD require finalisation (only available by opening files)
         requires_finalisation = {
+            "tracking_id",
             "realm",
             "nominal_resolution",
             "standard_name",

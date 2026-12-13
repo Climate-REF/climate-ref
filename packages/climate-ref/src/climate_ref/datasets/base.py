@@ -9,10 +9,11 @@ from sqlalchemy import Select
 from sqlalchemy.orm import selectinload
 
 from climate_ref.database import Database, ModelState
-from climate_ref.datasets.utils import _is_na, _to_db_str, coerce_catalog_times, validate_path
+from climate_ref.datasets.utils import _to_db_str, validate_path
 from climate_ref.models.dataset import Dataset, DatasetFile
 from climate_ref.query.datasets import select_datasets
 from climate_ref.query.filters import DatasetFilter
+from climate_ref_core.catalog_times import _is_na, coerce_catalog_times
 from climate_ref_core.datasets import select_latest_version
 from climate_ref_core.exceptions import RefException
 

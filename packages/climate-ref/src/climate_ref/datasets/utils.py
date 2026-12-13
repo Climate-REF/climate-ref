@@ -12,15 +12,12 @@ from typing import Any
 import pandas as pd
 from loguru import logger
 
-from climate_ref_core.catalog_times import (
-    _is_na as _is_na,  # noqa: PLC0414
-)
-from climate_ref_core.catalog_times import (
-    coerce_catalog_times as coerce_catalog_times,  # noqa: PLC0414
-)
-from climate_ref_core.catalog_times import (
-    parse_cftime_dates as parse_cftime_dates,  # noqa: PLC0414
-)
+from climate_ref_core import catalog_times
+
+# Deprecated re-exports. Import from climate_ref_core.catalog_times instead.
+# Remove these aliases once downstream callers have migrated.
+coerce_catalog_times = catalog_times.coerce_catalog_times
+parse_cftime_dates = catalog_times.parse_cftime_dates
 
 
 def _to_db_str(value: Any) -> str | None:
@@ -31,7 +28,7 @@ def _to_db_str(value: Any) -> str | None:
     This is the normalised form for comparing a freshly-parsed in-memory value
     against the str loaded back from the database.
     Without it, a cross-type ``str != cftime.datetime`` comparison always evaluates True
-    and every file appears changed onre-ingest.
+    and every file appears changed on re-ingest.
     """
     if value is None:
         return None
@@ -209,7 +206,7 @@ def build_instance_id(
         parts: list[str] = []
         valid = True
         for item, val in zip(drs_items, values):
-            if _is_na(val):
+            if catalog_times._is_na(val):
                 valid = False
                 break
             parts.append(transform(item, val) if transform else str(val))
@@ -229,7 +226,7 @@ def build_instance_id(
     invalid_cols = list(drs_items) + (["path"] if "path" in datasets.columns else [])
     invalid_rows = datasets.loc[invalid_mask, invalid_cols]
     for _, row in invalid_rows.iterrows():
-        missing = [c for c in drs_items if _is_na(row[c])]
+        missing = [c for c in drs_items if catalog_times._is_na(row[c])]
         path = row.get("path", "<unknown>") if "path" in invalid_rows.columns else "<unknown>"
         logger.warning(f"Skipping {path}: missing required DRS components for instance_id: {missing}")
     return datasets.loc[~invalid_mask]

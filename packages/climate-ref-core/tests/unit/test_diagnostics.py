@@ -230,43 +230,6 @@ class TestCommandLineDiagnostic:
         assert step.used == [str(tmp_path / "in" / "tas.nc")]
         assert step.parameters == {"command": "run-diagnostic --input 'a file.nc'"}
 
-    def test_describe_run(self, mocker, tmp_path):
-        """A diagnostic adds to the run-provider step after the command, and its failure fails nothing."""
-        provider = CommandLineDiagnosticProvider("provider_name", "v0.23")
-        provider.run = mocker.Mock()
-        datasets = ExecutionDatasetCollection({})
-
-        class Described(CommandLineDiagnostic):
-            name = "Described"
-            slug = "described"
-            data_requirements = mocker.Mock()
-
-            def describe_run(self, definition, step):
-                step.tools.append("tool==1.0")
-                step.commits["tool"] = "abc123"
-
-        class Broken(Described):
-            slug = "broken"
-
-            def describe_run(self, definition, step):
-                raise RuntimeError("no log")
-
-        for diagnostic, tools in ((Described(), ["tool==1.0"]), (Broken(), [])):
-            provider.register(diagnostic)
-            definition = ExecutionDefinition(
-                diagnostic=diagnostic,
-                key="key",
-                datasets=datasets,
-                root_directory=tmp_path,
-                output_directory=tmp_path / diagnostic.slug,
-            )
-
-            diagnostic.execute(definition)
-
-            (step,) = read_step_log(definition.output_directory)
-            assert step.tools == tools
-            assert step.commits.get("tool") == ("abc123" if tools else None)
-
     def test_tool_activity(self, mocker, tmp_path):
         """A diagnostic that names its tool's run logs it as a tool activity of the run-provider step."""
         provider = CommandLineDiagnosticProvider("provider_name", "v0.23")
@@ -294,12 +257,6 @@ class TestCommandLineDiagnostic:
                 (tmp_path / "out").mkdir(parents=True, exist_ok=True)
                 return ["tool", "--run"]
 
-            def tool_activity_name(self, definition, cmd):
-                return f"tool/{cmd[1].strip('-')}"
-
-            def describe_run(self, definition, step):
-                step.parameters["described"] = "yes"
-
         diagnostic = WithTool()
         provider.register(diagnostic)
         definition = ExecutionDefinition(
@@ -317,12 +274,13 @@ class TestCommandLineDiagnostic:
         assert step.parameters == {"command": "tool --run"}
         assert (step.used, step.generated, step.tools) == ([], [], [])
         (activity,) = step.activities
-        assert activity.name == "tool/run"
+        # A command that runs no Python script is the provider's run
+        assert activity.name == f"{provider.slug}/run"
         assert activity.tools == ["tool==2.0"]
         assert activity.environment == "software:conda/tool-abc"
         assert activity.used == [str(tmp_path / "in" / "tas.nc")]
         assert activity.generated == ["plot.png"]
-        assert activity.parameters == {"described": "yes"}
+        assert activity.parameters == {}
 
     @pytest.mark.parametrize("named", [True, False])
     def test_run_command(self, mocker, tmp_path, named):
@@ -336,9 +294,7 @@ class TestCommandLineDiagnostic:
             name = "Two commands"
             slug = "two-commands"
             data_requirements = mocker.Mock()
-
-            def tool_activity_name(self, definition, cmd):
-                return "tool/run" if named else None
+            tool_packages = ("tool",) if named else ()
 
         diagnostic = TwoCommands()
         provider.register(diagnostic)
@@ -373,6 +329,36 @@ class TestCommandLineDiagnostic:
         else:
             assert step.activities == []
             assert step.generated == record.generated == ["settings.json", "result.nc"]
+
+    @pytest.mark.parametrize(
+        ("tool_packages", "cmd", "name"),
+        [
+            # Named after the first Python script, as PMP's drivers
+            (
+                ("tool",),
+                ["mean_climate_driver.py", "-p", "/params/param.py"],
+                "provider-name/mean_climate_driver",
+            ),
+            (("tool",), ["python", "/drivers/enso_driver.py", "--p", "x.py"], "provider-name/enso_driver"),
+            # The provider's run for a command without one, as ``esmvaltool run``
+            (("tool",), ["tool", "run", "--config-dir=/c", "/out/recipe.yml"], "provider-name/run"),
+            # No tool activity without tool packages
+            ((), ["tool.py"], None),
+        ],
+    )
+    def test_tool_activity_name(self, mocker, tool_packages, cmd, name):
+        provider = CommandLineDiagnosticProvider("Provider Name", "v0.23", slug="provider-name")
+
+        class Named(CommandLineDiagnostic):
+            name = "Named"
+            slug = "named"
+            data_requirements = mocker.Mock()
+
+        Named.tool_packages = tool_packages
+        diagnostic = Named()
+        provider.register(diagnostic)
+
+        assert diagnostic._tool_activity_name(cmd) == name
 
 
 class TestDiagnosticRun:

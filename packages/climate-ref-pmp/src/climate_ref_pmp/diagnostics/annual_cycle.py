@@ -1,5 +1,4 @@
 import json
-from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -26,7 +25,6 @@ from climate_ref_pmp.pmp_driver import (
     build_pmp_command,
     build_pmp_provenance,
     get_model_source_type,
-    pmp_activity_name,
     process_json_result,
 )
 
@@ -806,10 +804,6 @@ class AnnualCycle(CommandLineDiagnostic):
             provenance=build_pmp_provenance(definition, cmec_output_bundle),
             citations=PMP_CITATIONS,
         )
-
-    def tool_activity_name(self, definition: ExecutionDefinition, cmd: Sequence[str]) -> str | None:
-        """Name the run of the PMP driver ``pmp/<driver>`` (see :func:`pmp_activity_name`)."""
-        return pmp_activity_name(cmd)
 
     def execute(self, definition: ExecutionDefinition) -> None:
         """

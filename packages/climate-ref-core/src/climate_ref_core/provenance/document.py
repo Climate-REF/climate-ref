@@ -126,14 +126,9 @@ class ExecutionProvenance:
     ----------
     definition
         The execution
-    tracking_ids
-        Tracking ids of input files whose dataset row has none, by path,
-        such as those a provider's own records name (see :func:`input_file_identifiers`)
     """
 
-    def __init__(
-        self, definition: ExecutionDefinition, *, tracking_ids: Mapping[str, str] | None = None
-    ) -> None:
+    def __init__(self, definition: ExecutionDefinition) -> None:
         self.definition = definition
         self.output_directory = definition.output_directory
         self.fragment = definition.output_fragment().as_posix()
@@ -199,11 +194,11 @@ class ExecutionProvenance:
         and the hash of the input datasets (``ref:dataset_hash``).
         """
 
-        dataset_directories = self._add_definition(tracking_ids or {})
+        dataset_directories = self._add_definition()
         replacements = {
             f"{self.output_directory}/": "",
             **dataset_directories,
-            **definition.diagnostic.provider.provenance_roots(),
+            **definition.diagnostic.provider._provenance_roots(),
         }
         # Longest first, so a directory nested in another is replaced as a whole
         self._replacements = sorted(replacements.items(), key=lambda item: len(item[0]), reverse=True)
@@ -272,13 +267,19 @@ class ExecutionProvenance:
 
         The output directory is removed from paths below it and is itself replaced with ``.``,
         input dataset directories become their datasets' references, such as ``esgf:<instance_id>/``,
-        and the provider's software directories become the references of
-        [provenance_roots][climate_ref_core.providers.DiagnosticProvider.provenance_roots].
+        and the directories of the provider's software and of the REF's data registries and caches
+        become their references (see [data_roots][climate_ref_core.providers.data_roots]).
+        Longer directories are replaced first, so a directory nested in another is replaced as itself.
         """
+        output = f"{self.output_directory}/"
         for old, new in self._replacements:
-            text = text.replace(old, new)
-        # The output directory itself, as in a command line argument, after the paths below it
-        return _without_directory(text, self.output_directory)
+            if old == output:
+                # The output directory itself, as in a command line argument, goes with the paths below it,
+                # before a directory it is nested in, such as the cache directory, could replace it
+                text = _without_directory(text, self.output_directory)
+            else:
+                text = text.replace(old, new)
+        return text
 
     def reference(self, path: str) -> QualifiedName:
         """
@@ -343,7 +344,7 @@ class ExecutionProvenance:
         """
         return set(self.credited or self.ran)
 
-    def _add_definition(self, tracking_ids: Mapping[str, str]) -> dict[str, str]:
+    def _add_definition(self) -> dict[str, str]:
         """
         Add the diagnostic as the plan every step follows, and each input dataset and file.
 
@@ -378,7 +379,7 @@ class ExecutionProvenance:
         """Identifier of the diagnostic version, the plan of the REF's steps."""
 
         directories = {}
-        for found in _input_datasets(definition.datasets, tracking_ids):
+        for found in _input_datasets(definition.datasets):
             dataset = self.document.collection(
                 found.identifier,
                 [
@@ -719,7 +720,6 @@ class ExecutionProvenance:
 def build_provenance(
     definition: ExecutionDefinition,
     *,
-    tracking_ids: Mapping[str, str] | None = None,
     prepare: Callable[[list[ProvenanceStep]], None] | None = None,
     extend: Callable[[ExecutionProvenance, list[ProvenanceStep]], None] | None = None,
 ) -> ExecutionProvenance | None:
@@ -735,8 +735,6 @@ def build_provenance(
     ----------
     definition
         The execution
-    tracking_ids
-        Tracking ids of input files whose dataset row has none, by path (see :class:`ExecutionProvenance`)
     prepare
         Called with the logged steps before they are added, to adjust them,
         such as to complete the versions of the tools that ran
@@ -750,7 +748,7 @@ def build_provenance(
         The provenance, or None if it could not be built
     """
     try:
-        provenance = ExecutionProvenance(definition, tracking_ids=tracking_ids)
+        provenance = ExecutionProvenance(definition)
         steps = read_step_log(definition.output_directory)
         if prepare is not None:
             prepare(steps)

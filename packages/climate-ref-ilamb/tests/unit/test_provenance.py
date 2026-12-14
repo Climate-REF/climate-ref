@@ -48,6 +48,7 @@ from climate_ref_core.provenance import (
     ProvenanceStep,
     ToolActivity,
     current_step,
+    portable_path,
     provenance_step,
     read_step_log,
     tool_activity,
@@ -512,12 +513,14 @@ class TestReferenceCitations:
         assert reference_citations(None) == []
 
 
-def test_provenance_roots():
-    roots = provider.provenance_roots()
+def test_provenance_roots(cache_dir):
+    roots = provider._provenance_roots()
 
+    # The region masks of ilamb-regions are in the directory of ilamb, which names them
+    assert dataset_registry_manager["ilamb-regions"].abspath == dataset_registry_manager["ilamb"].abspath
     assert roots[f"{dataset_registry_manager['ilamb'].abspath}/"] == "registry:ilamb/"
     assert roots[f"{dataset_registry_manager['ilamb-test'].abspath}/"] == "registry:ilamb-test/"
-    assert "cache:ilamb-coarsened/" in roots.values()
+    assert portable_path(f"{cache_dir}/tas.nc", roots) == f"cache:{_CoarsenSpatial._CACHE_NAME}/tas.nc"
     assert f"package:{WRAPPER}/" in roots.values()
 
 

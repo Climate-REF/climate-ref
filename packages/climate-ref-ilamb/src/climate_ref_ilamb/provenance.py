@@ -45,7 +45,6 @@ from climate_ref_core.citations import (
     parse_citations,
 )
 from climate_ref_core.data import resolve_cache_dir
-from climate_ref_core.dataset_registry import dataset_registry_manager
 from climate_ref_core.datasets import ExecutionDatasetCollection, SourceDatasetType
 from climate_ref_core.diagnostics import ExecutionDefinition
 from climate_ref_core.provenance import (
@@ -74,11 +73,11 @@ from climate_ref_core.provenance import (
     portable_identifier,
     portable_path,
     ref_label,
-    registry_reference,
     software_attributes,
     software_identifier,
     utc_now,
 )
+from climate_ref_core.providers import data_roots
 
 __all__ = [
     "ILAMB_ACTIVITY",
@@ -93,7 +92,6 @@ __all__ = [
     "input_references",
     "note_cache_used",
     "reference_citations",
-    "registry_roots",
     "source_files",
     "transform_activity",
     "write_cache_provenance",
@@ -131,13 +129,6 @@ _REFERENCE_SOURCE = "Reference"
 
 _WRAPPER = "climate-ref-ilamb"
 """Name of the REF's ILAMB wrapper package."""
-
-_REGISTRY_NAMES = ("ilamb-test", "ilamb", "obs4ref")
-"""
-Registries whose files ILAMB reads as references, named in provenance by their registry keys.
-
-``ilamb-regions`` shares its directory with ``ilamb``, so its files are found under ``ilamb``.
-"""
 
 _CACHE_PROVENANCE_SUFFIX = ".prov.json"
 """Suffix added to the name of a cached file to name the PROV-JSON document of how it was made."""
@@ -189,24 +180,6 @@ def ilamb3_version() -> str:
     return f"ilamb3=={importlib.metadata.version('ilamb3')}"
 
 
-def registry_roots() -> dict[str, str]:
-    """
-    Return the directories of the registries ILAMB reads, mapped to their ``registry:`` references.
-
-    Registries that are not registered, such as ``obs4ref`` without the climate-ref application,
-    are left out.
-    Keys and values end with ``/``.
-    """
-    roots = {}
-    for name in _REGISTRY_NAMES:
-        try:
-            directory = Path(dataset_registry_manager[name].abspath)  # type: ignore[attr-defined]
-        except KeyError:
-            continue
-        roots[f"{directory}/"] = registry_reference(name)
-    return roots
-
-
 @contextmanager
 def input_references(datasets: ExecutionDatasetCollection) -> Iterator[None]:
     """
@@ -235,14 +208,17 @@ def input_references(datasets: ExecutionDatasetCollection) -> Iterator[None]:
 
 def _portable_reference(path: str) -> str | None:
     """
-    Return the ``registry:<name>/<key>`` reference of a file of an ILAMB registry, or None if it is not one.
+    Return the reference of a file of a data registry or a REF cache, or None if it is neither.
+
+    Registry files are ``registry:<name>/<key>`` and cached files ``cache:<cache>/<file>``,
+    as in the execution's document (see [data_roots][climate_ref_core.providers.data_roots]).
 
     Parameters
     ----------
     path
         Absolute path of the file
     """
-    return portable_path(path, registry_roots())
+    return portable_path(path, data_roots())
 
 
 def _source_identifier(path: str) -> QualifiedName | None:
@@ -250,7 +226,7 @@ def _source_identifier(path: str) -> QualifiedName | None:
     Return the identifier of a file that is the same on every machine, or None if there is none.
 
     Input files of the running execution (see :func:`input_references`) have the identifiers
-    the execution's document gives them, and files of an ILAMB registry are ``registry:<name>/<key>``
+    the execution's document gives them, and files of a data registry are ``registry:<name>/<key>``
     (:func:`_portable_reference`).
 
     Parameters

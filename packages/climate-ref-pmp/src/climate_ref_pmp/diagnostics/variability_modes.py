@@ -1,5 +1,5 @@
 import json
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable
 from os.path import commonprefix
 from pathlib import Path
 from typing import Any, Union
@@ -23,7 +23,6 @@ from climate_ref_pmp.pmp_driver import (
     build_pmp_command,
     build_pmp_provenance,
     get_model_source_type,
-    pmp_activity_name,
     process_json_result,
 )
 
@@ -231,10 +230,6 @@ class ExtratropicalModesOfVariability(CommandLineDiagnostic):
             )
 
     tool_packages = PMP_TOOL_PACKAGES
-
-    def tool_activity_name(self, definition: ExecutionDefinition, cmd: Sequence[str]) -> str | None:
-        """Name the run of the PMP driver ``pmp/<driver>`` (see :func:`pmp_activity_name`)."""
-        return pmp_activity_name(cmd)
 
     def build_cmd(self, definition: ExecutionDefinition) -> Iterable[str]:
         """

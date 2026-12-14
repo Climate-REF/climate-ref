@@ -418,7 +418,7 @@ def portable_path(path: str, roots: Mapping[str, str]) -> str | None:
         An absolute path
     roots
         Absolute directories, ending with ``/``, mapped to the references that replace them,
-        such as those of [provenance_roots][climate_ref_core.providers.DiagnosticProvider.provenance_roots]
+        such as those of [data_roots][climate_ref_core.providers.data_roots]
 
     Returns
     -------
@@ -508,7 +508,7 @@ def _read_tracking_id(path: str) -> str | None:
 
 
 def _file_identifier(
-    source_type: str, reference: str, path: str, tracking_id: object, tracking_ids: Mapping[str, str]
+    source_type: str, reference: str, path: str, tracking_id: object
 ) -> QualifiedName | None:
     """
     Return the identifier of an input file (see :func:`_input_datasets`).
@@ -523,29 +523,26 @@ def _file_identifier(
         Path of the file
     tracking_id
         The file's ``tracking_id`` from its dataset row, which may be missing
-    tracking_ids
-        Tracking ids of input files, by path, for files whose row has none
     """
     handle = None
     if source_type in _HANDLE_SOURCE_TYPES and reference.startswith("esgf:"):
         if not isinstance(tracking_id, str) or not tracking_id.strip():
             # Only for rows without one, so that the file is opened only when needed
-            tracking_id = tracking_ids.get(path) or _read_tracking_id(path)
+            tracking_id = _read_tracking_id(path)
         handle = _file_handle(tracking_id)
     if handle:
         return HANDLE[encode_local_name(handle)]
     return portable_identifier(f"{reference}/{Path(path).name}")
 
 
-def _input_datasets(datasets: Any, tracking_ids: Mapping[str, str] | None = None) -> list[_InputDataset]:
+def _input_datasets(datasets: Any) -> list[_InputDataset]:
     """
     Identify the input datasets of an execution and their files.
 
     A CMIP6 or CMIP7 file whose ``tracking_id`` is a handle is ``hdl:<handle>``:
     these handles are registered and name the file.
     The tracking id comes from the dataset's ``tracking_id`` column,
-    or for a row without one from ``tracking_ids``, such as those a provider read from its records,
-    or else from the file itself (:func:`_read_tracking_id`).
+    or for a row without one from the file itself (:func:`_read_tracking_id`).
     Other files, including those of obs4MIPs, whose handles are mostly not registered,
     and those whose tracking id cannot be found, such as a file missing where the result is rebuilt,
     are the dataset's reference followed by ``/<file name>``.
@@ -554,15 +551,12 @@ def _input_datasets(datasets: Any, tracking_ids: Mapping[str, str] | None = None
     ----------
     datasets
         The execution's [ExecutionDatasetCollection][climate_ref_core.datasets.ExecutionDatasetCollection]
-    tracking_ids
-        Tracking ids of input files, by path, for files whose row has none
 
     Returns
     -------
     :
         The datasets
     """
-    tracking_ids = tracking_ids or {}
     found = []
     for source_type, collection in datasets.items():
         source = str(source_type.value)
@@ -574,7 +568,7 @@ def _input_datasets(datasets: Any, tracking_ids: Mapping[str, str] | None = None
             files: dict[str, QualifiedName] = {}
             column = rows["tracking_id"] if "tracking_id" in rows else [None] * len(rows)
             for path, tracking_id in zip(rows.get("path", ()), column):
-                identifier = _file_identifier(source, reference, str(path), tracking_id, tracking_ids)
+                identifier = _file_identifier(source, reference, str(path), tracking_id)
                 if identifier is not None:  # pragma: no branch
                     files[str(path)] = identifier
             found.append(_InputDataset(source, str(slug), reference, files))

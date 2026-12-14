@@ -50,6 +50,11 @@ def resolve_cache_dir(cache_name: str) -> pathlib.Path:
     -------
         The resolved cache directory path.
     """
+    return _cache_root() / cache_name
+
+
+def _cache_root() -> pathlib.Path:
+    """Return the directory that holds the REF's caches (see :func:`resolve_cache_dir`)."""
     if env_cache_dir := os.environ.get("REF_DATASET_CACHE_DIR"):
         cache_dir = pathlib.Path(os.path.expandvars(env_cache_dir))
         try:
@@ -60,7 +65,7 @@ def resolve_cache_dir(cache_name: str) -> pathlib.Path:
     else:
         cache_dir = platformdirs.user_cache_path("climate_ref")
 
-    return cache_dir / cache_name
+    return cache_dir
 
 
 class Resource(Protocol):

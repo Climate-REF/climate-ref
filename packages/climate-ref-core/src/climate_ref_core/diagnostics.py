@@ -916,9 +916,17 @@ class CommandLineDiagnostic(Diagnostic):
     """
     Distributions of the tool the command runs, such as ``("pcmdi_metrics",)``.
 
-    Their versions and git commits are read from the environment the command runs in,
+    With tool packages, the command's run is a tool activity of its own
+    (see [tool_activity][climate_ref_core.provenance.tool_activity]),
+    associated with the tool, that used the input files and the environment and generated the outputs.
+    It is named ``<provider slug>/<script>`` after the first Python script (``*.py``) the command names,
+    without its suffix, such as ``pmp/mean_climate_driver`` for PMP's ``mean_climate_driver.py``,
+    or ``<provider slug>/run`` for a command that names none, such as ``esmvaltool/run``.
+    The tools' versions and git commits are read from the environment the command runs in,
     and the environment's snapshot lists their direct dependencies
     (see [climate_ref_core.software_environment]).
+    Without tool packages, the default, the ``run-provider`` step itself used the inputs
+    and generated the outputs.
     """
 
     def build_cmd(self, definition: ExecutionDefinition) -> Iterable[str]:
@@ -937,25 +945,27 @@ class CommandLineDiagnostic(Diagnostic):
         """
         return []
 
-    def tool_activity_name(self, definition: ExecutionDefinition, cmd: Sequence[str]) -> str | None:
+    def _tool_activity_name(self, cmd: Sequence[str]) -> str | None:
         """
-        Return the name of the tool activity that runs the command, such as ``pmp/enso_driver``.
+        Return the name of the tool activity that runs the command, or None if it runs no tool.
 
-        With a name, the ``run-provider`` step records the command,
-        and the tool's run is an activity of its own
-        (see [tool_activity][climate_ref_core.provenance.tool_activity]),
-        associated with the tool, that used the input files and the environment
-        and generated the outputs.
-        Without one, the default, the ``run-provider`` step itself used the inputs and generated the outputs.
+        See :attr:`tool_packages`.
 
         Parameters
         ----------
-        definition
-            The configuration the command runs on.
         cmd
             The command.
+
+        Returns
+        -------
+        :
+            ``<provider slug>/<script>``, the first Python script of the command without its suffix,
+            or ``<provider slug>/run`` for a command without one, or None without :attr:`tool_packages`
         """
-        return None
+        if not self.tool_packages:
+            return None
+        script = next((pathlib.PurePath(arg).stem for arg in cmd if arg.endswith(".py")), "run")
+        return f"{self.provider.slug}/{script}"
 
     def execute(self, definition: ExecutionDefinition) -> None:
         """
@@ -963,7 +973,7 @@ class CommandLineDiagnostic(Diagnostic):
 
         The command is logged as the ``run-provider`` provenance step
         (see [climate_ref_core.provenance.provenance_step]),
-        and its run as the tool activity :meth:`tool_activity_name` names, if any,
+        and with :attr:`tool_packages` its run as a tool activity of the step,
         which used every input file and the environment the provider runs commands in.
 
         Parameters
@@ -984,15 +994,14 @@ class CommandLineDiagnostic(Diagnostic):
         generated: Sequence[str] = (),
     ) -> ActivityRecord:
         """
-        Run a command as a REF step, with its run as the tool activity :meth:`tool_activity_name` names.
+        Run a command as a REF step, with its run as a tool activity of the step (see :attr:`tool_packages`).
 
         The step (see [climate_ref_core.provenance.provenance_step]) records the command
         as its ``command`` parameter and generated ``generated``, such as files the REF wrote for the command.
         The tool activity used ``used`` and the environment the provider runs commands in,
         with the versions and commits of :attr:`tool_packages`,
         and generated every file the command wrote, unless :attr:`provenance_tracks_outputs` is False.
-        Without a name the step itself used ``used`` and generated what the command wrote.
-        :meth:`describe_run` is then called with the activity, or the step.
+        Without tool packages the step itself used ``used`` and generated what the command wrote.
 
         Parameters
         ----------
@@ -1014,7 +1023,7 @@ class CommandLineDiagnostic(Diagnostic):
             The tool activity, or the step without one, once its block ended,
             so that its paths are relative to the output directory.
         """
-        name = self.tool_activity_name(definition, cmd)
+        name = self._tool_activity_name(cmd)
         with provenance_step(
             definition,
             step_name,
@@ -1026,7 +1035,6 @@ class CommandLineDiagnostic(Diagnostic):
             if name is None:
                 step.used = list(used)
                 self.provider.run(cmd)
-                self._describe_run(definition, step)
                 return step
             with tool_activity(
                 definition,
@@ -1038,32 +1046,4 @@ class CommandLineDiagnostic(Diagnostic):
             ) as activity:
                 activity.used = list(used)
                 self.provider.run(cmd)
-                self._describe_run(definition, activity)
         return activity
-
-    def _describe_run(self, definition: ExecutionDefinition, activity: ActivityRecord) -> None:
-        try:
-            self.describe_run(definition, activity)
-        except Exception:
-            log_provenance_failure(f"Could not describe the run of {definition.execution_slug()!r}")
-
-    def describe_run(self, definition: ExecutionDefinition, step: ActivityRecord) -> None:
-        """
-        Add what only the finished command tells to its provenance.
-
-        Called by :meth:`execute` after the command succeeded, while the activity is open,
-        with the tool activity, or with the ``run-provider`` step when there is none,
-        for example to record the tools the command ran
-        ([ActivityRecord.tools][climate_ref_core.provenance.ActivityRecord.tools])
-        and the commits they were installed from
-        ([ActivityRecord.commits][climate_ref_core.provenance.ActivityRecord.commits]).
-        A failure is logged and does not fail the execution.
-        The default implementation does nothing.
-
-        Parameters
-        ----------
-        definition
-            The configuration the command ran on.
-        step
-            The tool activity, or the ``run-provider`` step.
-        """

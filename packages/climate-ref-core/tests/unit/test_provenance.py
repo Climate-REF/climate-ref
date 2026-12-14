@@ -28,8 +28,10 @@ from prov.model import (
 )
 from rdflib import Graph
 
+from climate_ref_core import providers
 from climate_ref_core.citations import CITATIONS_FILE, read_citations
 from climate_ref_core.citations import SOFTWARE as SOFTWARE_KIND
+from climate_ref_core.dataset_registry import dataset_registry_manager
 from climate_ref_core.datasets import DatasetCollection, ExecutionDatasetCollection, SourceDatasetType
 from climate_ref_core.diagnostics import DataRequirement, Diagnostic, ExecutionDefinition
 from climate_ref_core.diagnostics import ExecutionResult as Result
@@ -108,7 +110,7 @@ from climate_ref_core.provenance.vocabulary import (
     _TIME_PLACEHOLDER,
     _UUID_PLACEHOLDER,
 )
-from climate_ref_core.providers import CondaDiagnosticProvider, DiagnosticProvider
+from climate_ref_core.providers import CondaDiagnosticProvider, DiagnosticProvider, data_roots
 from climate_ref_core.pycmec.metric import CMECMetric
 from climate_ref_core.pycmec.output import CMECOutput, OutputCV
 from climate_ref_core.software_environment import ENVIRONMENT_FILE, SoftwareEnvironment
@@ -482,7 +484,6 @@ class TestExecutionProvenance:
                     {"instance_id": "CMIP6.a", "path": "/data/a/without.nc", "tracking_id": None},
                     # Not a handle
                     {"instance_id": "CMIP6.a", "path": "/data/a/uuid.nc", "tracking_id": "d71226cc"},
-                    {"instance_id": "CMIP6.a", "path": "/data/a/from_tool.nc", "tracking_id": None},
                 ],
                 SourceDatasetType.obs4REF: [
                     {"instance_id": "obs4REF.GPCP", "path": "/registry/pr.nc", "tracking_id": "hdl:21.1/x"},
@@ -502,15 +503,12 @@ class TestExecutionProvenance:
             },
         )
 
-        provenance = ExecutionProvenance(
-            definition, tracking_ids={"/data/a/from_tool.nc": "hdl:21.14100/tool"}
-        )
+        provenance = ExecutionProvenance(definition)
 
         assert provenance.input_files == {
             "/data/a/with_handle.nc": HANDLE[handle],
             "/data/a/without.nc": ESGF["CMIP6.a/without.nc"],
             "/data/a/uuid.nc": ESGF["CMIP6.a/uuid.nc"],
-            "/data/a/from_tool.nc": HANDLE["21.14100/tool"],
             # Only CMIP6 and CMIP7 files are named by their handle: obs4MIPs handles are mostly not registered
             "/registry/pr.nc": REGISTRY["obs4ref/obs4REF.GPCP/pr.nc"],
             "/esgf/ta.nc": ESGF["obs4MIPs.AIRS/ta.nc"],
@@ -568,25 +566,21 @@ class TestExecutionProvenance:
         assert ExecutionProvenance(definition).input_files == identifiers_
 
     def test_tracking_id_of_the_row_is_not_read_again(self, definition, tmp_path, mocker):
-        """A row with a tracking id, or a tool's tracking id, keeps the file closed."""
+        """A row with a tracking id keeps the file closed."""
         path = _netcdf(tmp_path / "tas.nc", tracking_id="hdl:21.14100/from-file")
         definition = _definition_with(
             definition,
             {
                 SourceDatasetType.CMIP6: [
                     {"instance_id": "CMIP6.a", "path": str(path), "tracking_id": "hdl:21.14100/row"},
-                    {"instance_id": "CMIP6.a", "path": "/data/tool.nc", "tracking_id": None},
                 ]
             },
         )
         read = mocker.patch.object(identifiers, "_read_tracking_id")
 
-        provenance = ExecutionProvenance(definition, tracking_ids={"/data/tool.nc": "hdl:21.14100/tool"})
+        provenance = ExecutionProvenance(definition)
 
-        assert provenance.input_files == {
-            str(path): HANDLE["21.14100/row"],
-            "/data/tool.nc": HANDLE["21.14100/tool"],
-        }
+        assert provenance.input_files == {str(path): HANDLE["21.14100/row"]}
         read.assert_not_called()
 
     def test_read_tracking_id(self, tmp_path):
@@ -1078,14 +1072,14 @@ class TestExecutionProvenance:
 
 class TestProvenanceRoots:
     def test_default_maps_package_directory(self, provider):
-        roots = provider.provenance_roots()
+        roots = provider._provenance_roots()
 
         # The provider is a DiagnosticProvider, so its package is the one of its diagnostics
-        assert roots == {f"{PACKAGE_DIRECTORY}/": f"package:{provider_agent(provider)}/"}
+        assert roots == {**data_roots(), f"{PACKAGE_DIRECTORY}/": f"package:{provider_agent(provider)}/"}
 
     def test_core_provider_without_diagnostics_has_no_package(self):
         # Its class is defined in climate-ref-core, and no diagnostic names its package
-        assert DiagnosticProvider("Empty", "2.0").provenance_roots() == {}
+        assert DiagnosticProvider("Empty", "2.0")._provenance_roots() == data_roots()
 
     def test_provider_class_defines_package(self):
         class PackagedProvider(DiagnosticProvider):
@@ -1093,17 +1087,83 @@ class TestProvenanceRoots:
 
         PackagedProvider.__module__ = "email.mime.text"
 
-        roots = PackagedProvider("Packaged", "2.0").provenance_roots()
+        roots = PackagedProvider("Packaged", "2.0")._provenance_roots()
 
-        assert roots == {f"{PACKAGE_DIRECTORY}/": "package:climate-ref-packaged==2.0/"}
+        assert roots == {**data_roots(), f"{PACKAGE_DIRECTORY}/": "package:climate-ref-packaged==2.0/"}
 
     def test_conda_adds_environment_root(self, tmp_path):
         provider = CondaDiagnosticProvider("Conda", "2.0")
         provider.prefix = tmp_path / "software" / "conda"
 
-        roots = provider.provenance_roots()
+        roots = provider._provenance_roots()
 
-        assert roots == {f"{tmp_path}/software/conda/": "software:conda/"}
+        assert roots == {**data_roots(), f"{tmp_path}/software/conda/": "software:conda/"}
+
+
+class TestDataRoots:
+    @pytest.fixture
+    def registries(self, tmp_path, mocker, monkeypatch):
+        """Registries in a cache directory of their own, two of which share a directory."""
+        monkeypatch.setenv("REF_DATASET_CACHE_DIR", str(tmp_path / "cache"))
+        directories = {
+            "masks": tmp_path / "cache" / "shared",
+            "shared": tmp_path / "cache" / "shared",
+            "versioned": tmp_path / "cache" / "versioned" / "v1",
+        }
+        manager = mocker.patch.object(providers, "dataset_registry_manager")
+        manager.keys.return_value = list(directories)
+        manager.__getitem__.side_effect = lambda name: mocker.Mock(abspath=directories[name])
+        return tmp_path / "cache"
+
+    def test_registries_and_caches(self, registries):
+        assert data_roots() == {
+            f"{registries}/": "cache:",
+            # Of registries sharing a directory, the name that sorts first names it
+            f"{registries}/shared/": "registry:masks/",
+            f"{registries}/versioned/v1/": "registry:versioned/",
+        }
+
+    def test_files_are_named_by_registry_key_or_cache(self, registries):
+        roots = data_roots()
+
+        assert portable_path(f"{registries}/shared/a/b.nc", roots) == "registry:masks/a/b.nc"
+        assert portable_path(f"{registries}/versioned/v1/c.nc", roots) == "registry:versioned/c.nc"
+        assert portable_path(f"{registries}/coarsened/x.nc", roots) == "cache:coarsened/x.nc"
+        assert (
+            portable_identifier(portable_path(f"{registries}/coarsened/x.nc", roots))
+            == CACHE["coarsened/x.nc"]
+        )
+        assert portable_path("/elsewhere/x.nc", roots) is None
+
+    def test_registered_registries(self):
+        roots = data_roots()
+
+        for name in dataset_registry_manager.keys():
+            directory = f"{dataset_registry_manager[name].abspath}/"
+            sharing = [
+                other
+                for other in dataset_registry_manager.keys()
+                if f"{dataset_registry_manager[other].abspath}/" == directory
+            ]
+            assert roots[directory] == f"registry:{min(sharing)}/"
+
+    def test_output_directory_in_the_cache(self, tmp_path, provider, monkeypatch):
+        """The output directory is removed before the cache directory it is in could replace it."""
+        monkeypatch.setenv("REF_DATASET_CACHE_DIR", str(tmp_path))
+        output = tmp_path / "scratch" / "out"
+        definition = ExecutionDefinition(
+            diagnostic=provider.get("provenance-test"),
+            key="key",
+            datasets=ExecutionDatasetCollection({}),
+            root_directory=tmp_path / "scratch",
+            output_directory=output,
+        )
+
+        provenance = ExecutionProvenance(definition)
+
+        assert provenance.relative(f"--out {output} --file {output}/a.nc --cached {tmp_path}/c/x.nc") == (
+            "--out . --file a.nc --cached cache:c/x.nc"
+        )
 
 
 def _bundles(output_directory, plots=("plot.png",)):
@@ -1860,14 +1920,6 @@ class TestBuildProvenance:
         assert set(provenance.steps) == {"run"}
         assert "tool==2.0" in provenance.ran
         assert _types(provenance.document, provenance.id("extra.nc")) == {FIGURE}
-
-    def test_tracking_ids_name_the_input_files(self, definition, input_dir):
-        path = str(input_dir / "CMIP6.tas" / "tas.nc")
-
-        provenance = build_provenance(definition, tracking_ids={path: "hdl:21.14100/abc"})
-
-        assert provenance is not None
-        assert provenance.input_files[path] == HANDLE["21.14100/abc"]
 
     def test_failure_gives_none(self, definition, caplog):
         def extend(provenance, steps):

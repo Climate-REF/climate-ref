@@ -37,7 +37,9 @@ _PMP_SOFTWARE = "pcmdi_metrics"
 
 PMP_TOOL_PACKAGES = (_PMP_SOFTWARE,)
 """
-The tools PMP's commands run, whose versions, commits and dependencies the environment's snapshot records
+The tools PMP's commands run, whose versions, commits and dependencies the environment's snapshot records.
+
+With them, each command's run is the tool activity ``pmp/<driver>``, named after the driver script it runs
 (see [tool_packages][climate_ref_core.diagnostics.CommandLineDiagnostic.tool_packages]).
 """
 
@@ -201,27 +203,6 @@ def _pmp_versions(pmp_provenance: Mapping[str, Any] | None) -> tuple[str | None,
     return versions.pop(_PMP_PACKAGE_KEY, None), dict(sorted(versions.items()))
 
 
-def pmp_activity_name(cmd: Sequence[str]) -> str:
-    """
-    Return the name of the tool activity that runs a PMP driver, ``pmp/<driver>``.
-
-    The driver is the first Python script in the command, such as ``mean_climate_driver.py``,
-    or ``enso_driver.py`` in ``python <path>/enso_driver.py ...``.
-
-    Parameters
-    ----------
-    cmd
-        The command
-
-    Returns
-    -------
-    :
-        ``pmp/`` followed by the driver's name without its suffix, such as ``pmp/mean_climate_driver``
-    """
-    driver = next((arg for arg in cmd if arg.endswith(".py")), cmd[0] if cmd else "driver")
-    return f"{_PMP_ACTIVITY_PREFIX}{pathlib.PurePath(driver).stem}"
-
-
 def _has_version(tools: Sequence[str]) -> bool:
     """Whether the tools name a version of PMP, which regression capture may have redacted."""
     return any(
@@ -237,8 +218,9 @@ def build_pmp_provenance(
     Build the provenance of a PMP execution, crediting the version of PMP that ran.
 
     The document holds the steps in the step log.
-    Each REF step that runs a PMP command made one ``pmp/<driver>`` tool activity
-    (see :func:`pmp_activity_name`), associated with ``pcmdi_metrics==<version>``:
+    Each REF step that runs a PMP command made one ``pmp/<driver>`` tool activity,
+    named after the driver script (see :data:`PMP_TOOL_PACKAGES`),
+    associated with ``pcmdi_metrics==<version>``:
     the version the environment's snapshot found when the command ran,
     or else the one in PMP's own provenance block (see :func:`_pmp_versions`).
     The versions of the libraries PMP reports, by name, are the attribute ``ref:dependencies``

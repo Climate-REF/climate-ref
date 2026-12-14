@@ -11,7 +11,7 @@ from climate_ref_pmp import provider as pmp_provider
 from climate_ref_pmp.diagnostics import ENSO, AnnualCycle, ExtratropicalModesOfVariability
 from climate_ref_pmp.diagnostics import annual_cycle as annual_cycle_module
 from climate_ref_pmp.diagnostics import enso as enso_module
-from climate_ref_pmp.pmp_driver import PMP_CITATIONS, _pmp_versions, build_pmp_provenance, pmp_activity_name
+from climate_ref_pmp.pmp_driver import PMP_CITATIONS, _pmp_versions, build_pmp_provenance
 
 from climate_ref.solver import solve_executions
 from climate_ref_core.citations import CITATIONS_FILE, METHOD, read_citations
@@ -464,16 +464,18 @@ def test_enso_citations(mocker, solved_definition_factory):
 
 
 def test_provenance_roots_name_the_climatology_registry():
-    roots = pmp_provider.provenance_roots()
+    roots = pmp_provider._provenance_roots()
     data_root = dataset_registry_manager["pmp-climatology"].abspath
     assert roots[f"{data_root}/"] == "registry:pmp-climatology/"
     assert roots[f"{Path(annual_cycle_module.__file__).parents[1]}/"] == f"package:{AGENT}/"
 
 
-def test_pmp_activity_name():
-    assert pmp_activity_name(["mean_climate_driver.py", "-p", "x.py"]) == "pmp/mean_climate_driver"
-    assert pmp_activity_name(["python", "/pkg/drivers/enso_driver.py", "-p"]) == "pmp/enso_driver"
-    assert pmp_activity_name(["run"]) == "pmp/run"
+@pytest.mark.parametrize("diagnostic", pmp_provider.diagnostics(), ids=lambda diagnostic: diagnostic.slug)
+def test_driver_runs_are_named_after_the_driver(diagnostic):
+    name = diagnostic._tool_activity_name
+
+    assert name(["mean_climate_driver.py", "-p", "x.py"]) == "pmp/mean_climate_driver"
+    assert name(["python", "/pkg/drivers/enso_driver.py", "-p"]) == "pmp/enso_driver"
 
 
 @pytest.mark.parametrize("logged", [[], ["pcmdi_metrics==<VERSION>"], ["pcmdi_metrics==3.9.2"]])

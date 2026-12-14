@@ -2,7 +2,7 @@ import copy
 import fnmatch
 import shutil
 from abc import abstractmethod
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any, ClassVar
 
@@ -27,7 +27,6 @@ from climate_ref_core.diagnostics import (
 from climate_ref_core.metric_values.typing import MetricValueKind, SeriesMetricValue
 from climate_ref_core.provenance import (
     STEP_LOG,
-    ActivityRecord,
     ExecutionProvenance,
     ProvenanceStep,
     build_provenance,
@@ -35,7 +34,6 @@ from climate_ref_core.provenance import (
     provenance_step,
     provider_agent,
     registry_reference,
-    software_name,
 )
 from climate_ref_core.pycmec.metric import CMECMetric, MetricCV
 from climate_ref_core.pycmec.output import CMECOutput, OutputCV
@@ -49,15 +47,11 @@ from climate_ref_esmvaltool.provenance import (
     PROVENANCE_GLOBS,
     REFERENCE_DATA_DIR,
     import_esmvaltool_provenance,
-    native_tracking_ids,
     read_esmvaltool_citations,
     read_esmvaltool_provenance,
-    read_esmvaltool_versions,
     staged_file_table,
 )
 from climate_ref_esmvaltool.recipe import (
-    _ESMVALCORE_COMMIT,
-    _ESMVALTOOL_COMMIT,
     _RECIPES_REGISTRY_NAME,
     fix_annual_statistics_keep_year,
     load_recipe,
@@ -354,44 +348,6 @@ class ESMValToolDiagnostic(CommandLineDiagnostic):
                 file.write(recipe_txt)
             step.generated.append(str(recipe_path))
         return recipe_path
-
-    def tool_activity_name(self, definition: ExecutionDefinition, cmd: Sequence[str]) -> str | None:
-        """
-        Name ESMValTool's run of the recipe ``esmvaltool/run``.
-
-        ESMValTool's own records of the run are renamed to the same activity on import
-        (see [climate_ref_esmvaltool.provenance.ESMVALTOOL_RUN]).
-        """
-        return ESMVALTOOL_RUN
-
-    def describe_run(self, definition: ExecutionDefinition, step: ActivityRecord) -> None:
-        """
-        Record the ESMValTool and ESMValCore that the run used on its ``esmvaltool/run`` tool activity.
-
-        Both are installed from pinned git commits (see [climate_ref_esmvaltool.recipe]),
-        which are recorded as the activity's
-        [commits][climate_ref_core.provenance.ActivityRecord.commits].
-        Their versions are those the run's log states
-        ([read_esmvaltool_versions][climate_ref_esmvaltool.provenance.read_esmvaltool_versions]),
-        or else those installed in the environment;
-        a tool whose version neither states is left out of the activity's tools,
-        and its commit is still recorded.
-
-        Parameters
-        ----------
-        definition
-            A description of the information needed for this execution of the diagnostic
-        step
-            The ``esmvaltool/run`` tool activity
-        """
-        sessions = sorted(path for path in definition.to_output_path("executions").glob("*") if path.is_dir())
-        versions = read_esmvaltool_versions(sessions[-1]) if sessions else {}
-        step.commits = {**step.commits, ESMVALTOOL: _ESMVALTOOL_COMMIT, ESMVALCORE: _ESMVALCORE_COMMIT}
-        tools = {software_name(tool): tool for tool in step.tools if "==" in tool}
-        tools.update(
-            {name: f"{name}=={versions[name]}" for name in (ESMVALTOOL, ESMVALCORE) if name in versions}
-        )
-        step.tools = list(tools.values())
 
     @staticmethod
     def _reference_data_root(definition: ExecutionDefinition) -> Path:
@@ -696,8 +652,9 @@ class ESMValToolDiagnostic(CommandLineDiagnostic):
         ([staged_file_table][climate_ref_esmvaltool.provenance.staged_file_table]),
         and a ``build-result`` step that used every output the bundle names
         and derives the series bundle from the files the series were extracted from.
-        Input files whose dataset row has no ``tracking_id`` take the one ESMValTool recorded
-        ([native_tracking_ids][climate_ref_esmvaltool.provenance.native_tracking_ids]).
+        Tools the ``esmvaltool/run`` activity logged without a version, as when the environment
+        could not be described, are left out of it: the import credits the versions the run's log
+        or ESMValTool's records state.
 
         Parameters
         ----------
@@ -716,23 +673,21 @@ class ESMValToolDiagnostic(CommandLineDiagnostic):
             The provenance, or None if it could not be built,
             so that the default document is written and the execution does not fail
         """
-        try:
-            # Read before the document is made, so that the input files' identifiers can use
-            # the tracking ids ESMValTool recorded
-            native = read_esmvaltool_provenance(result_dir)
-            staged = staged_file_table(definition, native)
-            tracking_ids = native_tracking_ids(definition, native, staged) if native is not None else None
-        except Exception:
-            log_provenance_failure(
-                f"Could not build the ESMValTool provenance in {definition.output_directory}, "
-                "writing the default document instead"
-            )
-            return None
+
+        def prepare(steps: list[ProvenanceStep]) -> None:
+            # Without a snapshot of the environment the run's tools have no versions:
+            # the import credits those the run's log or ESMValTool's records state instead
+            for step in steps:
+                for activity in step.activities:
+                    if activity.name == ESMVALTOOL_RUN:
+                        activity.tools = [tool for tool in activity.tools if "==" in tool]
 
         def extend(provenance: ExecutionProvenance, steps: list[ProvenanceStep]) -> None:
+            native = read_esmvaltool_provenance(result_dir)
             if native is None:
                 logger.info(f"No ESMValTool provenance documents found in {result_dir}")
             else:
+                staged = staged_file_table(definition, native)
                 import_esmvaltool_provenance(provenance, native, staged, session_dir=result_dir)
             provenance.add_build_step(
                 output_bundle,
@@ -741,7 +696,7 @@ class ESMValToolDiagnostic(CommandLineDiagnostic):
                 [(SERIES_FILENAME, source) for source in dict.fromkeys(series_sources)],
             )
 
-        return build_provenance(definition, tracking_ids=tracking_ids, extend=extend)
+        return build_provenance(definition, prepare=prepare, extend=extend)
 
     def _extract_series_from_file(
         self,

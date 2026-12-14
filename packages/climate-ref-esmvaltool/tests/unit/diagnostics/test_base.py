@@ -40,6 +40,7 @@ from climate_ref_core.provenance import (
 from climate_ref_core.pycmec.controlled_vocabulary import CV
 from climate_ref_core.pycmec.output import OutputCV
 from climate_ref_core.regression import copy_native_outputs
+from climate_ref_core.software_environment import SoftwareEnvironment
 
 
 @pytest.fixture
@@ -900,6 +901,16 @@ def test_provenance_document(mocker, tmp_path, metric_definition, series_diagnos
         paths.update(_write_esmvaltool_run(definition))
 
     mocker.patch.object(climate_ref_esmvaltool.provider, "run", side_effect=run)
+    # The environment's snapshot finds the versions and the commits pip installed them from,
+    # as the provider installs both from pinned git commits
+    environment = SoftwareEnvironment(
+        reference="software:conda/esmvaltool-abc",
+        platform="linux-64",
+        python="3.13",
+        packages={"ESMValTool": _ESMVALTOOL_VERSION, "esmvalcore": _RECORDED_VERSION},
+        commits={ESMVALTOOL: _ESMVALTOOL_COMMIT, ESMVALCORE: _ESMVALCORE_COMMIT},
+    )
+    mocker.patch.object(climate_ref_esmvaltool.provider, "software_environment", return_value=environment)
     build_provenance = mocker.spy(ESMValToolDiagnostic, "_build_provenance")
 
     series_diagnostic.execute(definition)
@@ -944,7 +955,7 @@ def test_provenance_document(mocker, tmp_path, metric_definition, series_diagnos
     assert str(provenance.id(f"executions/{_SESSION}/plots/diag/script1/out.png")) not in explained
 
     document = json.loads(definition.to_output_path(PROVENANCE_DOCUMENT).read_text(encoding="utf-8"))
-    # The versions are those the run's log states, and the commits those the wrapper pins
+    # The versions and commits are those of the environment's snapshot
     agents = _assert_run_follows_the_plan(
         definition, document, esmvaltool=_ESMVALTOOL_VERSION, esmvalcore=_RECORDED_VERSION, commits=True
     )
@@ -965,6 +976,7 @@ def test_provenance_document(mocker, tmp_path, metric_definition, series_diagnos
     assert steps["run-provider"].tools == []
     # The run-provider step's tool activity ran ESMValTool and ESMValCore, installed from the pinned commits
     (esmvaltool_run,) = steps["run-provider"].activities
+    assert esmvaltool_run.environment == environment.reference
     assert esmvaltool_run.name == ESMVALTOOL_RUN
     assert esmvaltool_run.tools == [
         f"esmvaltool=={_ESMVALTOOL_VERSION}",
@@ -1184,13 +1196,14 @@ def test_provenance_document_from_a_future_esmvaltool(mocker, tmp_path, metric_d
     assert tasks["diag/script1"] in explained
 
     document = json.loads(definition.to_output_path(PROVENANCE_DOCUMENT).read_text(encoding="utf-8"))
-    # The versions are those ESMValTool's software agents state, with the commits the wrapper logged
+    # The versions are those ESMValTool's software agents state;
+    # without a snapshot of the environment the run logged no commits, so none are claimed
     _assert_run_follows_the_plan(
         definition,
         document,
         esmvaltool=_ESMVALTOOL_VERSION,
         esmvalcore=_RECORDED_VERSION,
-        commits=True,
+        commits=False,
         run=run_id,
         tasks=tasks,
     )

@@ -31,7 +31,8 @@ from attrs import evolve, frozen
 from loguru import logger
 
 from climate_ref_core.constraints import IgnoreFacets
-from climate_ref_core.data import DataResourceError
+from climate_ref_core.data import DataResourceError, _cache_root
+from climate_ref_core.dataset_registry import dataset_registry_manager
 from climate_ref_core.datasets import SourceDatasetType
 from climate_ref_core.diagnostics import Diagnostic
 from climate_ref_core.exceptions import (
@@ -40,7 +41,12 @@ from climate_ref_core.exceptions import (
     InvalidProviderException,
 )
 from climate_ref_core.logging import execution_log_only
-from climate_ref_core.provenance import package_reference, provider_agent
+from climate_ref_core.provenance import (
+    CACHE_REFERENCE,
+    package_reference,
+    provider_agent,
+    registry_reference,
+)
 from climate_ref_core.software_environment import SoftwareEnvironment, conda_environment, python_environment
 
 
@@ -72,6 +78,36 @@ class DataIngestRequest:
 
     path: Path
     """Directory containing the files to ingest"""
+
+
+def data_roots() -> dict[str, str]:
+    """
+    Return the directories of the REF's data registries and caches, mapped to their portable references.
+
+    The directory of each registry of `climate_ref_core.dataset_registry.dataset_registry_manager`
+    is ``registry:<name>/``.
+    Registries that share a directory are named by the name that sorts first,
+    so the region masks of ``ilamb-regions``, which shares the directory of ``ilamb``,
+    are ``registry:ilamb/<key>``.
+    The directory holding the REF's caches (see [climate_ref_core.data.resolve_cache_dir])
+    is ``cache:``, so a file in the cache ``<cache>`` is ``cache:<cache>/<file>``
+    (see [climate_ref_core.provenance.cache_reference]);
+    the registries in it are longer, so they are matched first.
+    Keys end with ``/``, and so do the references, except ``cache:``.
+
+    Returns
+    -------
+    :
+        Absolute directories mapped to ``registry:`` and ``cache:`` references,
+        for [ExecutionProvenance][climate_ref_core.provenance.ExecutionProvenance]
+        and [portable_path][climate_ref_core.provenance.portable_path]
+    """
+    roots = {f"{_cache_root()}/": CACHE_REFERENCE}
+    for name in sorted(dataset_registry_manager.keys(), reverse=True):
+        # In reverse, so that of registries sharing a directory the name sorting first is kept
+        directory = dataset_registry_manager[name].abspath  # type: ignore[attr-defined]
+        roots[f"{directory}/"] = registry_reference(name)
+    return roots
 
 
 class DiagnosticProvider:
@@ -396,28 +432,27 @@ class DiagnosticProvider:
             return None
         return Path(filename).parent
 
-    def provenance_roots(self) -> dict[str, str]:
+    def _provenance_roots(self) -> dict[str, str]:
         """
-        Absolute directories of this provider's software, mapped to portable references.
+        Absolute directories of this provider's software and of the REF's data, mapped to portable references.
 
         Provenance documents replace these directories in every path they record,
         so that no path of the machine that ran an execution leaks into them.
         Keys and values end with ``/``.
 
-        The default maps the directory of the provider's Python package to
-        ``package:<wrapper>==<version>/`` (see [climate_ref_core.provenance.provider_agent]).
-        Override this to add directories such as a data registry,
-        and keep the directories of the parent class.
+        These are the directory of the provider's Python package, as ``package:<wrapper>==<version>/``
+        (see [climate_ref_core.provenance.provider_agent]), and the directories of :func:`data_roots`.
 
         Returns
         -------
         :
-            Absolute directories mapped to ``registry:``, ``package:`` or ``software:`` references
+            Absolute directories mapped to ``registry:``, ``cache:``, ``package:`` or ``software:`` references
         """
+        roots = data_roots()
         directory = self._package_directory()
-        if directory is None:
-            return {}
-        return {f"{directory}/": package_reference(provider_agent(self))}
+        if directory is not None:
+            roots[f"{directory}/"] = package_reference(provider_agent(self))
+        return roots
 
     def software_environment(self, tools: Sequence[str] = ()) -> SoftwareEnvironment | None:
         """
@@ -744,14 +779,14 @@ class CondaDiagnosticProvider(CommandLineDiagnosticProvider):
         super().configure(config)
         self.prefix = config.paths.software / "conda"
 
-    def provenance_roots(self) -> dict[str, str]:
+    def _provenance_roots(self) -> dict[str, str]:
         """
-        Absolute directories of this provider's software, mapped to portable references.
+        Absolute directories of this provider's software and of the REF's data, mapped to portable references.
 
         Adds the root of the conda environments, once configured, as ``software:conda/``
-        to the directories of :meth:`DiagnosticProvider.provenance_roots`.
+        to the directories of :meth:`DiagnosticProvider._provenance_roots`.
         """
-        roots = super().provenance_roots()
+        roots = super()._provenance_roots()
         if self._prefix is not None:
             roots[f"{self._prefix}/"] = "software:conda/"
         return roots

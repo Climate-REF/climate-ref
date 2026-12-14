@@ -18,7 +18,6 @@ from climate_ref_esmvaltool.provenance import (
     _staged_input_links,
     _staged_inputs,
     import_esmvaltool_provenance,
-    native_tracking_ids,
     read_esmvaltool_provenance,
     read_esmvaltool_versions,
     staged_file_table,
@@ -239,43 +238,6 @@ def test_staged_files_are_renamed_to_the_input_files(metric_definition):
     assert record.get_attribute(PROV_TYPE) == set()
     explained = {record.identifier for record in lineage(document, provenance.id("out.nc")).get_records()}
     assert {cmip6, ESGF[encode_local_name(frame["instance_id"].iloc[0])]} <= explained
-
-
-def test_tracking_ids_from_esmvaltool(metric_definition):
-    """A file whose row has no tracking id takes the one ESMValTool recorded, before identifiers are made."""
-    definition = attrs.evolve(metric_definition, datasets=_datasets())
-    links = {path: link for link, path in _staged_input_links(definition.datasets).items()}
-    native = _native(
-        definition.output_directory, links["/data/cmip6/tas_1.nc"], tracking_id="hdl:21.14100/abc"
-    )
-    staged = staged_file_table(definition, native)
-
-    tracking_ids = native_tracking_ids(definition, native, staged)
-    provenance = ExecutionProvenance(definition, tracking_ids=tracking_ids)
-    import_esmvaltool_provenance(provenance, native, staged)
-
-    assert tracking_ids == {"/data/cmip6/tas_1.nc": "hdl:21.14100/abc"}
-    assert provenance.input_files["/data/cmip6/tas_1.nc"] == HANDLE["21.14100/abc"]
-    assert HANDLE["21.14100/abc"] in {record.identifier for record in provenance.document.get_records()}
-
-
-def test_tracking_ids_from_esmvaltool_name_only_cmip_files(metric_definition):
-    """An obs4MIPs file keeps its ESGF identifier, whatever tracking id ESMValTool recorded."""
-    definition = attrs.evolve(metric_definition, datasets=_datasets())
-    links = {path: link for link, path in _staged_input_links(definition.datasets).items()}
-    native = _native(
-        definition.output_directory, links["/data/obs4mips/ta_1.nc"], tracking_id="hdl:21.14102/abc"
-    )
-    staged = staged_file_table(definition, native)
-
-    tracking_ids = native_tracking_ids(definition, native, staged)
-    provenance = ExecutionProvenance(definition, tracking_ids=tracking_ids)
-
-    assert tracking_ids == {"/data/obs4mips/ta_1.nc": "hdl:21.14102/abc"}
-    assert (
-        provenance.input_files["/data/obs4mips/ta_1.nc"]
-        == ESGF["obs4MIPs.NASA-JPL.AIRS-2-1.mon.ta.gn.v20201110/ta_1.nc"]
-    )
 
 
 def test_rename_esmvaltool_identifiers(metric_definition):

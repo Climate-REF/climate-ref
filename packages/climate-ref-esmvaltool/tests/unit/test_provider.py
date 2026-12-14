@@ -3,6 +3,7 @@ from pathlib import Path
 
 import pooch
 from climate_ref_esmvaltool import _DATASETS_REGISTRY_NAME, ESMValToolProvider, __version__, provider
+from climate_ref_esmvaltool.recipe import _RECIPES_REGISTRY_NAME
 
 from climate_ref_core.dataset_registry import dataset_registry_manager
 from climate_ref_core.output_files import copy_execution_outputs
@@ -151,10 +152,10 @@ def test_results_exclude(tmp_path):
     assert {p.relative_to(session.relative_to(scratch / "frag")).as_posix() for p in copied} == set(kept)
 
 
-def test_provenance_roots_name_the_reference_registry():
-    """Reference files read from the registry are identified by their registry key."""
-    roots = provider.provenance_roots()
-    data_root = Path(dataset_registry_manager[_DATASETS_REGISTRY_NAME].abspath)
-    assert roots[f"{data_root}/"] == f"registry:{_DATASETS_REGISTRY_NAME}/"
-    # The parent's roots are kept
+def test_provenance_roots_name_the_registries():
+    """Reference files and recipes read from the registries are identified by their registry keys."""
+    roots = provider._provenance_roots()
+    for name in (_DATASETS_REGISTRY_NAME, _RECIPES_REGISTRY_NAME):
+        data_root = Path(dataset_registry_manager[name].abspath)
+        assert roots[f"{data_root}/"] == f"registry:{name}/"
     assert f"package:climate-ref-esmvaltool=={__version__}/" in roots.values()

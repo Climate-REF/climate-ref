@@ -76,7 +76,6 @@ __all__ = [
     "PROVENANCE_GLOBS",
     "REFERENCE_DATA_DIR",
     "import_esmvaltool_provenance",
-    "native_tracking_ids",
     "read_esmvaltool_citations",
     "read_esmvaltool_provenance",
     "read_esmvaltool_versions",
@@ -141,15 +140,13 @@ ESMVALTOOL_RUN = "esmvaltool/run"
 """
 Name of the tool activity that stands for ESMValTool's run of the recipe, ``ref-activity:esmvaltool/run``.
 
-The ``run-provider`` step logs it (see
-[tool_activity_name][climate_ref_esmvaltool.diagnostics.base.ESMValToolDiagnostic.tool_activity_name]),
+The ``run-provider`` step logs it under the name core gives the run of ``esmvaltool run``,
+``<provider slug>/run`` (see
+[tool_packages][climate_ref_core.diagnostics.CommandLineDiagnostic.tool_packages]),
 and ESMValTool's own run is renamed to it on import, so the two are one activity.
 It is also the activity's label.
 Tasks are ``ref-activity:esmvaltool/task/<task name>``.
 """
-
-_TRACKING_ID = "tracking_id"
-"""ESMValTool's ``attribute:`` name of a file's netCDF ``tracking_id``."""
 
 # A ``prov:id`` or ``prov:ref`` attribute, split into its prefix and its local part
 _QUALIFIED_NAME_ATTRIBUTE = re.compile(r'(\sprov:(?:id|ref)=")([^":]*):([^"]*)"')
@@ -620,8 +617,8 @@ def _esmvaltool_software(
     Return the versions and git commits of ESMValTool and ESMValCore that the run used.
 
     - The ``run-provider`` step logs the ``esmvaltool/run`` tool activity with the tools it ran
-      and their pinned commits
-      (see [describe_run][climate_ref_esmvaltool.diagnostics.base.ESMValToolDiagnostic.describe_run]).
+      and their commits, read from the environment's snapshot
+      (see [tool_packages][climate_ref_core.diagnostics.CommandLineDiagnostic.tool_packages]).
     - Otherwise the versions are those the run's log states (:func:`read_esmvaltool_versions`),
     - or else those ESMValTool's records state (:func:`_native_parts`):
       ESMValCore's from the run, and ESMValTool's only if the records name it,
@@ -873,47 +870,3 @@ def staged_file_table(definition: ExecutionDefinition, native: ProvDocument | No
         if len(candidates) == 1:
             table[relative] = candidates[0]
     return table
-
-
-def native_tracking_ids(
-    definition: ExecutionDefinition, native: ProvDocument, staged: Mapping[str, str]
-) -> dict[str, str]:
-    """
-    Return the tracking ids ESMValTool recorded for the staged input files.
-
-    ESMValTool records the netCDF attributes of the files it reads, ``tracking_id`` among them,
-    so CMIP6 and CMIP7 input files whose dataset row has no tracking id can still be named by their handle
-    when the file itself is not at hand, as in a regression replay.
-    The tracking ids of other files are returned too, but do not name them
-    (see [input_file_identifiers][climate_ref_core.provenance.input_file_identifiers]).
-    They are read before the execution's document is built, so that no identifier changes afterwards.
-
-    Parameters
-    ----------
-    definition
-        The execution
-    native
-        A document read by :func:`read_esmvaltool_provenance`
-    staged
-        Staged files mapped to the input files they link to (see :func:`staged_file_table`)
-
-    Returns
-    -------
-    :
-        Input file paths mapped to their tracking ids
-    """
-    tracking_ids = {}
-    paths = _file_paths(native)
-    for record in native.get_records(ProvEntity):
-        path = paths.get(record.identifier) if record.identifier is not None else None
-        relative = _relative_to_output(path, definition.output_directory) if path is not None else None
-        if relative is None or relative not in staged:
-            continue
-        for key, value in record.extra_attributes:
-            if (
-                _esmvaltool_kind(key) == "attribute"
-                and key.localpart == _TRACKING_ID
-                and isinstance(value, str)
-            ):
-                tracking_ids[staged[relative]] = value
-    return tracking_ids

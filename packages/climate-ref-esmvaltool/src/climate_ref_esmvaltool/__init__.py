@@ -17,7 +17,6 @@ from climate_ref_core.dataset_registry import (
     fetch_all_files,
     validate_registry_cache,
 )
-from climate_ref_core.provenance import registry_reference
 from climate_ref_core.providers import CondaDiagnosticProvider, DataIngestRequest
 from climate_ref_core.source_types import SourceDatasetType
 from climate_ref_esmvaltool._version import __version__
@@ -84,18 +83,6 @@ class ESMValToolProvider(CondaDiagnosticProvider):
             )
             return False
         return True
-
-    def provenance_roots(self) -> dict[str, str]:
-        """
-        Absolute directories of this provider's software and data, mapped to portable references.
-
-        Adds the directory of the ESMValTool reference data registry as
-        ``registry:esmvaltool-datasets/``, so that a reference file ESMValTool read from it
-        is identified by its registry key, to the directories of the parent class.
-        """
-        roots = super().provenance_roots()
-        roots[f"{registry_data_root().parent}/"] = registry_reference(_DATASETS_REGISTRY_NAME)
-        return roots
 
     def get_data_path(self) -> Path | None:
         """Get the path where ESMValTool data is cached."""

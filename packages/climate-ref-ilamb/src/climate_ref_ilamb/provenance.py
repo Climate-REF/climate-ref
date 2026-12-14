@@ -1,22 +1,8 @@
 """
-Provenance of ILAMB executions.
+Provenance and citations of ILAMB executions.
 
-The document of an ILAMB execution holds:
-
-- the REF's ``prepare-inputs`` step (:data:`PREPARE_STEP`), which resolves the reference files
-  and prepares ilamb3's options and configuration, the settings ``ref-execution:ilamb/setup`` (:data:`SETUP`)
-  that it generated (:func:`describe_preparation`);
-- the call into ilamb3's ``run_single_block`` (:data:`ILAMB_ACTIVITY`), started by that step,
-  which used the settings, the input and reference files and the REF's Python environment,
-  and generated every file in the output directory, derived from the inputs its name shows
-  (:func:`_output_derivations`);
-- the REF transforms that ilamb3 runs, as calls back into the REF (:func:`transform_activity`);
-- the record of each file of the shared coarsening cache the call read, which outlives the execution
-  and is written next to the cached file (:func:`write_cache_provenance`, :func:`_import_cache_provenance`);
-- the BibTeX of the reference files, from their ``references`` attribute,
-  which cites them as reference data (:func:`reference_citations`).
-
-The document is built by :func:`build_ilamb_provenance`.
+Records the REF's preparation step, the call into ilamb3, the REF transforms ilamb3 calls back into,
+the provenance of cached files, and the BibTeX of the reference files.
 """
 
 from __future__ import annotations
@@ -98,31 +84,24 @@ __all__ = [
 ]
 
 PREPARE_STEP = "prepare-inputs"
-"""Name of the REF step that prepares ilamb3's inputs and options, ``ref/prepare-inputs``."""
+"""Name of the REF step that prepares ilamb3's inputs and options."""
 
 ILAMB_ACTIVITY = "ilamb3/run_single_block"
 """Name of the tool activity of one call into ilamb3's ``run_single_block``."""
 
 ILAMB_TOOLS = ("ilamb3",)
-"""
-The tools the ilamb3 call runs, by name, whose versions and commits the environment's snapshot records
-(see [tool_activity][climate_ref_core.provenance.tool_activity]).
-"""
+"""Python packages the ilamb3 call runs."""
 
 ILAMB_CITATIONS: tuple[CitationEntry, ...] = (
-    # Collier and others, 2018: The International Land Model Benchmarking (ILAMB) System
+    # Collier et al., 2018: The International Land Model Benchmarking (ILAMB) System
     CitationEntry.from_doi("10.1029/2018MS001354", METHOD),
-    # ilamb3 on Zenodo, as the badge in ilamb3's README names it: the concept DOI,
-    # from which the release that ran is found
+    # Zenodo concept DOI of ilamb3
     CitationEntry.for_software(ILAMB_TOOLS[0], doi="10.5281/zenodo.23890985"),
 )
-"""
-What every ILAMB execution cites besides its reference data: the paper describing ILAMB
-and ilamb3's software DOI (see [climate_ref_core.citations]).
-"""
+"""Citations of every ILAMB execution besides its reference data."""
 
 SETUP = "ilamb/setup"
-"""Name of the settings the preparation generated, ``ref-execution:ilamb/setup``."""
+"""Name of the settings the preparation step generates."""
 
 _REFERENCE_SOURCE = "Reference"
 """Name ilamb3 gives the files it writes about the reference data alone, such as ``Reference.nc``."""
@@ -131,30 +110,24 @@ _WRAPPER = "climate-ref-ilamb"
 """Name of the REF's ILAMB wrapper package."""
 
 _CACHE_PROVENANCE_SUFFIX = ".prov.json"
-"""Suffix added to the name of a cached file to name the PROV-JSON document of how it was made."""
+"""Suffix of the PROV-JSON document written next to a cached file."""
 
 _REFERENCES_ATTRIBUTE = "references"
-"""Global netCDF attribute in which ILAMB reference files carry the BibTeX of their sources."""
+"""Global netCDF attribute holding the BibTeX of an ILAMB reference file."""
 
 _SETTINGS_PARAMETER = CALLBACK_SETTINGS
-"""Parameter of a transform's activity: the distinct settings it ran with (:func:`transform_activity`)."""
+"""Parameter of a transform's activity that lists the distinct settings it ran with."""
 
 
 @attrs.define
 class _ExecutionInputs:
-    """What the transforms running inside an execution need to know about its inputs."""
+    """The inputs of an execution, as needed by the transforms running inside it."""
 
     identifiers: Mapping[str, QualifiedName]
-    """
-    Input file paths mapped to their identifiers
-    (see [input_file_identifiers][climate_ref_core.provenance.input_file_identifiers]).
-    """
+    """Input file paths mapped to their identifiers."""
 
     file_groups: list[list[str]] = attrs.field(factory=list)
-    """
-    The files ilamb3 opens together as one dataset, one list for each reference source
-    (see :func:`_note_file_groups`).
-    """
+    """The files ilamb3 opens together as one dataset, one list for each reference source."""
 
     cached_from: dict[str, list[str]] = attrs.field(factory=dict)
     """``cache:`` references of the cached files the execution read, mapped to the files they come from."""
@@ -165,13 +138,7 @@ _execution_inputs: ContextVar[_ExecutionInputs | None] = ContextVar("_execution_
 
 
 def _wrapper_version() -> str:
-    """
-    Return the REF's ILAMB wrapper, as ``name==version``.
-
-    It names the wrapper of the transforms and the cache, which run without knowing the diagnostic.
-    The ILAMB provider's version is read from the same distribution,
-    so this is the agent [provider_agent][climate_ref_core.provenance.provider_agent] gives the REF's steps.
-    """
+    """Return the REF's ILAMB wrapper, as ``name==version``."""
     return f"{_WRAPPER}=={importlib.metadata.version(_WRAPPER)}"
 
 
@@ -183,11 +150,7 @@ def ilamb3_version() -> str:
 @contextmanager
 def input_references(datasets: ExecutionDatasetCollection) -> Iterator[None]:
     """
-    Make the references of an execution's input files known to the transforms running inside it.
-
-    A failure to list them is logged, and :func:`_source_identifier` then knows registry files only.
-    While the block runs, the preparation records which files ilamb3 opens together
-    (:func:`_note_file_groups`), and the transforms which cached files they read (:func:`note_cache_used`).
+    Make the references of an execution's input files available to the transforms running in the block.
 
     Parameters
     ----------
@@ -208,10 +171,7 @@ def input_references(datasets: ExecutionDatasetCollection) -> Iterator[None]:
 
 def _portable_reference(path: str) -> str | None:
     """
-    Return the reference of a file of a data registry or a REF cache, or None if it is neither.
-
-    Registry files are ``registry:<name>/<key>`` and cached files ``cache:<cache>/<file>``,
-    as in the execution's document (see [data_roots][climate_ref_core.providers.data_roots]).
+    Return the portable reference of a file of a data registry or a REF cache, or None if it is neither.
 
     Parameters
     ----------
@@ -223,11 +183,7 @@ def _portable_reference(path: str) -> str | None:
 
 def _source_identifier(path: str) -> QualifiedName | None:
     """
-    Return the identifier of a file that is the same on every machine, or None if there is none.
-
-    Input files of the running execution (see :func:`input_references`) have the identifiers
-    the execution's document gives them, and files of a data registry are ``registry:<name>/<key>``
-    (:func:`_portable_reference`).
+    Return the portable identifier of an input or registry file, or None if it has none.
 
     Parameters
     ----------
@@ -245,16 +201,7 @@ def _source_identifier(path: str) -> QualifiedName | None:
 @contextmanager
 def transform_activity(name: str, settings: Mapping[str, Any]) -> Iterator[None]:
     """
-    Record a REF transform that ilamb3 runs as a call back into the REF, while the block runs.
-
-    The activity is ``ref/<name>``, a callback of the running ilamb3 call
-    (see [callback_activity][climate_ref_core.provenance.callback_activity]),
-    associated with the REF's ILAMB wrapper.
-    ilamb3 runs a transform on the reference and on every model, so its runs are one activity,
-    whose ``settings`` parameter (:data:`_SETTINGS_PARAMETER`) lists the distinct settings it ran with.
-    While the block runs, the activity is [current_step][climate_ref_core.provenance.current_step],
-    so what the transform reads, such as a cached file, is recorded on it.
-    Outside an ilamb3 call nothing is recorded, and a failure is logged, so that a transform never fails.
+    Record a REF transform that ilamb3 runs as a callback of the running ilamb3 call.
 
     Parameters
     ----------
@@ -269,18 +216,12 @@ def transform_activity(name: str, settings: Mapping[str, Any]) -> Iterator[None]
 
 def note_cache_used(reference: str, sources: Iterable[str]) -> None:
     """
-    Record that the running activity read a cached file instead of the files it was made from.
-
-    The activity uses the cached file, and so does the ilamb3 call that called the transform,
-    which gets the cached data (see [note_used][climate_ref_core.provenance.note_used]).
-    The call does not use the files the cached file was made from, which the cached file's own record uses,
-    and its outputs derive from the cached file rather than from those files (:func:`derive_outputs`).
+    Record that the running transform and ilamb3 call read a cached file.
 
     Parameters
     ----------
     reference
         The cached file, as ``cache:<cache>/<file>``
-        (see [cache_reference][climate_ref_core.provenance.cache_reference])
     sources
         Absolute paths of the files the cached file was made from
     """
@@ -292,14 +233,12 @@ def note_cache_used(reference: str, sources: Iterable[str]) -> None:
 
 def _note_file_groups(groups: Iterable[Sequence[str]]) -> None:
     """
-    Record which files ilamb3 opens together as one dataset, for :func:`source_files`.
-
-    Outside :func:`input_references` this does nothing.
+    Record which files ilamb3 opens together as one dataset.
 
     Parameters
     ----------
     groups
-        The files of each reference source, as ilamb3 finds them (see :func:`_reference_file_groups`)
+        The files of each reference source
     """
     inputs = _execution_inputs.get()
     if inputs is not None:
@@ -308,11 +247,7 @@ def _note_file_groups(groups: Iterable[Sequence[str]]) -> None:
 
 def source_files(path: str) -> list[str]:
     """
-    Return every file of the dataset that ``path`` was opened with.
-
-    ilamb3 opens a reference source of several files as one dataset (``open_mfdataset``),
-    whose ``encoding["source"]`` names its first file only.
-    Inside an execution the files the preparation recorded (:func:`_note_file_groups`) give the others.
+    Return every file of the dataset that ``path`` was opened with by ilamb3.
 
     Parameters
     ----------
@@ -332,7 +267,7 @@ def source_files(path: str) -> list[str]:
 
 
 def _cache_provenance_path(cache_file: Path) -> Path:
-    """Return the path of the PROV-JSON document that records how a cached file was made."""
+    """Return the path of the PROV-JSON document of a cached file."""
     return cache_file.with_name(f"{cache_file.name}{_CACHE_PROVENANCE_SUFFIX}")
 
 
@@ -346,22 +281,7 @@ def write_cache_provenance(  # noqa: PLR0913
     started: str,
 ) -> None:
     """
-    Write the PROV-JSON document of a cached file next to it.
-
-    The document holds the cached file ``cache:<cache_name>/<file>``, a ``ref:CachedFile``,
-    with ``attributes`` as ``ref-param:<name>``, typed as an execution's parameters are
-    (a string as it is, a number as JSON, see [attribute_value][climate_ref_core.provenance.attribute_value]),
-    the activity that computed it, ``ref-cache:<cache_name>/<file>/activity``,
-    labelled ``ref/<transform>`` (see
-    [ref_label][climate_ref_core.provenance.ref_label]) with the transform in ``ref:transform``,
-    associated with the REF's ILAMB wrapper and ilamb3,
-    and the source files it was derived from.
-    The cached file is shared by the executions that read it, so its activity is named after the file,
-    not after the execution that happened to compute it.
-    Sources are named by :func:`_source_identifier`.
-    Sources without a portable reference are named by their file name only, in ``ref:source_file``,
-    so that no absolute path is written.
-    The document is written atomically, and a failure is logged rather than raised.
+    Write the PROV-JSON document of a cached file next to it, logging rather than raising failures.
 
     Parameters
     ----------
@@ -374,7 +294,7 @@ def write_cache_provenance(  # noqa: PLR0913
     sources
         Absolute paths of the files the cached file was computed from
     attributes
-        Settings of the computation, such as the target resolution, stored on the cached file
+        Settings of the computation, such as the target resolution
     started
         When the computation started, as an ISO 8601 time
     """
@@ -423,24 +343,19 @@ def write_cache_provenance(  # noqa: PLR0913
 
 
 def _lookup(reference_data: pd.DataFrame, key: str) -> list[str]:
-    """
-    Find the files of a source key the way ilamb3 does, without looking on disk.
-
-    The key is either a key of the reference dataframe or a regular expression matching keys.
-    """
+    """Find the files of a source key, or of keys matching it as a regular expression."""
     if key in reference_data.index:
         return [str(path) for path in reference_data.loc[[key], "path"]]
     try:
         matches = reference_data.index.astype(str).str.contains(key, regex=True)
     except (re.error, ValueError):
-        # Not a valid regular expression, which pandas may raise as either
         return []
     return sorted(str(path) for path in reference_data[matches]["path"])
 
 
 def _reference_file_groups(reference_data: pd.DataFrame, sources: Mapping[str, Any]) -> list[list[str]]:
     """
-    Return the files of each source key, as ilamb3 opens them together.
+    Return the files of each source key.
 
     Parameters
     ----------
@@ -464,7 +379,7 @@ def _resolve_reference_files(
     reference_data: pd.DataFrame, sources: Mapping[str, Any]
 ) -> tuple[list[str], dict[str, Any]]:
     """
-    Find the reference files that ilamb3 reads for the configured sources.
+    Find the reference files of the configured sources.
 
     Parameters
     ----------
@@ -476,7 +391,7 @@ def _resolve_reference_files(
     Returns
     -------
     :
-        The paths of the files found, and the sources that matched no file, mapped to their keys as configured
+        The paths of the files found, and the sources that matched no file, mapped to their keys
     """
     if reference_data.index.name != "key":
         reference_data = reference_data.set_index("key")
@@ -501,16 +416,7 @@ def describe_preparation(  # noqa: PLR0913
     region_masks: Iterable[str] = (),
 ) -> list[str]:
     """
-    Record the settings the ``prepare-inputs`` step prepared, and return the files ilamb3 will read.
-
-    The settings are ``ilamb/setup`` (:data:`SETUP`, see
-    [ProvenanceStep.settings][climate_ref_core.provenance.ProvenanceStep.settings]):
-    the options passed to ilamb3, transforms included, and ilamb3's global configuration
-    in ``options`` and ``configuration``,
-    and the sources and relationships that resolve to no file (:func:`_resolve_reference_files`),
-    by variable, in ``unresolved_sources`` and ``unresolved_relationships``.
-    Each is JSON in the document.
-    A failure is logged, so that provenance never fails the execution.
+    Record the settings of the ``prepare-inputs`` step, and return the files ilamb3 will read.
 
     Parameters
     ----------
@@ -530,8 +436,7 @@ def describe_preparation(  # noqa: PLR0913
     Returns
     -------
     :
-        The model files, the reference files the sources and relationships resolve to, and the region masks,
-        or as many of them as could be found
+        The model files, the reference files and the region masks, as far as they could be found
     """
     inputs: list[str] = []
     try:
@@ -555,10 +460,7 @@ def describe_preparation(  # noqa: PLR0913
 
 def _model_files_by_source(model_data: pd.DataFrame) -> dict[str, list[str]]:
     """
-    Return the model files of each source, by the name ilamb3 gives the source in its file names.
-
-    The REF sets ilamb3's ``model_name_facets`` to ``source_id``, so a source is named by its ``source_id``.
-    A failure is logged and gives no sources, so that outputs derive from every input.
+    Return the model files of each ``source_id``, or none if they cannot be grouped.
 
     Parameters
     ----------
@@ -581,29 +483,16 @@ def _output_derivations(
     cached_from: Mapping[str, Sequence[str]] | None = None,
 ) -> list[tuple[str, str]]:
     """
-    Tell which inputs each file ilamb3 wrote comes from, by its name.
-
-    ilamb3 names its outputs after what they show:
-
-    - ``Reference.nc`` and ``Reference_<region>_<plot>.png`` show the reference data alone,
-      so they derive from the reference files, cached files and region masks the activity used;
-    - ``<source>.nc``, ``<source>.csv`` and ``<source>_<region>_<plot>.png`` compare one model source
-      with the reference, so they derive from that source's model files and the reference side;
-    - other files, such as the Taylor diagrams (``None_<region>_taylor.png``), ``index.html`` and logs,
-      derive from every file the activity used.
-
-    Settings the activity used (``execution:``) are not files, and nothing derives from them.
-    A cached file the activity used stands in for the files it was made from,
-    so outputs derive from the cached file, and through its own provenance from those files.
+    Return the inputs each file ilamb3 wrote derives from, based on its name.
 
     Parameters
     ----------
     activity
-        The finished ``ilamb3/run_single_block`` activity, with what it used and generated
+        The finished ``ilamb3/run_single_block`` activity
     model_files
-        The model files of each source (see :func:`_model_files_by_source`)
+        The model files of each source
     cached_from
-        ``cache:`` references mapped to the files the cached file was made from (see :func:`note_cache_used`)
+        ``cache:`` references mapped to the files the cached file was made from
 
     Returns
     -------
@@ -633,7 +522,7 @@ def _output_derivations(
 
 
 def _without_cached_sources(used: Sequence[str], cached_from: Mapping[str, Sequence[str]]) -> list[str]:
-    """Return what an activity used without the files that the cached files it used were made from."""
+    """Return what an activity used, without the sources of the cached files it used."""
     replaced = {path for reference in used for path in cached_from.get(reference, ())}
     return [path for path in used if path not in replaced]
 
@@ -653,7 +542,7 @@ def _read_references(path: str) -> str | None:
 
 def _import_cache_provenance(provenance: ExecutionProvenance, reference: str) -> bool:
     """
-    Import the PROV-JSON document of a cached file, if it was written.
+    Import the PROV-JSON document of a cached file, if there is one.
 
     Parameters
     ----------
@@ -684,12 +573,7 @@ def _import_cache_provenance(provenance: ExecutionProvenance, reference: str) ->
 
 def derive_outputs(activity: ToolActivity, model_data: pd.DataFrame) -> None:
     """
-    Set the derivations of a finished ``ilamb3/run_single_block`` activity (:func:`_output_derivations`).
-
-    Inside :func:`input_references`, the cached files the activity read stand in for the files they were made
-    from (:func:`note_cache_used`): the activity no longer uses those files, and nothing derives from them.
-
-    A failure is logged, and the outputs then derive from every file the activity used.
+    Set the derivations of a finished ``ilamb3/run_single_block`` activity.
 
     Parameters
     ----------
@@ -712,7 +596,7 @@ def derive_outputs(activity: ToolActivity, model_data: pd.DataFrame) -> None:
 def _add_cached_files_and_references(
     provenance: ExecutionProvenance, steps: Sequence[ProvenanceStep]
 ) -> None:
-    """Add the records of the cached files the activities used, and the BibTeX of the reference files."""
+    """Add the provenance of the cached files the activities used, and the BibTeX of the reference files."""
     records = list(iter_activity_records(steps))
     cached = dict.fromkeys(
         used for record in records for used in record.used if used.startswith(CACHE_REFERENCE)
@@ -736,13 +620,6 @@ def build_ilamb_provenance(definition: ExecutionDefinition) -> ExecutionProvenan
     """
     Build the provenance of an ILAMB execution.
 
-    The document holds the steps in the step log with their tool activities
-    (see [build_provenance][climate_ref_core.provenance.build_provenance]),
-    the records of every cached file an activity used (:func:`_import_cache_provenance`),
-    and the BibTeX of every reference file the ilamb3 activities and the transforms used,
-    from the file's ``references`` attribute, as the attribute ``dcterms:bibliographicCitation`` of the file.
-    Reference files that are no longer on disk are left without it.
-
     Parameters
     ----------
     definition
@@ -751,21 +628,14 @@ def build_ilamb_provenance(definition: ExecutionDefinition) -> ExecutionProvenan
     Returns
     -------
     :
-        The provenance, or None if it could not be built,
-        so that the default document is written and the execution does not fail
+        The provenance, or None if it could not be built
     """
     return build_provenance(definition, extend=_add_cached_files_and_references)
 
 
 def reference_citations(provenance: ExecutionProvenance | None) -> list[CitationEntry]:
     """
-    Return the BibTeX of the reference files an ILAMB execution used, to cite them as reference data.
-
-    These files are read from ILAMB's registries rather than ingested as datasets,
-    so the REF cannot cite them from its database.
-    :func:`build_ilamb_provenance` records their BibTeX on the file entities
-    as ``dcterms:bibliographicCitation``.
-    A failure is logged, and the execution is cited without them.
+    Return citations of the reference files recorded in the provenance, or none on failure.
 
     Parameters
     ----------

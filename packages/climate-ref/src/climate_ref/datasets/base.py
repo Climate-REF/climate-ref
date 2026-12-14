@@ -63,11 +63,7 @@ def _log_duplicate_metadata(
 
 
 def _files_citation_doi(data_catalog_dataset: pd.DataFrame, slug: str) -> str | None:
-    """
-    Return the DOI a dataset's files give for their citation, the most common one if they disagree.
-
-    Catalogs without the column, such as those of model data or loaded from the database, give None.
-    """
+    """Return the most common DOI a dataset's files give for their citation, or None."""
     if CITATION_DOI_COLUMN not in data_catalog_dataset.columns:
         return None
     dois = [None if _is_na(doi) else str(doi) for doi in data_catalog_dataset[CITATION_DOI_COLUMN]]
@@ -337,7 +333,6 @@ class DatasetAdapter(Protocol):
         elif dataset_state == ModelState.UPDATED:
             logger.info(f"Updating existing dataset: {dataset}")
         db.session.flush()
-        # Without network access, so that ingest works offline; `ref citations resolve` looks them up
         safely_link_dataset_citations(db.session, dataset, _files_citation_doi(data_catalog_dataset, slug))
 
         # Initialize result tracking

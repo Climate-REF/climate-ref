@@ -217,9 +217,8 @@ def assert_bundle_regression(
     3. Rewrite both dict *keys* and leaf string *values* in the regenerated
        (``actual``) document using ``replacements``, applied **longest-key-first**
        so that a shorter placeholder cannot pre-empt a longer overlapping one.
-       For an ``output.json``, drop the REF provenance artefact keys from the regenerated document
-       (:func:`~climate_ref_core.regression.capture.strip_provenance_artefact_keys`),
-       as committed baselines leave them out.
+       For an ``output.json``, drop the provenance artefact keys, as baselines leave them out
+       (:func:`~climate_ref_core.regression.capture.strip_provenance_artefact_keys`).
     4. Call :func:`compare_json_content` with the given tolerance.
     5. Raise ``AssertionError`` with the full mismatch list and a remediation hint
        if any mismatches are found.
@@ -277,7 +276,7 @@ def assert_bundle_regression(
     # Rewrite actual — both keys and leaf values — before comparison.
     actual_sanitised = _rewrite_keys_and_values(actual_obj, ordered_replacements(replacements))
     if actual_path.name == OUTPUT_BUNDLE_FILENAME:
-        # Baselines leave these keys out, through the same helper (see its docstring for why)
+        # Baselines leave these keys out
         strip_provenance_artefact_keys(actual_sanitised)
 
     mismatches = compare_json_content(expected_obj, actual_sanitised, tol=tol)

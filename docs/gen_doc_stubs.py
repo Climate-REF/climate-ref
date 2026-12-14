@@ -91,9 +91,7 @@ def create_sub_packages_table(sub_packages: Iterable[PackageInfo]) -> str:
 
 def is_reexported(module: ModuleType) -> bool:
     """
-    Whether every public name of a module is re-exported by its parent package
-
-    The parent lists the names in its ``__all__``, as ``climate_ref_core.provenance`` does for its submodules.
+    Whether every public name of a module is re-exported in its parent package's ``__all__``
     """
     exported = getattr(module, "__all__", None)
     parent_name, _, _ = module.__name__.rpartition(".")

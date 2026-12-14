@@ -1,37 +1,7 @@
 """
-Looking up citations in the services that publish them.
+Lookup of citations in the services that publish them, such as citation services and doi.org.
 
-Citations are recorded under keys computed without network access
-(see [climate_ref.citations.keys] and [climate_ref_core.citations]).
-``ref citations resolve`` (:func:`resolve_citations`) looks up every citation that has not been looked up yet:
-
-- ``cmip7:<activity>.<institution>.<source>.<experiment>``: the CMIP7 citation service run by CEDA.
-  A record without a DOI is stored with its landing page, and looked up again with ``--refresh``,
-  because a record can get a DOI after it is first published.
-- ``cmip6:<activity>.<institution>.<source>.<experiment>``: the CMIP6 citation service at DKRZ.
-  Some CMIP6 citations have only a landing page and no DOI.
-- ``obs:<source_id>`` and ``esmvaltool-obs:<project>.<source_id>``: the DOI or BibTeX
-  in the packaged citations of reference data (``data/reference_data.yaml``),
-  else the DOI the dataset's files give (``dataset_citation.doi``, read at ingest from their
-  ``doi``, ``references`` or ``reference`` attribute; the most common one if datasets disagree).
-  The packaged citation takes precedence, so it can correct a file's DOI.
-  A key with neither stays unresolved.
-- ``software:<name>==<version>``: the software's DOI that its provider declared in the execution's
-  ``citations.bib``, stored at ingest as the citation's URL (``https://doi.org/<doi>``,
-  see [climate_ref.citations.store]); climate-ref and its provider wrappers have the REF's DOI.
-  When it is a Zenodo concept DOI, ``10.5281/zenodo.<concept record id>``,
-  the DOI of the release of that version on Zenodo is cited.
-  Otherwise the declared DOI is cited with the version set, and the citation gets no DOI of its own,
-  so that ``--refresh`` looks for a release DOI again; the URL keeps the declared DOI for that.
-  Software without a declared DOI stays unresolved.
-- ``doi:<doi>``: doi.org.
-
-Every DOI is looked up at doi.org with content negotiation, for CSL-JSON and BibTeX.
-When a key turns out to have a DOI, the citation moves to the row of that DOI,
-so that every source of the same work is cited once (see [climate_ref.citations.store]).
-
-Each lookup is a small function that takes a ``requests.Session``,
-so that it can be tested with recorded responses.
+A citation key that turns out to have a DOI is moved to the citation of that DOI.
 A failed lookup leaves the citation as it was, to be tried again on the next run.
 """
 
@@ -70,33 +40,28 @@ __all__ = [
 ]
 
 _USER_AGENT = f"climate-ref/{__version__} (+https://github.com/Climate-REF/climate-ref)"
-"""User-Agent of every request, naming only the software."""
+"""User-Agent of every request."""
 
 _CMIP7_API_URL = "https://cmip7-citations.ceda.ac.uk/api/citation/"
-"""Records of the CMIP7 citation service, as ``<url>CMIP7.<key>?format=json``."""
+"""CMIP7 citation service API, as ``<url>CMIP7.<key>?format=json``."""
 
 _CMIP7_LANDING_URL = "https://cmip7-citations.ceda.ac.uk/citation/"
 """Landing pages of the CMIP7 citation service, as ``<url><record title>``."""
 
 _CMIP7_PUBLISHER = "STFC"
-"""Publisher of CMIP7 citation records, as their DOIs name it."""
+"""Publisher of CMIP7 citation records."""
 
 _CMIP6_API_URL = "https://cera-www.dkrz.de/ui/cerarest/exportcmip6"
-"""
-CMIP6 citations at DKRZ, as ``<url>?input=CMIP6.<key>``.
-
-It redirects to the current address of the service, and the old address
-``https://cera-www.dkrz.de/WDCC/ui/cerasearch/cerarest/exportcmip6`` redirects to it.
-"""
+"""CMIP6 citation service at DKRZ, as ``<url>?input=CMIP6.<key>``."""
 
 _DOI_URL = "https://doi.org/"
-"""DOI resolver, which returns CSL-JSON or BibTeX for a DOI by content negotiation."""
+"""DOI resolver, which returns CSL-JSON or BibTeX by content negotiation."""
 
 _ZENODO_RECORDS_URL = "https://zenodo.org/api/records"
-"""Search of Zenodo records, for the DOI of a software release."""
+"""Search of Zenodo records."""
 
 _ZENODO_DOI = re.compile(r"^10\.5281/zenodo\.(\d+)$")
-"""A Zenodo DOI, ``10.5281/zenodo.<record id>``; for a concept DOI, the id is that of the concept."""
+"""A Zenodo DOI, ``10.5281/zenodo.<record id>``."""
 
 _SOFTWARE_PREFIX = "software:"
 """Prefix of the keys of software, ``software:<name>==<version>``."""
@@ -108,7 +73,7 @@ _DEFAULT_TIMEOUT = (10.0, 30.0)
 """Seconds to wait for a connection and for a response."""
 
 _DEFAULT_WORKERS = 4
-"""How many lookups run at once, to be polite to the services."""
+"""Number of concurrent lookups."""
 
 _Timeout = float | tuple[float, float]
 
@@ -121,7 +86,7 @@ class _Resolution:
     """False if the service has no record of the key yet."""
 
     doi: str | None = None
-    """The DOI of exactly this work, normalised, or None."""
+    """The normalised DOI of exactly this work, or None."""
 
     url: str | None = None
     title: str | None = None
@@ -218,11 +183,7 @@ def _party_name(party: Mapping[str, Any]) -> dict[str, str] | None:
 
 
 def _cmip7_csl(record: Mapping[str, Any], url: str) -> dict[str, Any]:
-    """
-    Build CSL-JSON from a record of the CMIP7 citation service, for a record without a DOI.
-
-    The authors are the primary party and the contacts, in that order, without repeats.
-    """
+    """Build CSL-JSON from a record of the CMIP7 citation service."""
     authors: list[dict[str, str]] = []
     parties = [record.get("primary"), *(record.get("contacts") or [])]
     for party in parties:
@@ -263,9 +224,8 @@ def _resolve_cmip7(http: requests.Session, name: str, timeout: _Timeout = _DEFAU
     Returns
     -------
     :
-        The DOI's details if the record has a DOI.
-        Otherwise the record's landing page, title, version and authors, without a DOI.
-        :data:`_NOT_FOUND` if there is no record yet.
+        The details of the record's DOI, or of the record itself if it has no DOI,
+        or :data:`_NOT_FOUND` if there is no record yet.
     """
     response = http.get(f"{_CMIP7_API_URL}CMIP7.{name}", params={"format": "json"}, timeout=timeout)
     if response.status_code == requests.codes.not_found:
@@ -298,7 +258,7 @@ def _resolve_cmip7(http: requests.Session, name: str, timeout: _Timeout = _DEFAU
 
 
 def _cmip6_csl(record: Mapping[str, Any], url: str) -> dict[str, Any]:
-    """Build CSL-JSON from a record of the CMIP6 citation service, for a record without a DOI."""
+    """Build CSL-JSON from a record of the CMIP6 citation service."""
     authors = []
     for creator in record.get("creators") or []:
         family = creator.get("familyName")
@@ -327,7 +287,7 @@ def _resolve_cmip6(http: requests.Session, name: str, timeout: _Timeout = _DEFAU
     Parameters
     ----------
     http
-        The session to use. Redirects are followed.
+        The session to use
     name
         The key without its prefix, ``<activity>.<institution>.<source>.<experiment>``
     timeout
@@ -336,8 +296,7 @@ def _resolve_cmip6(http: requests.Session, name: str, timeout: _Timeout = _DEFAU
     Returns
     -------
     :
-        The DOI's details if the citation has a DOI,
-        otherwise its landing page, title and authors without a DOI,
+        The details of the citation's DOI, or of the citation itself if it has no DOI,
         or :data:`_NOT_FOUND` if the service does not know it.
     """
     response = http.get(_CMIP6_API_URL, params={"input": f"CMIP6.{name}"}, timeout=timeout)
@@ -364,14 +323,7 @@ def _resolve_cmip6(http: requests.Session, name: str, timeout: _Timeout = _DEFAU
 def _resolve_listed(
     http: requests.Session, entry: Mapping[str, str] | None, key: str, timeout: _Timeout = _DEFAULT_TIMEOUT
 ) -> _Resolution | None:
-    """
-    Resolve a citation from a packaged entry with a ``doi`` or ``bibtex``.
-
-    Returns
-    -------
-    :
-        The citation, or None if there is no entry, so that the key stays unresolved
-    """
+    """Resolve a citation from a packaged entry with a ``doi`` or ``bibtex``, or None if there is no entry."""
     if not entry:
         return None
     if entry.get("doi"):
@@ -417,18 +369,16 @@ def _resolve_software(
     name_version
         The software, as ``name==version``
     doi
-        The software's DOI that its provider declared, such as the concept DOI of its Zenodo record
+        The software's declared DOI, such as the concept DOI of its Zenodo record
     timeout
         Seconds to wait, as for ``requests``
 
     Returns
     -------
     :
-        The release's own DOI and details,
-        if the declared DOI is a Zenodo concept with a release of the version.
-        Otherwise the declared DOI's details with the version set and without a DOI,
-        whose URL is the declared DOI's, so that it is kept for ``--refresh``.
-        None if no DOI was declared, so that the key stays unresolved.
+        The details of the release's DOI on Zenodo,
+        else those of the declared DOI, without DOI and with the version set,
+        or None if no DOI was declared.
     """
     if doi is None:
         return None
@@ -454,7 +404,7 @@ def _resolve_software(
     bibtex = found.bibtex
     if bibtex and version:
         bibtex = set_bibtex_field(split_bibtex(bibtex)[0], "version", version)
-    # The project's DOI does not identify this version, so the citation gets no DOI of its own
+    # The project's DOI does not identify this version
     return _Resolution(
         url=f"{_DOI_URL}{doi}", title=found.title or name, version=version or None, csl=csl, bibtex=bibtex
     )
@@ -478,11 +428,7 @@ _RESOLVERS: dict[str, Callable[[requests.Session, str, _Timeout], _Resolution | 
     OBS_PREFIX: _resolve_obs,
     ESMVALTOOL_OBS_PREFIX: _resolve_esmvaltool_obs,
 }
-"""
-The lookup of each kind of key, by the key's prefix.
-
-Software (``software:``) is looked up by :func:`_resolve_software`, from the DOI declared for it.
-"""
+"""Lookup function of each kind of key except software, by the key's prefix."""
 
 
 def _resolve_key(
@@ -504,18 +450,14 @@ def _resolve_key(
     timeout
         Seconds to wait, as for ``requests``
     file_doi
-        The DOI the files of the key's datasets give, cited when the service has no way to look the key up,
-        such as reference data without a packaged citation
+        The DOI the files of the key's datasets give, used if the key cannot be looked up otherwise
     software_doi
-        For software, the DOI its provider declared (see :func:`_resolve_software`)
+        The declared DOI of software
 
     Returns
     -------
     :
-        What was found, or None if there is no way to look the key up,
-        such as a reference dataset that is neither in the packaged citations nor cited by its files,
-        or whose files give a DOI that doi.org does not know,
-        or software without a declared DOI
+        What was found, or None if there is no way to look the key up
     """
     prefix, separator, name = key.partition(":")
     if f"{prefix}{separator}" == _SOFTWARE_PREFIX:
@@ -552,12 +494,7 @@ def _apply_resolution(
     session: Session, citation: Citation, resolution: _Resolution, when: datetime.datetime | None = None
 ) -> Citation:
     """
-    Store what a lookup found.
-
-    A key that turns out to have a DOI is stored under ``doi:<doi>``, creating that row if needed,
-    and its dataset and execution links move there.
-    The row of the key keeps the DOI, as an alias
-    (see ``_canonical_citation`` in [climate_ref.citations.store]).
+    Store what a lookup found, moving the citation to the key of its DOI if it has one.
 
     Parameters
     ----------
@@ -585,7 +522,7 @@ def _apply_resolution(
         return citation
     target = get_or_create_citation(session, doi_key(resolution.doi), citation.kind)
     _fill(target, resolution, when)
-    # The alias needs only the DOI to point to the target, and keeps a few details for reference
+    # The alias keeps a few details for reference
     _fill(citation, resolution, when, ("doi", "url", "title", "version"))
     session.flush()
     move_links(session, citation, target)
@@ -603,7 +540,7 @@ class ResolveSummary:
     """Citations found with a DOI."""
 
     without_doi: int = 0
-    """Citations found without a DOI, such as a CMIP7 record whose DOI is not minted yet."""
+    """Citations found without a DOI."""
 
     not_found: int = 0
     """Citations the service has no record of yet."""
@@ -612,21 +549,14 @@ class ResolveSummary:
     """Citations found with a DOI under another key, whose links moved to the row of the DOI."""
 
     unknown: int = 0
-    """
-    Citations there is no way to look up, such as reference data without a packaged citation
-    whose files give no DOI.
-    """
+    """Citations there is no way to look up."""
 
     failed: int = 0
-    """Lookups that failed, such as on a timeout, which are tried again on the next run."""
+    """Lookups that failed and are tried again next run."""
 
 
 def _select_unresolved(refresh: bool = False) -> Select[tuple[int, str, str | None]]:
-    """
-    Select the citations to look up: those never looked up, and with ``refresh`` those without a DOI.
-
-    Each with its id, key and URL, which for software holds the DOI its provider declared.
-    """
+    """Select citations never looked up, and with ``refresh`` those without a DOI."""
     condition: ColumnElement[bool] = Citation.resolved_at.is_(None)
     if refresh:
         condition = or_(condition, Citation.doi.is_(None))
@@ -634,12 +564,7 @@ def _select_unresolved(refresh: bool = False) -> Select[tuple[int, str, str | No
 
 
 def _software_dois(rows: Iterable[tuple[int, str, str | None]]) -> dict[int, str]:
-    """
-    Return the DOI declared for each software citation, by citation id.
-
-    It is stored as the citation's URL, ``https://doi.org/<doi>``
-    (see [climate_ref.citations.store.ingest_execution_citations]).
-    """
+    """Return the DOI declared for each software citation, stored as its URL, by citation id."""
     dois = {
         citation_id: normalise_doi(url) for citation_id, key, url in rows if key.startswith(_SOFTWARE_PREFIX)
     }
@@ -648,9 +573,7 @@ def _software_dois(rows: Iterable[tuple[int, str, str | None]]) -> dict[int, str
 
 def _file_dois(session: Session, keys: Mapping[int, str]) -> dict[int, str]:
     """
-    Return the DOI the files of each citation's datasets give, by citation id.
-
-    Datasets of one key that give different DOIs are logged, and the most common DOI is used.
+    Return the most common DOI the files of each citation's datasets give, by citation id.
 
     Parameters
     ----------
@@ -685,11 +608,9 @@ def resolve_citations(  # noqa: PLR0913
     progress: Callable[[str, str], None] | None = None,
 ) -> ResolveSummary:
     """
-    Look up every citation that has not been looked up yet.
+    Look up and store every citation that has not been looked up yet.
 
-    Lookups run ``workers`` at a time.
-    Each result is stored in its own transaction as soon as it arrives,
-    and a lookup that fails is logged and counted, and does not stop the others.
+    A lookup that fails is logged and counted, and tried again on the next run.
 
     Parameters
     ----------
@@ -698,8 +619,7 @@ def resolve_citations(  # noqa: PLR0913
         Outside a transaction, each result is committed as it arrives.
         Inside one, each is stored in a savepoint, and the caller commits.
     refresh
-        Also look up again the citations that were looked up but have no DOI,
-        such as CMIP7 records whose DOI may have been minted since
+        Also look up again the citations that were looked up but have no DOI
     workers
         How many lookups run at once
     timeout

@@ -29,16 +29,10 @@ def resolve(
     ] = 30.0,
 ) -> None:
     """
-    Look up every citation that has not been looked up yet.
+    Look up every citation and dataset handle that has not been looked up yet.
 
-    Citations are recorded without network access when datasets and execution results are ingested.
-    This looks them up in the CMIP7 citation service, the CMIP6 citation service at DKRZ,
-    Zenodo and doi.org, and stores their DOI, title, authors, CSL-JSON and BibTeX.
-    Reference data without a packaged citation is cited by the DOI its files give, if any.
-
-    It also looks up the handles of CMIP6 and CMIP7 datasets in the Handle service,
-    from the handle in one of their files' tracking id.
-
+    Citations are looked up in the CMIP6 and CMIP7 citation services, Zenodo and doi.org,
+    and dataset handles in the Handle service.
     A lookup that fails, such as on a timeout, is reported and tried again on the next run.
     """
     db = ctx.obj.database

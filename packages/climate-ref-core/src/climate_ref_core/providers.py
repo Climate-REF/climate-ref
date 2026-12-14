@@ -82,29 +82,16 @@ class DataIngestRequest:
 
 def data_roots() -> dict[str, str]:
     """
-    Return the directories of the REF's data registries and caches, mapped to their portable references.
-
-    The directory of each registry of `climate_ref_core.dataset_registry.dataset_registry_manager`
-    is ``registry:<name>/``.
-    Registries that share a directory are named by the name that sorts first,
-    so the region masks of ``ilamb-regions``, which shares the directory of ``ilamb``,
-    are ``registry:ilamb/<key>``.
-    The directory holding the REF's caches (see [climate_ref_core.data.resolve_cache_dir])
-    is ``cache:``, so a file in the cache ``<cache>`` is ``cache:<cache>/<file>``
-    (see [climate_ref_core.provenance.cache_reference]);
-    the registries in it are longer, so they are matched first.
-    Keys end with ``/``, and so do the references, except ``cache:``.
+    Return the directories of the REF's data registries and caches, mapped to portable references.
 
     Returns
     -------
     :
-        Absolute directories mapped to ``registry:`` and ``cache:`` references,
-        for [ExecutionProvenance][climate_ref_core.provenance.ExecutionProvenance]
-        and [portable_path][climate_ref_core.provenance.portable_path]
+        Absolute directories, ending with ``/``, mapped to ``registry:<name>/`` and ``cache:`` references
     """
     roots = {f"{_cache_root()}/": CACHE_REFERENCE}
     for name in sorted(dataset_registry_manager.keys(), reverse=True):
-        # In reverse, so that of registries sharing a directory the name sorting first is kept
+        # Reversed, so that of registries sharing a directory the first name is kept
         directory = dataset_registry_manager[name].abspath  # type: ignore[attr-defined]
         roots[f"{directory}/"] = registry_reference(name)
     return roots
@@ -413,14 +400,7 @@ class DiagnosticProvider:
         return None
 
     def _package_directory(self) -> Path | None:
-        """
-        Directory of the Python package that implements this provider.
-
-        This is the top-level package of the module that defines the provider's class.
-        A provider that is an instance of a class from climate-ref-core is identified by
-        the package of its first registered diagnostic instead,
-        and has no package before a diagnostic is registered.
-        """
+        """Directory of the Python package that implements this provider, or None if it is unknown."""
         module_name = type(self).__module__
         if module_name.split(".")[0] == __name__.split(".")[0]:
             if not self._diagnostics:
@@ -433,21 +413,7 @@ class DiagnosticProvider:
         return Path(filename).parent
 
     def _provenance_roots(self) -> dict[str, str]:
-        """
-        Absolute directories of this provider's software and of the REF's data, mapped to portable references.
-
-        Provenance documents replace these directories in every path they record,
-        so that no path of the machine that ran an execution leaks into them.
-        Keys and values end with ``/``.
-
-        These are the directory of the provider's Python package, as ``package:<wrapper>==<version>/``
-        (see [climate_ref_core.provenance.provider_agent]), and the directories of :func:`data_roots`.
-
-        Returns
-        -------
-        :
-            Absolute directories mapped to ``registry:``, ``cache:``, ``package:`` or ``software:`` references
-        """
+        """Return the directory of the Python package that implements this provider, or None."""
         roots = data_roots()
         directory = self._package_directory()
         if directory is not None:
@@ -456,21 +422,12 @@ class DiagnosticProvider:
 
     def software_environment(self, tools: Sequence[str] = ()) -> SoftwareEnvironment | None:
         """
-        Return a snapshot of the environment this provider's tools run in, for provenance.
-
-        The default is the REF's own Python environment, where in-process tools such as ilamb3 run
-        (see [python_environment][climate_ref_core.software_environment.python_environment]).
-        A failure is logged and gives None, so that provenance never fails an execution.
+        Return a snapshot of the REF's Python environment, or None if it cannot be read.
 
         Parameters
         ----------
         tools
             Distributions of the tools, whose versions, commits and dependencies are recorded
-
-        Returns
-        -------
-        :
-            The snapshot, or None if it is unknown
         """
         try:
             return python_environment(tools)
@@ -613,19 +570,7 @@ class CommandLineDiagnosticProvider(DiagnosticProvider):
         """
 
     def software_environment(self, tools: Sequence[str] = ()) -> SoftwareEnvironment | None:
-        """
-        Return a snapshot of the environment the commands run in, which is unknown in general.
-
-        Parameters
-        ----------
-        tools
-            Distributions of the tools
-
-        Returns
-        -------
-        :
-            None
-        """
+        """Return None, since the environment the commands run in is unknown."""
         return None
 
 
@@ -780,12 +725,7 @@ class CondaDiagnosticProvider(CommandLineDiagnosticProvider):
         self.prefix = config.paths.software / "conda"
 
     def _provenance_roots(self) -> dict[str, str]:
-        """
-        Absolute directories of this provider's software and of the REF's data, mapped to portable references.
-
-        Adds the root of the conda environments, once configured, as ``software:conda/``
-        to the directories of :meth:`DiagnosticProvider._provenance_roots`.
-        """
+        """Return the directories of this provider's software and of the REF's data, mapped to references."""
         roots = super()._provenance_roots()
         if self._prefix is not None:
             roots[f"{self._prefix}/"] = "software:conda/"
@@ -793,20 +733,12 @@ class CondaDiagnosticProvider(CommandLineDiagnosticProvider):
 
     def software_environment(self, tools: Sequence[str] = ()) -> SoftwareEnvironment | None:
         """
-        Return a snapshot of the conda environment the commands run in, ``software:conda/<environment>``.
-
-        See [conda_environment][climate_ref_core.software_environment.conda_environment].
-        A failure, such as an environment that is not installed, is logged and gives None.
+        Return a snapshot of the conda environment the commands run in, or None if it cannot be read.
 
         Parameters
         ----------
         tools
             Distributions of the tools, whose versions, commits and dependencies are recorded
-
-        Returns
-        -------
-        :
-            The snapshot, or None if it is unknown
         """
         try:
             if self._prefix is None or not self.env_path.is_dir():

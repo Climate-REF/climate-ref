@@ -92,17 +92,8 @@ class Dataset(Base):
 
     handle: Mapped[str | None] = mapped_column(nullable=True, default=None)
     """
-    The dataset's handle, as ``<prefix>/<suffix>`` without ``hdl:``, such as ``21.14100/194fe939-…``.
-
-    CMIP6 and CMIP7 datasets are registered with the Handle service, and their files name the dataset's
-    handle in their records. ``ref citations resolve`` finds it from the handle in a file's ``tracking_id``
-    and checks it names this dataset and version (see [climate_ref.citations.handles]).
-
-    ``NULL`` means not looked up yet, or a lookup that failed and is tried again.
-    An empty string means looked up and no matching handle was found,
-    such as for a copy of a file that keeps the original's ``tracking_id``;
-    ``ref citations resolve --refresh`` looks these up again.
-    Other dataset types have no handle.
+    The handle of a CMIP6 or CMIP7 dataset, as ``<prefix>/<suffix>``.
+    ``NULL`` if not looked up yet, empty if no matching handle was found.
     """
 
     def __repr__(self) -> str:

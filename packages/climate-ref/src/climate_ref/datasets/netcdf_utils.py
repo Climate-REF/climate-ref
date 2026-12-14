@@ -22,27 +22,16 @@ if TYPE_CHECKING:
 VERTICAL_DIM_NAMES = ("lev", "plev", "olevel", "height", "depth", "level", "altitude")
 
 CITATION_ATTRIBUTES = ("doi", "references", "reference")
-"""
-Global attributes that name a file's citation, in the order they are read by :func:`read_citation_doi`.
-
-obs4MIPs and obs4REF files have ``doi`` (sometimes ``N/A``) and ``references``,
-ESMValTool's reformatted observations ``reference``, such as ``doi:10.1175/JCLI-D-17-0208.1``.
-"""
+"""Global attributes that can hold the DOI of a file's citation, in order of precedence."""
 
 _DOI_PATTERN = re.compile(r"(?<![\w.])10\.\d{4,9}/[^\s\"']+")
-"""
-A DOI in free text: ``10.<registrant>/<suffix>``, up to the next space or quote.
-
-This also finds the DOI in ``doi:10.…``, ``https://doi.org/10.…`` and ``http://dx.doi.org/10.…``.
-The suffix may hold any printable character, as in ``10.1175/1520-0477(1997)078<2539:GPAYMA>2.0.CO;2``,
-so punctuation that ends the sentence is removed afterwards (:func:`find_doi`).
-"""
+"""A DOI in free text, ``10.<registrant>/<suffix>``, up to the next space or quote."""
 
 _TRAILING = ".,;:"
 """Punctuation that ends a DOI's sentence rather than the DOI."""
 
 _BRACKETS = {")": "(", "]": "[", "}": "{", ">": "<"}
-"""Closing brackets, which end a DOI only when the DOI does not open them."""
+"""Closing brackets mapped to their opening ones."""
 
 
 def read_global_attrs(ds: netCDF4.Dataset, keys: list[str] | tuple[str, ...]) -> dict[str, Any]:
@@ -94,10 +83,6 @@ def read_tracking_id(ds: netCDF4.Dataset) -> str | None:
     """
     Read a file's ``tracking_id`` global attribute, if it has one.
 
-    CMIP6 and obs4MIPs require the attribute, but files prepared outside the ESGF publication
-    workflow can lack it, so it is optional here.
-    The value is stored as written, usually ``hdl:<prefix>/<uuid>``.
-
     Parameters
     ----------
     ds
@@ -126,8 +111,7 @@ def find_doi(text: object) -> str | None:
     Returns
     -------
     :
-        The DOI, normalised (lowercase, without a resolver),
-        or None if the text holds none, such as ``N/A`` or a reference without a DOI
+        The DOI, normalised, or None if the text holds none
 
     Examples
     --------
@@ -159,11 +143,7 @@ def find_doi(text: object) -> str | None:
 
 def read_citation_doi(ds: netCDF4.Dataset) -> str | None:
     """
-    Read the DOI a file gives for its citation, if it gives one.
-
-    The ``doi`` attribute is read first, then ``references`` and ``reference``
-    (:data:`CITATION_ATTRIBUTES`), and the first DOI found in them is returned (:func:`find_doi`),
-    so a ``doi`` of ``N/A`` falls back to a DOI in ``references``.
+    Read the first DOI in a file's :data:`CITATION_ATTRIBUTES`, if it gives one.
 
     Parameters
     ----------

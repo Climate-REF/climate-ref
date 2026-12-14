@@ -1,46 +1,8 @@
 """
-Read how REF results were made through ``Reader(db, results=...).provenance``.
+Reading the PROV documents of executions, of their outputs and of the values in a chart.
 
-Each execution writes a W3C PROV document into its output folder
-(see [climate_ref_core.provenance]), and its output bundle names it.
-[ProvenanceReader][climate_ref.results.provenance.ProvenanceReader] loads that document
-for an execution, cuts the part that explains one of its outputs,
-and describes how the values of a chart were read.
-
-Executions from before provenance was recorded have no document.
-For them, the reads return ``None``, which means "not recorded" rather than an error.
-
-Documents are served with the DOIs the database knows for their input datasets and software,
-and the handles of their CMIP6 and CMIP7 datasets,
-as ``dcterms:identifier`` (see :data:`_DCTERMS_IDENTIFIER`); the files on disk are not changed.
-
-Write a document out with [to_prov_json][climate_ref.results.provenance.to_prov_json]
-or [to_prov_xml][climate_ref.results.provenance.to_prov_xml].
-PROV-XML needs [lxml](https://lxml.de), which climate-ref does not depend on;
-install it with ``pip install "prov[xml]"``.
-It comes with the ESMValTool provider.
-
-Examples
---------
-How was a figure made, and from which datasets?
-
-```python
-with Database.from_config(config, read_only=True) as db:
-    reader = Reader(db, results=config.paths.results)
-    document = reader.provenance.for_output(output_id)
-    if document is None:
-        print("Provenance not recorded")
-    else:
-        print(to_prov_json(document))
-        print(reader.provenance.datasets_of_output(output_id))
-```
-
-Describe the values behind a chart, with the same filter as the chart:
-
-```python
-filters = MetricValueFilter(diagnostic_slug="transient-climate-response-emissions")
-document = reader.provenance.for_values(filters)
-```
+Executions from before provenance was recorded have no document, which the reads return as ``None``.
+Writing PROV-XML needs [lxml](https://lxml.de), installed with ``pip install "prov[xml]"``.
 """
 
 import datetime
@@ -101,48 +63,27 @@ __all__ = [
 ]
 
 _QUERY_VALUES = "query-values"
-"""
-Name of the activity that reads the values of a chart, in :meth:`ProvenanceReader.for_values`,
-which is ``ref-query:activity/query-values``, labelled ``ref/query-values``.
-"""
+"""Name of the activity that reads the values of a chart."""
 
 _QUERY_URI = f"{ID_URI}query/"
-"""
-Base of the namespace of a chart read, which continues with ``<digest>/``
-(see :func:`_query_namespace`).
-"""
+"""Base URI of the namespace of a chart read, which continues with ``<digest>/``."""
 
 _QUERY_PREFIX = "ref-query"
 """Prefix of the namespace of a chart read."""
 
 _DCTERMS_IDENTIFIER = DCTERMS["identifier"]
-"""
-Attribute holding a persistent identifier of an input dataset or a software agent,
-added when a document is served.
-
-The value is a string in the identifier's resolvable form:
-``https://doi.org/<doi>`` for a DOI, which fills the ``var:doi`` of a provenance template
-that has ``dcterms:identifier='var:doi'``,
-and ``https://hdl.handle.net/<prefix>/<suffix>`` for the handle of a CMIP6 or CMIP7 dataset.
-A dataset can have several: one for each resolved citation (``ref citations resolve``) with a DOI,
-and its handle once ``ref citations resolve`` has found it.
-The record's own identifier is not changed.
-"""
+"""Attribute holding the DOIs and handles of input datasets and software agents, as resolvable URLs."""
 
 _DOI_RESOLVER = "https://doi.org/"
 """Prefix of the DOIs in :data:`_DCTERMS_IDENTIFIER`."""
 
 _HANDLE_RESOLVER = HANDLE.uri
-"""Prefix of the handles in :data:`_DCTERMS_IDENTIFIER`, ``https://hdl.handle.net/``."""
+"""Prefix of the handles in :data:`_DCTERMS_IDENTIFIER`."""
 
 
 def _query_namespace(digest: str) -> Namespace:
     """
-    Return the namespace of one chart read, ``ref-query`` = ``https://climate-ref.org/id/query/<digest>/``.
-
-    The digest is computed from the executions behind the values and the query
-    (see :meth:`ProvenanceReader.for_values`), so the same chart over the same results
-    always gets the same identifiers.
+    Return the ``ref-query`` namespace of one chart read.
 
     Parameters
     ----------
@@ -156,8 +97,6 @@ def _execution_namespace(document: ProvDocument) -> Namespace | None:
     """
     Return the ``ref-execution`` namespace a document declares.
 
-    It is ``https://climate-ref.org/id/execution/<run uuid>/``.
-
     Parameters
     ----------
     document
@@ -166,7 +105,7 @@ def _execution_namespace(document: ProvDocument) -> Namespace | None:
     Returns
     -------
     :
-        The namespace, or None for a document that declares none, which is not an execution's
+        The namespace, or None if the document declares none
     """
     return next(
         (
@@ -180,9 +119,7 @@ def _execution_namespace(document: ProvDocument) -> Namespace | None:
 
 def _execution_run(document: ProvDocument) -> str | None:
     """
-    Return the UUID of the run a document describes, which scopes the identifiers of the execution.
-
-    It is read from the ``ref-execution`` namespace the document declares (see :func:`_execution_namespace`).
+    Return the run UUID of the ``ref-execution`` namespace a document declares.
 
     Parameters
     ----------
@@ -192,7 +129,7 @@ def _execution_run(document: ProvDocument) -> str | None:
     Returns
     -------
     :
-        The run UUID, or None for a document that declares no ``ref-execution`` namespace
+        The run UUID, or None if the document declares no ``ref-execution`` namespace
     """
     namespace = _execution_namespace(document)
     return run_of_namespace(namespace.uri) if namespace is not None else None
@@ -200,12 +137,12 @@ def _execution_run(document: ProvDocument) -> str | None:
 
 def _execution_file(run: str, filename: str) -> QualifiedName:
     """
-    Return the identifier of a file of an execution, ``ref-entity:<filename>`` in the run's namespace.
+    Return the identifier of a file of an execution's run.
 
     Parameters
     ----------
     run
-        The run UUID (see :func:`_execution_run`)
+        The run UUID
     filename
         The file, relative to the execution's output folder
     """
@@ -234,7 +171,6 @@ def to_prov_xml(document: ProvDocument) -> str:
     ------
     ImportError
         If [lxml](https://lxml.de) is not installed.
-        climate-ref does not depend on it; install it with ``pip install "prov[xml]"``.
     """
     try:
         return str(document.serialize(format="xml"))
@@ -256,7 +192,7 @@ def _json_default(value: Any) -> Any:
 
 
 def _non_default_fields(instance: Any) -> dict[str, Any]:
-    """Return the fields of an attrs instance that differ from their defaults, so new fields keep ids."""
+    """Return the fields of an attrs instance that differ from their defaults."""
     fields = {}
     for field in attrs.fields(type(instance)):
         value = getattr(instance, field.name)
@@ -274,18 +210,15 @@ def _dumps(value: Any) -> str:
 
 
 def _json(value: Any) -> ProvLiteral:
-    """Return a value as a JSON attribute value, as every JSON attribute of the REF is written."""
+    """Return a value as a JSON attribute value."""
     return json_value(value, default=_json_default)
 
 
 class ProvenanceReader:
     """
-    Gets the PROV documents of executions, of their outputs and of the values in a chart.
+    Reads the PROV documents of executions, of their outputs and of the values in a chart.
 
     Use it as ``Reader(db, results=config.paths.results).provenance``.
-    Documents are read from the results folder through
-    [ArtifactsReader][climate_ref.results.artifacts.ArtifactsReader],
-    so a path that would leave the results root raises ``ValueError``.
     Pass ``session`` only if you manage the database session yourself.
     """
 
@@ -301,7 +234,6 @@ class ProvenanceReader:
 
     def _document(self, execution: Execution) -> ProvDocument | None:
         """Load an execution's document, or return None if it has none."""
-        # Its provenance block names the PROV document under ``prov_document``
         bundle = self._artifacts.bundle(execution.output_fragment, OUTPUT_BUNDLE_FILENAME)
         if bundle is None or not bundle.is_file():
             return None
@@ -327,17 +259,7 @@ class ProvenanceReader:
             return None
 
     def _with_identifiers(self, document: ProvDocument) -> ProvDocument:
-        """
-        Add the DOIs and handles of a document's input datasets and software agents as ``dcterms:identifier``.
-
-        A dataset (``ref:Dataset``) is matched to the database by its ``ref:slug``
-        and gets the DOIs of its citations that have one, and its handle if it has one
-        (CMIP6 and CMIP7 datasets, once ``ref citations resolve`` has found it).
-        A software agent ``software:<name>==<version>`` gets the DOI of the citation
-        ``software:<name>==<version>`` once ``ref citations resolve`` has found one.
-        Each is added in its resolvable form (see :data:`_DCTERMS_IDENTIFIER`).
-        Records without a known DOI or handle are left as they are.
-        """
+        """Add the known DOIs and handles of the document's datasets and software as identifiers."""
         datasets: dict[str, list[ProvElement]] = {}
         software: dict[str, list[ProvElement]] = {}
         for record in document.get_records(ProvElement):
@@ -374,7 +296,6 @@ class ProvenanceReader:
         if not found:
             return document
 
-        # A dataset with several slugs, or a DOI found twice, gets each identifier once
         identifiers: dict[QualifiedName, tuple[ProvElement, set[str]]] = {}
         for records, value in found:
             for record in records:
@@ -386,10 +307,7 @@ class ProvenanceReader:
 
     def for_execution(self, execution_id: int) -> ProvDocument | None:
         """
-        Get the PROV document of one execution.
-
-        Retracted executions are read too, as ``reader.executions.execution`` reads them.
-        The document is served with the DOIs of its datasets and software (see :data:`_DCTERMS_IDENTIFIER`).
+        Get the PROV document of one execution, including retracted ones.
 
         Parameters
         ----------
@@ -399,8 +317,7 @@ class ProvenanceReader:
         Returns
         -------
         ProvDocument | None
-            The document its output bundle names,
-            or None if there is no such execution, or its provenance was not recorded
+            The document, or None if there is no such execution, or its provenance was not recorded
 
         Raises
         ------
@@ -429,11 +346,6 @@ class ProvenanceReader:
         """
         Get the part of an execution's document that explains how one of its outputs was made.
 
-        This is the output's [lineage][climate_ref_core.provenance.lineage]:
-        the inputs it was derived from, the steps that made it and the software that ran them.
-        Inputs that only other outputs of the execution were made from are left out.
-        Like :meth:`for_execution`, it is served with the DOIs of its datasets and software.
-
         Parameters
         ----------
         output_id
@@ -442,9 +354,7 @@ class ProvenanceReader:
         Returns
         -------
         ProvDocument | None
-            The output's lineage, or None if there is no such output,
-            its execution's provenance was not recorded or names no run,
-            or the document does not name the output
+            The output's lineage, or None if there is no such output or its provenance was not recorded
 
         Raises
         ------
@@ -456,19 +366,7 @@ class ProvenanceReader:
 
     def datasets_of_output(self, output_id: int) -> tuple[str, ...] | None:
         """
-        Get the input datasets an output was made from.
-
-        These are the datasets (``ref:Dataset``) in the output's lineage (see :meth:`for_output`),
-        found through the input files in it, as a dataset is a collection of its files.
-        This is what the document records, and nothing more.
-
-        An empty tuple means the document names the output but links it to no input dataset.
-        It does not mean that the output was made without data:
-        an execution whose run logged no steps, such as one whose ``execute`` was called without
-        [Diagnostic.run][climate_ref_core.diagnostics.Diagnostic.run], records only that its result was built,
-        so its outputs' lineage reaches no dataset.
-        [CitationsReader.for_output][climate_ref.results.citations.CitationsReader.for_output]
-        then cites every dataset of the execution.
+        Get the input datasets an output was made from according to its provenance.
 
         Parameters
         ----------
@@ -478,8 +376,8 @@ class ProvenanceReader:
         Returns
         -------
         tuple[str, ...] | None
-            The slugs of the datasets, sorted, which is empty if the lineage reaches no dataset,
-            or None if the output's provenance was not recorded (see :meth:`for_output`)
+            The sorted slugs of the datasets,
+            or None if the output's provenance was not recorded
         """
         found = self._output(output_id)
         if found is None:

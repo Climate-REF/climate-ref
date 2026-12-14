@@ -274,8 +274,6 @@ def parse_cmip6_drs(file: str, **kwargs: Any) -> dict[str, Any]:
 
     This parser extracts metadata according to the CMIP6 Data Reference Syntax (DRS).
     This includes the essential metadata required to identify the dataset and is included in the filename.
-    It does not open the file, so it reads no ``tracking_id``;
-    finalisation reads it with :func:`parse_cmip6_complete`.
 
     Parameters
     ----------

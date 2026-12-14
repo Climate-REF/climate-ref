@@ -1,21 +1,8 @@
 """
-The software environments that tools run in, and the git commits of installed software, for provenance.
+Snapshots of the software environments tools run in, and git commits of installed software.
 
-A tool activity in an execution's PROV document used the environment it ran in
-(see [climate_ref_core.provenance.tool_activity]).
-An environment is identified by a portable reference:
-
-- a conda environment of a provider by ``software:conda/<environment directory name>``,
-  whose name already holds a hash of the lock file it was made from (:func:`conda_environment`);
-- the REF's own Python environment, for tools that run in-process such as ilamb3,
-  by ``software:python/<hash of the installed distributions>`` (:func:`python_environment`).
-
-The worker writes a snapshot of each environment into the execution's output directory
-(:data:`ENVIRONMENT_FILE`), so a result built later or elsewhere,
-on reingest for example, still describes the environment that ran.
-
-This module imports nothing from climate-ref-core,
-because [climate_ref_core.provenance] imports it.
+Environments are identified by ``software:conda/<environment directory name>`` for a provider's
+conda environment, or ``software:python/<hash of the installed distributions>`` for the REF's own.
 """
 
 from __future__ import annotations
@@ -45,16 +32,13 @@ __all__ = [
 ]
 
 ENVIRONMENT_FILE = "ref_environment.json"
-"""
-File in the output directory that holds a snapshot of each environment the execution's tools ran in,
-keyed by the environment's reference (see :meth:`SoftwareEnvironment.to_record`).
-"""
+"""File in the output directory that holds the snapshots of the environments the tools ran in."""
 
 _CONDA_PREFIX = "software:conda/"
-"""Prefix of the references of conda environments, followed by the environment directory's name."""
+"""Prefix of the references of conda environments."""
 
 _PYTHON_PREFIX = "software:python/"
-"""Prefix of the references of the REF's Python environment, followed by a hash of its distributions."""
+"""Prefix of the references of the REF's Python environment."""
 
 _CORE_PACKAGES = frozenset(
     {
@@ -72,26 +56,22 @@ _CORE_PACKAGES = frozenset(
         "matplotlib",
     }
 )
-"""
-Packages whose versions a document names for every environment, besides the tools and their dependencies.
-
-These decide most numerical results: the interpreter, the array and data frame libraries and netCDF I/O.
-"""
+"""Packages whose versions are recorded for every environment, besides the tools and their dependencies."""
 
 _GIT_TIMEOUT = 5
 """Seconds to wait for ``git`` when reading the commit of an editable install."""
 
 _DIRTY_SUFFIX = "-dirty"
-"""Appended to a commit whose checkout had uncommitted changes, as ``git describe --dirty`` does."""
+"""Suffix of a commit whose checkout had uncommitted changes."""
 
 _LOCAL_GIT_VERSION = re.compile(r"\+g([0-9a-f]{7,40})(?:\.|$)")
-"""The commit in a local version such as ``2.15.0.dev47+gd7569120c`` (setuptools-scm, hatch-vcs)."""
+"""The commit in a local version such as ``2.15.0.dev47+gd7569120c``."""
 
 _REQUIREMENT_NAME = re.compile(r"^\s*([A-Za-z0-9][A-Za-z0-9._-]*)")
 
 
 def _normalise_name(name: str) -> str:
-    """Return a package name normalised as in PEP 503, so conda and Python names compare equal."""
+    """Return a package name normalised as in PEP 503."""
     return re.sub(r"[-_.]+", "-", name).lower()
 
 
@@ -101,7 +81,6 @@ def _git_head(directory: str) -> str | None:
     Return the commit checked out in the git repository holding ``directory``, or None.
 
     ``-dirty`` is appended when tracked files have uncommitted changes.
-    The result is cached for the life of the process, which is also how long the imported code stays the same.
     """
     try:
         head = subprocess.run(  # noqa: S603
@@ -127,24 +106,15 @@ def _git_head(directory: str) -> str | None:
 
 def distribution_commit(distribution: importlib.metadata.Distribution) -> str | None:
     """
-    Return the git commit an installed distribution was built from, if it records one.
+    Return the git commit an installed distribution was built from, or None if it records none.
 
-    In order of preference:
-
-    - ``vcs_info.commit_id`` of its PEP 610 ``direct_url.json``, for an install from a VCS URL;
-    - the hash in a local version ``+g<hash>``, as setuptools-scm and hatch-vcs write it (abbreviated);
-    - for an editable install from a local directory, the commit checked out there,
-      with ``-dirty`` appended if tracked files have uncommitted changes.
+    The commit is read from its ``direct_url.json``, its local version (``+g<hash>``),
+    or for an editable install the git repository it was installed from.
 
     Parameters
     ----------
     distribution
         The installed distribution
-
-    Returns
-    -------
-    :
-        The commit, or None if the distribution records none
     """
     direct_url: Any = None
     try:
@@ -171,16 +141,7 @@ def distribution_commit(distribution: importlib.metadata.Distribution) -> str | 
 
 @functools.cache
 def _installed_commit(name: str) -> str | None:
-    """
-    Return the git commit of a distribution installed in the running Python, or None.
-
-    See :func:`distribution_commit`; the result is cached for the life of the process.
-
-    Parameters
-    ----------
-    name
-        Name of the distribution
-    """
+    """Return the git commit of a distribution installed in the running Python, or None."""
     try:
         return distribution_commit(importlib.metadata.distribution(name))
     except Exception:
@@ -188,14 +149,7 @@ def _installed_commit(name: str) -> str | None:
 
 
 def _ref_commits(names: Iterable[str]) -> dict[str, str]:
-    """
-    Return the git commits of installed REF packages, by name, for those that record one.
-
-    Parameters
-    ----------
-    names
-        Distribution names, such as ``climate-ref`` and ``climate-ref-pmp``
-    """
+    """Return the git commits of installed REF packages, by name, for those that record one."""
     commits = {}
     for name in names:
         commit = _installed_commit(name)
@@ -205,7 +159,7 @@ def _ref_commits(names: Iterable[str]) -> dict[str, str]:
 
 
 def _requirement_names(requirements: Iterable[str]) -> set[str]:
-    """Return the normalised names of requirements, leaving out those only needed for an extra."""
+    """Return the normalised names of requirements, leaving out those of extras."""
     names = set()
     for requirement in requirements:
         if "extra ==" in requirement.replace("extra==", "extra =="):
@@ -233,23 +187,19 @@ class SoftwareEnvironment:
     """Every installed package, by name, mapped to its version."""
 
     selected: tuple[str, ...] = ()
-    """
-    Names of the packages a PROV document lists:
-    the tools, their direct dependencies and a core stack (Python, numpy, scipy, pandas, xarray, dask,
-    netCDF and HDF5, cftime and matplotlib).
-    """
+    """Names of the packages whose versions are listed in provenance documents."""
 
     commits: dict[str, str] = attrs.field(factory=dict)
     """Git commits of the tools, by name, for those whose install records one."""
 
     @property
     def packages_sha256(self) -> str:
-        """SHA-256 of the sorted ``name==version`` lines of every package, telling environments apart."""
+        """SHA-256 of the sorted ``name==version`` lines of every package."""
         lines = "\n".join(f"{name}=={version}" for name, version in sorted(self.packages.items()))
         return hashlib.sha256(lines.encode()).hexdigest()
 
     def version(self, name: str) -> str | None:
-        """Return the version of a package, matched by its normalised name, or None if it is not installed."""
+        """Return the version of a package, or None if it is not installed."""
         wanted = _normalise_name(name)
         return next((v for n, v in self.packages.items() if _normalise_name(n) == wanted), None)
 
@@ -268,7 +218,7 @@ class SoftwareEnvironment:
 def _select(
     packages: Mapping[str, str], focus: Sequence[str], dependencies: Mapping[str, set[str]]
 ) -> tuple[str, ...]:
-    """Return the names of the tools, their direct dependencies and the core packages that are installed."""
+    """Return the installed packages among the tools, their direct dependencies and the core packages."""
     wanted = {_normalise_name(name) for name in (*focus, *_CORE_PACKAGES)}
     for name in focus:
         wanted |= dependencies.get(_normalise_name(name), set())
@@ -313,21 +263,12 @@ def _python_environment(focus: tuple[str, ...]) -> SoftwareEnvironment:
 
 def python_environment(focus: Sequence[str] = ()) -> SoftwareEnvironment:
     """
-    Return a snapshot of the Python environment the REF runs in, for tools that run in-process.
-
-    Its reference is ``software:python/<the first 16 hex digits of packages_sha256>``,
-    so every worker with the same distributions installed names the same environment.
-    The snapshot is cached for the life of the process.
+    Return a snapshot of the Python environment the REF runs in.
 
     Parameters
     ----------
     focus
         The tools that run in it, whose dependencies and commits are recorded
-
-    Returns
-    -------
-    :
-        The snapshot
     """
     return _python_environment(tuple(focus))
 
@@ -393,12 +334,7 @@ def _conda_environment(prefix: Path, focus: tuple[str, ...], modified: int) -> S
 
 def conda_environment(prefix: Path, focus: Sequence[str] = ()) -> SoftwareEnvironment:
     """
-    Return a snapshot of a conda environment.
-
-    The packages are those in ``conda-meta/*.json`` and the Python distributions in the environment's
-    ``site-packages`` that conda does not know, as packages installed with pip are.
-    The platform is the conda subdirectory of its packages, such as ``linux-64``.
-    The snapshot is cached until ``conda-meta`` changes.
+    Return a snapshot of the conda environment in ``prefix``, including packages installed with pip.
 
     Parameters
     ----------
@@ -406,11 +342,6 @@ def conda_environment(prefix: Path, focus: Sequence[str] = ()) -> SoftwareEnviro
         The environment's directory
     focus
         The tools that run in it, whose dependencies and commits are recorded
-
-    Returns
-    -------
-    :
-        The snapshot, whose reference is ``software:conda/<directory name>``
     """
     meta = prefix / "conda-meta"
     modified = meta.stat().st_mtime_ns if meta.is_dir() else 0
@@ -418,16 +349,7 @@ def conda_environment(prefix: Path, focus: Sequence[str] = ()) -> SoftwareEnviro
 
 
 def _record_environment(output_directory: Path, environment: SoftwareEnvironment) -> None:
-    """
-    Add an environment's snapshot to the output directory's :data:`ENVIRONMENT_FILE`.
-
-    Parameters
-    ----------
-    output_directory
-        The execution's output directory
-    environment
-        The snapshot
-    """
+    """Add an environment's snapshot to the output directory's :data:`ENVIRONMENT_FILE`."""
     environments = _read_environments(output_directory)
     environments[environment.reference] = environment.to_record()
     output_directory.mkdir(parents=True, exist_ok=True)
@@ -437,19 +359,7 @@ def _record_environment(output_directory: Path, environment: SoftwareEnvironment
 
 
 def _read_environments(output_directory: Path) -> dict[str, dict[str, Any]]:
-    """
-    Read the environment snapshots in an output directory.
-
-    Parameters
-    ----------
-    output_directory
-        The execution's output directory
-
-    Returns
-    -------
-    :
-        The snapshots by reference, or none if the file is missing or unreadable
-    """
+    """Read the environment snapshots in an output directory, by reference."""
     path = output_directory / ENVIRONMENT_FILE
     if not path.is_file():
         return {}

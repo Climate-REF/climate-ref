@@ -1,37 +1,8 @@
 """
-BibTeX citations of the work behind an execution's outputs.
+BibTeX citations of the software, methods and data behind an execution's outputs.
 
-Each successful execution writes :data:`CITATIONS_FILE` into its output directory,
-next to its PROV document (see [climate_ref_core.provenance]).
-The output bundle names it in its provenance block under ``citations``.
-It holds:
-
-- the software that produced the data, at the versions that ran,
-  as ``@software`` entries keyed ``software:<name>==<version>``;
-  when no logged step produced data, the wrapper package and climate-ref that built the result
-  (see [ExecutionProvenance.cited][climate_ref_core.provenance.ExecutionProvenance.cited]).
-  Each names the software's own DOI, if known, as its ``url`` (see :meth:`CitationEntry.for_software`)
-- the entries the provider passes to
-  [build_from_output_bundle][climate_ref_core.diagnostics.ExecutionResult.build_from_output_bundle]
-  as ``citations=``, the only way a provider passes citations:
-  the papers describing its tool and methods (``CitationEntry.from_doi(doi, METHOD)``),
-  the references that a tool reports itself,
-  and the DOIs of the software it runs, as entries without a version
-  (``CitationEntry.for_software("<name>", doi=...)``),
-  which are not cited themselves but give their DOI to the credited versions of that software.
-  The REF's own software, climate-ref and its provider wrappers ``climate-ref-<provider>``,
-  gets the REF's DOI from here.
-
-Each entry says what kind of work it credits in the REF-specific field ``refkind``,
-one of :data:`CITATION_KINDS`.
-The input datasets are not cited here: the REF knows them from the database,
-and cites them from there.
-
-The worker writes the file without network access.
-The REF looks up the details of DOIs and other identifiers later (``ref citations resolve``).
-
-Entries are split with a regular expression on ``@type{key,`` and their fields are read with another,
-so no BibTeX library is needed.
+Each execution writes :data:`CITATIONS_FILE` to its output directory without network access;
+``ref citations resolve`` looks up the details of the DOIs later.
 """
 
 from __future__ import annotations
@@ -88,22 +59,13 @@ _REF_SOFTWARE = "climate-ref"
 """Name of the REF's own software; its provider wrappers are named ``climate-ref-<provider>``."""
 
 _REF_SOFTWARE_DOI = "10.5281/zenodo.15103441"
-"""
-The REF's software DOI, the concept DOI of climate-ref on Zenodo.
-
-It is cited for climate-ref and for every provider wrapper ``climate-ref-<provider>``,
-which are released together from one repository, so a release of climate-ref has the wrappers' versions.
-"""
+"""Zenodo concept DOI of climate-ref, also cited for the ``climate-ref-<provider>`` wrappers."""
 
 _SOFTWARE_PREFIX = "software:"
 """Prefix of the keys of software entries, ``software:<name>==<version>``."""
 
 _ESGF_DOI_PREFIX = "10.22033/esgf"
-"""
-Prefix of the DOIs of data published on ESGF, such as CMIP6 model output.
-
-The REF cites its input datasets itself, so entries with these DOIs are left out of what tools report.
-"""
+"""Prefix of the DOIs of data published on ESGF, such as CMIP6 model output."""
 
 _ENTRY_START = re.compile(r"@\s*([A-Za-z]+)\s*\{\s*([^\s,{}]+)\s*,")
 """Start of a BibTeX entry, ``@type{key,``, capturing the type and the key."""
@@ -116,10 +78,7 @@ _DOI_PREFIX = re.compile(r"^(?:https?://(?:dx\.)?doi\.org/|doi:\s*)", re.IGNOREC
 
 def normalise_doi(value: str | None) -> str | None:
     """
-    Return a DOI in the form used to compare DOIs, or None if ``value`` holds none.
-
-    DOIs are case-insensitive, so the result is lowercase.
-    Resolver prefixes such as ``https://doi.org/`` and ``doi:`` are removed.
+    Return a DOI lowercased and without resolver prefix, or None if ``value`` holds none.
 
     Parameters
     ----------
@@ -147,8 +106,6 @@ def normalise_doi(value: str | None) -> str | None:
 def doi_key(doi: str) -> str:
     """
     Return the citation key of a DOI, ``doi:<lowercase doi>``.
-
-    Every source of the same work gets this key, so that it is stored and cited once.
 
     Examples
     --------
@@ -189,11 +146,7 @@ def _closing_brace(text: str, start: int) -> int | None:
 
 def split_bibtex(text: str) -> list[str]:
     r"""
-    Split BibTeX into its entries.
-
-    An entry starts with ``@type{key,`` and ends at the brace that closes the first one.
-    An entry whose braces never close ends where the next one starts.
-    ``@comment``, ``@string`` and ``@preamble`` blocks and text between entries are left out.
+    Split BibTeX into its entries, skipping ``@comment``, ``@string`` and ``@preamble`` blocks.
 
     Parameters
     ----------
@@ -229,9 +182,7 @@ def split_bibtex(text: str) -> list[str]:
 
 def _value_end(text: str, start: int) -> int | None:
     """
-    Return the index just after the BibTeX value at ``start``, or None if it never ends.
-
-    A value is braced, quoted or a bare word such as a number or a macro.
+    Return the index just after the braced, quoted or bare BibTeX value at ``start``, or None.
     """
     if start >= len(text):
         return None
@@ -261,8 +212,6 @@ _CONCATENATION = re.compile(r"\s*#\s*")
 def _fields(entry: str) -> list[tuple[str, int, int]]:
     """
     Return the top-level fields of a BibTeX entry, as ``(lowercase name, value start, value end)``.
-
-    Values joined with ``#`` count as one value. Reading stops at the first thing that is not a field.
     """
     header = _ENTRY_START.match(entry)
     if header is None:
@@ -294,9 +243,7 @@ def _unquote(value: str) -> str:
 
 def bibtex_field(entry: str, name: str) -> str | None:
     r"""
-    Return the value of a field of a BibTeX entry, without its braces or quotes.
-
-    Only the entry's own fields are read, so text that looks like a field inside a value is not.
+    Return the value of a top-level field of a BibTeX entry, without its braces or quotes.
 
     Parameters
     ----------
@@ -325,9 +272,7 @@ def bibtex_field(entry: str, name: str) -> str | None:
 
 def set_bibtex_field(entry: str, name: str, value: str) -> str:
     r"""
-    Return a BibTeX entry with a field set to a braced value.
-
-    A field of that name is replaced, otherwise the field is added after the key.
+    Return a BibTeX entry with a field replaced or added.
 
     Examples
     --------
@@ -348,7 +293,7 @@ def set_bibtex_field(entry: str, name: str, value: str) -> str:
 @frozen
 class CitationEntry:
     """
-    One BibTeX entry in an execution's citations, with the kind of work it credits.
+    A BibTeX entry with the kind of work it credits.
 
     Examples
     --------
@@ -366,7 +311,7 @@ class CitationEntry:
     @classmethod
     def from_bibtex(cls, bibtex: str, kind: str) -> CitationEntry:
         """
-        Make an entry from BibTeX, setting its ``refkind`` field to ``kind``.
+        Make an entry from BibTeX, setting its :data:`KIND_FIELD` to ``kind``.
 
         Parameters
         ----------
@@ -382,7 +327,7 @@ class CitationEntry:
     @classmethod
     def from_doi(cls, doi: str, kind: str) -> CitationEntry:
         """
-        Make an entry that names only a DOI, for the REF to look up later.
+        Make an entry that holds only a DOI.
 
         Parameters
         ----------
@@ -401,26 +346,15 @@ class CitationEntry:
         """
         Make an entry for software.
 
-        With a version, the entry cites the software that produced data.
-        Without one, passed to
-        [build_from_output_bundle][climate_ref_core.diagnostics.ExecutionResult.build_from_output_bundle]
-        as one of its ``citations``, it declares the DOI of software a provider runs:
-        the DOI is given to every credited version of that software, and the entry itself is not cited.
-
-        The DOI is written as the entry's ``url``, ``https://doi.org/<doi>``, and not as its ``doi``:
-        it names the project rather than the version that ran,
-        and an entry with a ``doi`` is stored under that DOI (:attr:`index_key`),
-        which would make every version of the software one citation.
-        ``ref citations resolve`` looks up the release of the version that ran from it.
+        The DOI is stored as the ``url`` rather than ``doi``,
+        so that different versions of the software are not merged into one citation.
 
         Parameters
         ----------
         name_version
             The software, as ``name==version``, or its name alone
         doi
-            The software's own DOI, which the project asks to be cited by.
-            For software released on Zenodo, the concept DOI, ``10.5281/zenodo.<concept record id>``,
-            which stands for every version, so that the release of the version that ran can be found.
+            The software's DOI; on Zenodo the concept DOI covering all versions
 
         Examples
         --------
@@ -461,19 +395,14 @@ class CitationEntry:
 
     @property
     def software_doi(self) -> str | None:
-        """
-        The DOI of the software a software entry ``software:<name>[==<version>]`` names, or None.
-
-        It is the DOI in the entry's ``url`` (see :meth:`for_software`).
-        Other entries have none.
-        """
+        """The DOI in the ``url`` of a software entry (see :meth:`for_software`), or None."""
         if self.kind != SOFTWARE or not self.key.startswith(_SOFTWARE_PREFIX):
             return None
         return normalise_doi(self.field("url"))
 
     @property
     def index_key(self) -> str:
-        """The key the REF stores the entry under: ``doi:<doi>`` when it has a DOI, otherwise its own key."""
+        """``doi:<doi>`` when the entry has a DOI, otherwise its key."""
         doi = self.doi
         return f"doi:{doi}" if doi else self.key
 
@@ -491,7 +420,7 @@ def parse_citations(text: str, default_kind: str = METHOD) -> list[CitationEntry
     text
         BibTeX, such as the contents of :data:`CITATIONS_FILE`
     default_kind
-        Kind of entries without a valid ``refkind`` field
+        Kind of entries without a valid :data:`KIND_FIELD`
 
     Returns
     -------
@@ -506,27 +435,21 @@ def parse_citations(text: str, default_kind: str = METHOD) -> list[CitationEntry
 
 
 def _is_esgf_data(entry: CitationEntry) -> bool:
-    """Whether an entry cites data published on ESGF, whose DOI starts with :data:`_ESGF_DOI_PREFIX`."""
+    """Whether an entry cites data published on ESGF."""
     doi = entry.doi
     return doi is not None and doi.startswith(_ESGF_DOI_PREFIX)
 
 
 def without_esgf_data(entries: Iterable[CitationEntry]) -> list[CitationEntry]:
-    """
-    Leave out the entries that cite data published on ESGF.
-
-    The REF cites its input datasets itself, from the datasets an execution used,
-    so tools that cite them too would only add a second, possibly different, citation.
-    """
+    """Return the entries that do not cite data published on ESGF."""
     return [entry for entry in entries if not _is_esgf_data(entry)]
 
 
 def merge_citations(entries: Iterable[CitationEntry]) -> list[CitationEntry]:
     """
-    Remove repeated entries, keeping the first entry of each DOI or key.
+    Remove repeated entries, keeping the first of each :attr:`~CitationEntry.index_key`.
 
-    The result is sorted by kind (in the order of :data:`CITATION_KINDS`) and then by key,
-    so that the same entries always give the same file.
+    The result is sorted by kind (in the order of :data:`CITATION_KINDS`) and then by key.
     """
     unique: dict[str, CitationEntry] = {}
     for entry in entries:
@@ -541,17 +464,12 @@ def _format_citations(entries: Iterable[CitationEntry]) -> str:
 
 
 def _software_name(name: str) -> str:
-    """Return a name of software in the form used to compare names (as PEP 503 normalises names)."""
+    """Return a software name normalised as in PEP 503."""
     return re.sub(r"[-_.]+", "-", name).lower()
 
 
 def _declared_software(entry: CitationEntry) -> str | None:
-    """
-    Return the name of the software an entry declares the DOI of, or None if it declares none.
-
-    That is a software entry without a version, ``software:<name>``, made by
-    :meth:`CitationEntry.for_software` with a name alone.
-    """
+    """Return the normalised name of a software entry without version, or None for other entries."""
     if entry.kind != SOFTWARE or not entry.key.startswith(_SOFTWARE_PREFIX):
         return None
     name, separator, _ = entry.key.removeprefix(_SOFTWARE_PREFIX).partition("==")
@@ -559,7 +477,7 @@ def _declared_software(entry: CitationEntry) -> str | None:
 
 
 def _software_doi(name: str, declared: dict[str, str]) -> str | None:
-    """Return the DOI of software: the REF's own for climate-ref and its wrappers, else the declared one."""
+    """Return the DOI of software: the REF's for climate-ref and its wrappers, else the declared one."""
     normalised = _software_name(name)
     if normalised == _REF_SOFTWARE or normalised.startswith(f"{_REF_SOFTWARE}-"):
         return _REF_SOFTWARE_DOI
@@ -573,14 +491,10 @@ def _execution_citations(credited: Iterable[str], extra: Sequence[CitationEntry]
     Parameters
     ----------
     credited
-        Software to cite, as ``name==version``,
-        such as [ExecutionProvenance.cited][climate_ref_core.provenance.ExecutionProvenance.cited]
+        Software to cite, as ``name==version``
     extra
-        Entries the provider adds.
-        Software entries without a version declare the DOI of that software:
-        it is given to the credited versions of the software, and the entries are left out.
-        Of several entries with the same DOI, the first is kept,
-        so a provider lists full entries before bare DOIs.
+        Further entries. Software entries without a version are not cited
+        but provide the DOI for the credited versions of that software.
 
     Returns
     -------
@@ -617,5 +531,5 @@ def _write_citations(directory: Path, entries: Iterable[CitationEntry]) -> str:
 
 
 def read_citations(path: Path) -> list[CitationEntry]:
-    """Read the entries of an execution's citations file (:data:`CITATIONS_FILE`)."""
+    """Read the entries of a citations file."""
     return parse_citations(path.read_text(encoding="utf-8"))

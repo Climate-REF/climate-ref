@@ -247,7 +247,7 @@ class OutputView:
     """
 
     id: int
-    """Id of the output in the REF database, as ``reader.provenance`` and ``reader.citations`` take it."""
+    """Id of the output in the REF database."""
 
     execution_id: int
     """The execution that registered this output."""

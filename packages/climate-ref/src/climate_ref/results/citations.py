@@ -1,33 +1,4 @@
-"""
-Read whom to credit for REF results through ``Reader(db).citations``.
-
-An execution cites the datasets it used, such as CMIP6 and CMIP7 model output and observations,
-and what its ``citations.bib`` names:
-the software that produced its outputs, at the versions that ran, and the papers behind its methods.
-A chart that combines values from many executions cites what all of them cite,
-each work once, with how many of the executions cite it.
-
-Citations are recorded without network access and looked up later with ``ref citations resolve``.
-One that has not been looked up yet is ``pending``.
-
-Examples
---------
-Cite everything behind the values of a chart:
-
-```python
-from climate_ref.results import MetricValueFilter, Reader
-
-filters = MetricValueFilter(
-    provider_slug="esmvaltool", diagnostic_slug="transient-climate-response-emissions"
-)
-
-with Database.from_config(config, read_only=True) as db:
-    citations = Reader(db).citations.for_values(filters)
-print(citations.to_bibtex())
-if citations.mixed_versions:
-    print("The values come from several versions of", ", ".join(citations.mixed_versions))
-```
-"""
+"""Reading the citations of executions and of charts that combine the values of many executions."""
 
 import datetime
 from collections.abc import Collection, Iterator, Mapping
@@ -85,10 +56,7 @@ class CitationItem:
     """Id of the citation in the REF database."""
 
     key: str
-    """
-    Key the citation is stored under, such as ``doi:10.22033/esgf/cmip6.7627``,
-    ``cmip7:CMIP.UKNCSP.UKCM2-0-LL.piControl`` or ``software:climate-ref==0.20.5``.
-    """
+    """Key the citation is stored under, such as ``doi:10.22033/esgf/cmip6.7627``."""
 
     kind: str
     """``model-data``, ``reference-data``, ``software`` or ``method``."""
@@ -132,12 +100,7 @@ class CitationItem:
         return self.title or self.key
 
     def to_bibtex(self) -> str:
-        """
-        Return the citation as one BibTeX entry, keyed by :attr:`key`.
-
-        A citation without BibTeX of its own is written from its CSL-JSON or its columns.
-        A software citation always carries its version.
-        """
+        """Return the citation as one BibTeX entry, keyed by :attr:`key` and with the version of software."""
         entry = self._own_bibtex()
         if entry is None:
             entry_type = "software" if self.kind == SOFTWARE else "misc"
@@ -156,11 +119,7 @@ class CitationItem:
             return None
 
     def to_csl(self) -> dict[str, Any]:
-        """
-        Return the citation as a CSL-JSON item, with :attr:`key` as its ``id``.
-
-        A citation that has not been looked up is described by its title, DOI and URL only.
-        """
+        """Return the citation as a CSL-JSON item, with :attr:`key` as its ``id``."""
         default_type = "dataset" if self.kind.endswith("-data") else "article"
         item: dict[str, Any] = dict(self.csl) if self.csl else {"type": default_type}
         if self.kind == SOFTWARE:
@@ -176,11 +135,7 @@ class CitationItem:
 
 @attrs.frozen(kw_only=True)
 class CitationCollection:
-    """
-    The citations of a set of executions, each work once.
-
-    Loop over it, or export it with :meth:`to_bibtex` or :meth:`to_csl_json`.
-    """
+    """The citations of a set of executions, each work once."""
 
     items: tuple[CitationItem, ...]
     """The citations, ordered by kind, title and key."""
@@ -205,12 +160,7 @@ class CitationCollection:
 
     @property
     def mixed_versions(self) -> Mapping[str, tuple[str, ...]]:
-        """
-        The software that appears in several versions, mapped to those versions.
-
-        A chart whose values come from executions that ran different versions of the same software
-        lists each version, so the reader can tell.
-        """
+        """The software that appears in several versions, mapped to those versions."""
         versions: dict[str, set[str]] = {}
         for item in self.items:
             name = item.software_name
@@ -235,12 +185,11 @@ class CitationCollection:
 
 class CitationsReader:
     """
-    Gets whom to credit for executions and for charts that combine the values of many executions.
+    Reads the citations of executions and of charts that combine the values of many executions.
 
     Use it as ``Reader(db).citations``.
     Pass ``session`` only if you manage the database session yourself.
-    [for_output][climate_ref.results.citations.CitationsReader.for_output] reads the output's provenance,
-    so it needs ``provenance``, which ``Reader`` passes when it has a results root.
+    :meth:`for_output` needs ``provenance``, which ``Reader`` passes when it has a results root.
     """
 
     def __init__(
@@ -290,15 +239,8 @@ class CitationsReader:
         """
         Get the citations of one output of an execution, such as a figure.
 
-        An execution may make each output from only some of its input datasets.
-        The output cites the data of the datasets in its provenance
-        (see [datasets_of_output][climate_ref.results.provenance.ProvenanceReader.datasets_of_output]),
-        and everything else the execution cites, such as its software and methods.
-        An output whose provenance was not recorded, or whose provenance links it to no dataset,
-        cites everything its execution cites.
-        The second happens for executions whose run logged no steps, such as one of the example provider
-        built before the REF logged an ``execute`` step for it:
-        their outputs were made from the execution's data, but the document does not say from which.
+        The output cites only the datasets its provenance derives it from,
+        or all of the execution's datasets if the provenance names none.
 
         Parameters
         ----------
@@ -323,7 +265,7 @@ class CitationsReader:
         output = self.session.get(ExecutionOutput, output_id)
         if output is None:
             return None
-        # An empty lineage is unknown rather than "no data", so the output cites every dataset
+        # An empty lineage means unknown, so the output cites every dataset
         datasets = self._provenance.datasets_of_output(output_id) or None
         return self._collection((output.execution_id,), datasets)
 
@@ -338,8 +280,7 @@ class CitationsReader:
         """
         Get the citations of the executions behind a set of values, such as those in a chart.
 
-        The values are chosen exactly as [ValuesReader][climate_ref.results.values.ValuesReader] chooses them,
-        with the same filter and outlier policy, so the citations match what is plotted.
+        The values are selected as by [ValuesReader][climate_ref.results.values.ValuesReader].
 
         Parameters
         ----------
@@ -349,7 +290,6 @@ class CitationsReader:
             Flags unusual scalar values, as for ``reader.values.scalar_values``.
         include_unverified
             Keep the executions whose only values are flagged as outliers.
-            By default, values flagged as outliers are left out, as ``reader.values`` leaves them out.
         value_type
             Whether the chart shows scalar values or series.
 

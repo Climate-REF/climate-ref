@@ -1,12 +1,4 @@
-"""
-Identifiers and attribute values of the REF's PROV documents.
-
-The identifiers of software agents, diagnostics, runs and input datasets and their files,
-the portable references that name files outside the output directory the same way in every execution,
-and the values of the attributes the REF writes, such as JSON.
-
-Import these from [climate_ref_core.provenance], where they are documented.
-"""
+"""Identifiers and attribute values of the REF's PROV documents."""
 
 from __future__ import annotations
 
@@ -69,21 +61,12 @@ __all__ = [
 
 
 def encode_local_name(text: str) -> str:
-    """
-    Percent-encode a local name.
-
-    CMIP6 activity ids and ESMValTool author ids contain spaces,
-    which are not valid in a qualified name or an IRI.
-    """
+    """Percent-encode a local name, such as one containing spaces."""
     return quote(text, safe="/.=+-_~")
 
 
 def _ref_distribution() -> tuple[str, str]:
-    """
-    Return the distribution of the REF that is installed, and its version.
-
-    It is climate-ref, or climate-ref-core on a worker without climate-ref.
-    """
+    """Return the installed REF distribution (climate-ref, else climate-ref-core) and its version."""
     try:
         return "climate-ref", importlib.metadata.version("climate-ref")
     except importlib.metadata.PackageNotFoundError:
@@ -91,7 +74,7 @@ def _ref_distribution() -> tuple[str, str]:
 
 
 def _ref_version() -> str:
-    """Return the installed version of climate-ref, or of climate-ref-core on a worker without it."""
+    """Return the installed version of climate-ref, or of climate-ref-core without it."""
     return _ref_distribution()[1]
 
 
@@ -102,8 +85,7 @@ def ref_agent(version: str | None = None) -> str:
     Parameters
     ----------
     version
-        The version that ran, such as a step's :attr:`ProvenanceStep.ref_version`,
-        or None for the installed one
+        The version, or None for the installed one
     """
     return f"climate-ref=={_ref_version() if version is None else version}"
 
@@ -114,11 +96,7 @@ def provider_agent(provider: DiagnosticProvider) -> str:
 
 
 def software_name(name_version: str) -> str:
-    """
-    Return the name of software given as ``name==version``, or as its name alone.
-
-    It is the key of the software's commit in :attr:`ActivityRecord.commits`.
-    """
+    """Return the name of software given as ``name==version``, or as its name alone."""
     return name_version.partition("==")[0]
 
 
@@ -136,11 +114,7 @@ def software_identifier(name_version: str) -> QualifiedName:
 
 def software_attributes(name_version: str) -> list[tuple[QualifiedName, Any]]:
     """
-    Return the attributes of a software agent: its type, name and version.
-
-    The name and version are stated as ``schema:name`` and ``schema:softwareVersion``,
-    so that readers do not have to parse them out of the identifier.
-    A version that is unknown or redacted (:data:`VERSION_PLACEHOLDER`) is left out.
+    Return the type, ``schema:name`` and ``schema:softwareVersion`` of a software agent.
 
     Parameters
     ----------
@@ -156,78 +130,35 @@ def software_attributes(name_version: str) -> list[tuple[QualifiedName, Any]]:
 
 def json_value(value: Any, *, default: Callable[[Any], Any] = str) -> Literal:
     """
-    Return a value as a JSON attribute value, typed ``rdf:JSON`` (:data:`RDF_JSON`).
-
-    Keys are sorted, so the same value always gives the same text.
-    Every JSON attribute value of the REF is written this way, so they are all formatted alike.
+    Return a value as a JSON attribute value with sorted keys, typed ``rdf:JSON``.
 
     Parameters
     ----------
     value
         The value, such as a mapping or a list
     default
-        Converts values JSON cannot hold, as in :func:`json.dumps`;
-        by default they are written as their ``str()``
+        Converts values JSON cannot hold, as in :func:`json.dumps`
     """
     return Literal(json.dumps(value, sort_keys=True, default=default), RDF_JSON)
 
 
 def attribute_value(value: Any) -> Any:
-    """
-    Return a logged value as an attribute value.
-
-    A string is kept as it is, and anything else is JSON (:func:`json_value`).
-
-    Parameters
-    ----------
-    value
-        A string, or a value read from JSON, such as a mapping or a list
-    """
+    """Return a string as it is and any other value as JSON (:func:`json_value`)."""
     return value if isinstance(value, str) else json_value(value)
 
 
 def _diagnostic_identifier(provider: str, diagnostic: str, version: int | str) -> QualifiedName:
-    """
-    Return the identifier of a diagnostic version, the plan its executions follow.
-
-    Parameters
-    ----------
-    provider
-        Slug of the provider
-    diagnostic
-        Slug of the diagnostic
-    version
-        Version of the diagnostic
-
-    Returns
-    -------
-    :
-        ``ref-diagnostic:<provider>/<diagnostic>@<version>`` (see :data:`DIAGNOSTIC`)
-    """
+    """Return the identifier of a diagnostic version, ``ref-diagnostic:<provider>/<diagnostic>@<version>``."""
     return DIAGNOSTIC[f"{encode_local_name(provider)}/{encode_local_name(diagnostic)}@{version}"]
 
 
 def _derived_run_uuid(output_fragment: str) -> uuid.UUID:
-    """
-    Return the UUID of a run that logged none, derived from its output fragment.
-
-    Step logs without a run record, such as those redacted for regression baselines
-    or written by calling ``execute`` without [Diagnostic.run][climate_ref_core.diagnostics.Diagnostic.run],
-    get ``uuid5(NAMESPACE_URL, "https://climate-ref.org/id/execution/<output fragment>")``,
-    so that building the same execution again gives the same identifiers.
-    Output fragments are unique only within a deployment,
-    so two deployments may derive the same UUID for different executions.
-
-    Parameters
-    ----------
-    output_fragment
-        The execution's output fragment
-    """
+    """Return a run UUID derived from the output fragment, for step logs without a run record."""
     return uuid.uuid5(uuid.NAMESPACE_URL, f"{_EXECUTION_URI}{output_fragment}")
 
 
 def _as_uuid(text: object) -> uuid.UUID | None:
-    """Parse a logged UUID, or return None for an empty or redacted one."""
+    """Parse a UUID, or return None for an empty or redacted one."""
     try:
         return uuid.UUID(str(text)) if isinstance(text, str) else None
     except ValueError:
@@ -239,27 +170,18 @@ class ExecutionNamespaces:
     """The namespaces of one run of an execution (see :func:`execution_namespaces`)."""
 
     execution: Namespace
-    """``ref-execution``: what belongs to the run and is neither an activity nor a file."""
+    """Records of the run that are neither activities nor files."""
 
     activity: Namespace
     """``ref-activity``: the run's activities."""
 
     entity: Namespace
-    """``ref-entity``: the run's files, by their path in the output directory."""
+    """The run's files, by their path in the output directory."""
 
 
 def execution_namespaces(run: uuid.UUID | str) -> ExecutionNamespaces:
     """
-    Return the namespaces of a run, which its document declares.
-
-    | Prefix          | URI                                                     |
-    | --------------- | ------------------------------------------------------- |
-    | ``ref-execution`` | ``https://climate-ref.org/id/execution/<run uuid>/``          |
-    | ``ref-activity``  | ``https://climate-ref.org/id/execution/<run uuid>/activity/`` |
-    | ``ref-entity``    | ``https://climate-ref.org/id/execution/<run uuid>/entity/``   |
-
-    They depend on the run UUID alone, not on the deployment,
-    so documents of different executions and deployments can be combined.
+    Return the ``ref-execution``, ``ref-activity`` and ``ref-entity`` namespaces of a run.
 
     Parameters
     ----------
@@ -275,14 +197,7 @@ def execution_namespaces(run: uuid.UUID | str) -> ExecutionNamespaces:
 
 
 def run_of_namespace(uri: str) -> str | None:
-    """
-    Return the run UUID of a ``ref-execution`` namespace URI, or None if it is not one.
-
-    Parameters
-    ----------
-    uri
-        A namespace URI, such as ``https://climate-ref.org/id/execution/<run uuid>/``
-    """
+    """Return the run UUID of a ``ref-execution`` namespace URI, or None if it is not one."""
     if not uri.startswith(_EXECUTION_URI):
         return None
     local = uri.removeprefix(_EXECUTION_URI).rstrip("/")
@@ -292,23 +207,10 @@ def run_of_namespace(uri: str) -> str | None:
 
 def portable_identifier(reference: str) -> QualifiedName | None:
     """
-    Return the identifier of a portable reference to a file outside the output directory.
+    Return the identifier of a portable reference, or None if ``reference`` is not one.
 
-    The identifiers are the same in every execution's document,
-    so records written outside an execution, such as the provenance of a cached file,
-    can name the files they share with it.
-
-    Parameters
-    ----------
-    reference
-        A ``registry:``, ``esgf:``, ``hdl:``, ``software:``, ``cache:`` or ``package:`` reference,
-        which is a qualified name in :data:`REGISTRY`, :data:`ESGF`, :data:`HANDLE`, :data:`SOFTWARE`,
-        :data:`CACHE` or :data:`PACKAGE`
-
-    Returns
-    -------
-    :
-        The identifier, or None if ``reference`` is not a portable reference
+    Portable references name files outside the output directory the same way in every execution,
+    such as ``esgf:<instance_id>/<file>`` or ``cache:<cache>/<file>``.
     """
     for prefix, namespace in _NAMESPACE_REFERENCES.items():
         if reference.startswith(prefix):
@@ -319,8 +221,6 @@ def portable_identifier(reference: str) -> QualifiedName | None:
 def _dataset_reference(source_type: str, slug: str, instance_id: str | None = None) -> str:
     """
     Return the portable reference of an input dataset.
-
-    :func:`portable_identifier` turns it into the dataset's identifier.
 
     Parameters
     ----------
@@ -334,10 +234,7 @@ def _dataset_reference(source_type: str, slug: str, instance_id: str | None = No
     Returns
     -------
     :
-        ``esgf:<instance_id>`` for a source type published on ESGF (:data:`_ESGF_SOURCE_TYPES`),
-        otherwise ``registry:<source type>/<slug>``.
-        An obs4REF dataset, whose ``instance_id`` starts with ``obs4REF.``, is not on ESGF
-        even when it stands in for obs4MIPs data, so it is ``registry:obs4ref/<slug>``.
+        ``esgf:<instance_id>`` for datasets published on ESGF, otherwise ``registry:<source type>/<slug>``
     """
     if (instance_id or slug).partition(".")[0] == "obs4REF":
         source_type = "obs4ref"
@@ -348,77 +245,56 @@ def _dataset_reference(source_type: str, slug: str, instance_id: str | None = No
 
 def registry_reference(registry: str, key: str = "") -> str:
     """
-    Return the portable reference of a file the REF reads from a data registry.
+    Return the portable reference of a file in a data registry, ``registry:<registry>/<key>``.
 
     Parameters
     ----------
     registry
         Name of the registry, or the source type of a dataset that is not on ESGF
     key
-        The file's key in the registry, or empty for the registry's root, ``registry:<registry>/``
-
-    Returns
-    -------
-    :
-        ``registry:<registry>/<key>``, which :func:`portable_identifier` turns into an identifier
-        in :data:`REGISTRY`
+        The file's key in the registry, or empty for the registry's root
     """
     return f"registry:{registry}/{key}"
 
 
 def cache_reference(cache: str, file: str = "") -> str:
     """
-    Return the portable reference of a file the REF derived and cached for other executions.
+    Return the portable reference of a cached file, ``cache:<cache>/<file>``.
 
     Parameters
     ----------
     cache
         Name of the cache directory (see [climate_ref_core.data.resolve_cache_dir])
     file
-        The file's path in the cache, or empty for the cache's root, ``cache:<cache>/``
-
-    Returns
-    -------
-    :
-        ``cache:<cache>/<file>``, which :func:`portable_identifier` turns into an identifier in :data:`CACHE`
+        The file's path in the cache, or empty for the cache's root
     """
     return f"{CACHE_REFERENCE}{cache}/{file}"
 
 
 def package_reference(name_version: str, file: str = "") -> str:
     """
-    Return the portable reference of a file that ships with a Python package, such as a parameter file.
+    Return the portable reference of a file in a Python package, ``package:<name>==<version>/<file>``.
 
     Parameters
     ----------
     name_version
-        The package, as ``name==version`` (see :func:`provider_agent`)
+        The package, as ``name==version``
     file
-        The file's path in the package, or empty for the package's root, ``package:<name>==<version>/``
-
-    Returns
-    -------
-    :
-        ``package:<name>==<version>/<file>``, which :func:`portable_identifier` turns into an identifier
-        in :data:`PACKAGE`
+        The file's path in the package, or empty for the package's root
     """
     return f"package:{name_version}/{file}"
 
 
 def portable_path(path: str, roots: Mapping[str, str]) -> str | None:
     """
-    Return the portable reference of a path below one of ``roots``.
-
-    The longest root the path starts with is replaced,
-    so that a directory nested in another is matched as itself.
+    Return the portable reference of a path, replacing the longest of ``roots`` it starts with.
 
     Parameters
     ----------
     path
         An absolute path
     roots
-        Absolute directories, ending with ``/``, mapped to the references that replace them,
-        such as those of [data_roots][climate_ref_core.providers.data_roots]
+        Absolute directories, ending with ``/``, mapped to their references
 
     Returns
     -------
@@ -432,19 +308,7 @@ def portable_path(path: str, roots: Mapping[str, str]) -> str | None:
 
 
 def _file_handle(tracking_id: object) -> str | None:
-    """
-    Return the handle in a file's ``tracking_id``, without its ``hdl:`` prefix.
-
-    Parameters
-    ----------
-    tracking_id
-        The tracking id, which may be missing or not a handle
-
-    Returns
-    -------
-    :
-        The handle, or None if ``tracking_id`` is not a ``hdl:`` string
-    """
+    """Return the handle in a ``tracking_id`` without its ``hdl:`` prefix, or None if it is not a handle."""
     if not isinstance(tracking_id, str) or not tracking_id.strip().startswith("hdl:"):
         return None
     handle = tracking_id.strip().removeprefix("hdl:").strip()
@@ -462,7 +326,7 @@ class _InputDataset:
     """The dataset's slug."""
 
     reference: str
-    """The dataset's portable reference (see :func:`_dataset_reference`)."""
+    """The dataset's portable reference."""
 
     files: dict[str, QualifiedName]
     """Paths of the dataset's files mapped to their identifiers."""
@@ -477,23 +341,7 @@ class _InputDataset:
 
 
 def _read_tracking_id(path: str) -> str | None:
-    """
-    Read the ``tracking_id`` global attribute of a netCDF file.
-
-    Only the file's header is read.
-    A file that is missing or cannot be read, as on another machine when a result is rebuilt,
-    has none; nothing is raised.
-
-    Parameters
-    ----------
-    path
-        Path of the file
-
-    Returns
-    -------
-    :
-        The tracking id as written, or None if the file has none or cannot be read
-    """
+    """Read the ``tracking_id`` attribute of a netCDF file, or None if it has none or cannot be read."""
     try:
         import netCDF4  # noqa: PLC0415
 
@@ -511,7 +359,7 @@ def _file_identifier(
     source_type: str, reference: str, path: str, tracking_id: object
 ) -> QualifiedName | None:
     """
-    Return the identifier of an input file (see :func:`_input_datasets`).
+    Return the identifier of an input file: its handle if it has one, else its path in the dataset.
 
     Parameters
     ----------
@@ -539,23 +387,10 @@ def _input_datasets(datasets: Any) -> list[_InputDataset]:
     """
     Identify the input datasets of an execution and their files.
 
-    A CMIP6 or CMIP7 file whose ``tracking_id`` is a handle is ``hdl:<handle>``:
-    these handles are registered and name the file.
-    The tracking id comes from the dataset's ``tracking_id`` column,
-    or for a row without one from the file itself (:func:`_read_tracking_id`).
-    Other files, including those of obs4MIPs, whose handles are mostly not registered,
-    and those whose tracking id cannot be found, such as a file missing where the result is rebuilt,
-    are the dataset's reference followed by ``/<file name>``.
-
     Parameters
     ----------
     datasets
         The execution's [ExecutionDatasetCollection][climate_ref_core.datasets.ExecutionDatasetCollection]
-
-    Returns
-    -------
-    :
-        The datasets
     """
     found = []
     for source_type, collection in datasets.items():
@@ -577,7 +412,7 @@ def _input_datasets(datasets: Any) -> list[_InputDataset]:
 
 def input_file_identifiers(datasets: Any) -> dict[str, QualifiedName]:
     """
-    Return the identifiers of an execution's input files, as the execution's document names them.
+    Return the identifiers of an execution's input files.
 
     Parameters
     ----------
@@ -587,9 +422,7 @@ def input_file_identifiers(datasets: Any) -> dict[str, QualifiedName]:
     Returns
     -------
     :
-        Input file paths mapped to their identifiers: ``hdl:<handle>`` for a CMIP6 or CMIP7 file
-        whose ``tracking_id`` is a handle, otherwise its dataset's reference followed by ``/<file name>``
-        (see :func:`_input_datasets`)
+        Input file paths mapped to their identifiers
     """
     return {
         path: identifier
@@ -599,28 +432,12 @@ def input_file_identifiers(datasets: Any) -> dict[str, QualifiedName]:
 
 
 def _without_directory(text: str, directory: Path) -> str:
-    """
-    Remove a directory from the paths in ``text``.
-
-    Paths below it become relative to it, and the directory itself becomes ``.``,
-    for example in a command line that names the output directory as an argument.
-    """
+    """Make paths in ``text`` relative to ``directory``, and replace the directory itself with ``.``."""
     text = text.replace(f"{directory}/", "")
-    # Only where the directory ends, so that a sibling such as ``<directory>2`` is kept
+    # Not where the directory continues, such as a sibling ``<directory>2``
     return re.sub(rf"{re.escape(str(directory))}(?![\w.-])", ".", text)
 
 
 def ref_label(name: str) -> str:
-    """
-    Return the label of an activity the REF performs, ``ref/<name>``.
-
-    The step log and :attr:`ExecutionProvenance.steps` keep the bare name;
-    the label and the activity's identifier, ``ref-activity:ref/<name>``, have the prefix.
-    A name that already has the prefix is returned as it is.
-
-    Parameters
-    ----------
-    name
-        Name of the activity, such as ``run-provider``
-    """
+    """Return the label of an activity the REF performs, ``ref/<name>``."""
     return name if name.startswith(_REF_LABEL_PREFIX) else f"{_REF_LABEL_PREFIX}{name}"

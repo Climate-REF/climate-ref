@@ -154,10 +154,10 @@ class ESMValToolDiagnostic(CommandLineDiagnostic):
     base_recipe: ClassVar[str]
 
     provenance_tracks_outputs = False
-    """ESMValTool's own PROV documents describe its outputs better than a scan of the output directory."""
+    """ESMValTool's own PROV documents describe its outputs."""
 
     tool_packages = (ESMVALTOOL, ESMVALCORE)
-    """ESMValTool and ESMValCore, whose versions, commits and dependencies the snapshot records."""
+    """ESMValTool and ESMValCore."""
 
     reconstruction_inputs = (
         f"executions/{_STABLE_SESSION_NAME}/{_PROVENANCE_GLOB}",
@@ -167,9 +167,6 @@ class ESMValToolDiagnostic(CommandLineDiagnostic):
     )
     """Raw provenance that :meth:`build_execution_result` re-scans to rebuild the run's bundles.
 
-    The provenance YAML lists the run's outputs,
-    ESMValTool's PROV-XML documents and the REF's provenance step log make up the PROV document,
-    and ESMValTool's BibTeX files hold the references that go into the citations.
     These files are not referenced by the CMEC output bundle, so the regression native set would not
     include them; declaring them here persists them into the baseline so a ``replay`` can rebuild the
     bundle. ``prepare_regression_output`` first stabilises the timestamped session directory to
@@ -296,9 +293,7 @@ class ESMValToolDiagnostic(CommandLineDiagnostic):
         """
         Update the ESMValTool recipe for the diagnostic and write it to file.
 
-        This is logged as the ``write-recipe`` provenance step,
-        which used the base recipe from the recipes registry,
-        and lists the edits that changed it.
+        This is logged as the ``write-recipe`` provenance step.
 
         Parameters
         ----------
@@ -385,8 +380,6 @@ class ESMValToolDiagnostic(CommandLineDiagnostic):
 
         # ESMValCore finds reference data from its own DRS templates,
         # so it gets its own rootpaths rather than sharing the instance_id tree that model data uses.
-        # Staging only links the input files, so it is not a provenance step:
-        # the provenance names each link by the file it points at (see _build_provenance).
         data_dir = self._reference_data_root(definition)
 
         for source_type, metric_dataset in definition.datasets.items():
@@ -619,17 +612,13 @@ class ESMValToolDiagnostic(CommandLineDiagnostic):
                 output_bundle,
                 series_sources=[filename for filename, values in series_by_file.items() if values],
             ),
-            # ESMValTool's own entries first, so its full entry of a paper wins over a bare DOI
+            # ESMValTool's full entries first, so they win over bare DOIs
             citations=[*self._read_citations(result_dir), *ESMVALTOOL_CITATIONS],
         )
 
     @staticmethod
     def _read_citations(result_dir: Path) -> list[CitationEntry]:
-        """
-        Read the references ESMValTool reports (see [climate_ref_esmvaltool.provenance]).
-
-        A failure is logged, and the execution is cited without them.
-        """
+        """Read the references ESMValTool reports, or none if they cannot be read."""
         try:
             return read_esmvaltool_citations(result_dir)
         except Exception:
@@ -646,16 +635,6 @@ class ESMValToolDiagnostic(CommandLineDiagnostic):
         """
         Build the execution's provenance, with ESMValTool's own records.
 
-        The document holds the steps in the step log,
-        ESMValTool's PROV documents (see [climate_ref_esmvaltool.provenance]),
-        in which each staged input is renamed to the input file it links to
-        ([staged_file_table][climate_ref_esmvaltool.provenance.staged_file_table]),
-        and a ``build-result`` step that used every output the bundle names
-        and derives the series bundle from the files the series were extracted from.
-        Tools the ``esmvaltool/run`` activity logged without a version, as when the environment
-        could not be described, are left out of it: the import credits the versions the run's log
-        or ESMValTool's records state.
-
         Parameters
         ----------
         definition
@@ -670,13 +649,11 @@ class ESMValToolDiagnostic(CommandLineDiagnostic):
         Returns
         -------
         :
-            The provenance, or None if it could not be built,
-            so that the default document is written and the execution does not fail
+            The provenance, or None if it could not be built
         """
 
         def prepare(steps: list[ProvenanceStep]) -> None:
-            # Without a snapshot of the environment the run's tools have no versions:
-            # the import credits those the run's log or ESMValTool's records state instead
+            # Drop tools without versions; the import takes them from ESMValTool's logs or records
             for step in steps:
                 for activity in step.activities:
                     if activity.name == ESMVALTOOL_RUN:
@@ -691,7 +668,7 @@ class ESMValToolDiagnostic(CommandLineDiagnostic):
                 import_esmvaltool_provenance(provenance, native, staged, session_dir=result_dir)
             provenance.add_build_step(
                 output_bundle,
-                # The series bundle derives from the files the series were extracted from only
+                # The series bundle derives only from the files the series were extracted from
                 (OUTPUT_BUNDLE_FILENAME, METRIC_BUNDLE_FILENAME),
                 [(SERIES_FILENAME, source) for source in dict.fromkeys(series_sources)],
             )

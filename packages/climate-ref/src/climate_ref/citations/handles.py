@@ -1,25 +1,8 @@
 """
-Finding the handles of CMIP6 and CMIP7 datasets.
+Lookup of the handles of CMIP6 and CMIP7 datasets in the Handle service.
 
-CMIP6 and CMIP7 datasets and their files are registered with the Handle service
-(prefixes ``21.14100`` and ``21.14107``), and each file names its handle in its ``tracking_id``.
-A file's handle record has ``AGGREGATION_LEVEL FILE``, ``FILE_NAME``, ``FILE_SIZE``
-and ``IS_PART_OF hdl:<dataset handle>``.
-The dataset's record has ``AGGREGATION_LEVEL DATASET``, its DRS id without version
-(``DRS_ID`` for CMIP6, ``DATASET_ID`` for CMIP7, which starts with ``MIP-DRS7.``)
-and its version (``VERSION_NUMBER`` for CMIP6, such as ``20191206``, ``DATASET_VERSION`` for CMIP7).
-
-``ref citations resolve`` (:func:`resolve_dataset_handles`) looks up the handle of every CMIP6 and CMIP7
-dataset that has none yet, from one of its files, and stores it in ``dataset.handle``.
-A handle is only stored when the records match the local files:
-the file's record must name the file's name and size, since files such as the REF's sample data are
-reduced copies that keep the original's ``tracking_id``,
-and the dataset's record must name the dataset's instance id and version.
-Readers serve the stored handle as a ``dcterms:identifier`` of the dataset
-(see [climate_ref.results.provenance]).
-
-A lookup that fails, such as on a timeout or for a file that cannot be read,
-leaves the dataset as it was, to be tried again on the next run.
+A dataset's handle is found from the handle record of one of its files,
+and only stored if the records match the local file and the dataset's instance id and version.
 """
 
 import re
@@ -45,25 +28,25 @@ __all__ = [
 ]
 
 HANDLE_RESOLVER = "https://hdl.handle.net/"
-"""Resolver of handles, which makes a stored handle a resolvable URL, ``<resolver><prefix>/<suffix>``."""
+"""Resolver that makes a handle a URL, ``<resolver><prefix>/<suffix>``."""
 
 _HANDLE_API_URL = "https://hdl.handle.net/api/handles/"
-"""Records of the Handle service, as ``<url><prefix>/<suffix>``."""
+"""Handle service API, as ``<url><prefix>/<suffix>``."""
 
 _HANDLE_PREFIXES: dict[type[Dataset], str] = {
     CMIP6Dataset: "21.14100",
     CMIP7Dataset: "21.14107",
 }
-"""The datasets that have handles, with the prefix their files' handles are registered under."""
+"""Handle prefixes of the dataset types with handles."""
 
 _CMIP7_DRS_SPECS = "MIP-DRS7."
-"""Start of the ``DATASET_ID`` of a CMIP7 dataset's record, which the REF's instance ids leave out."""
+"""Prefix of the ``DATASET_ID`` of a CMIP7 dataset's record, which the REF's instance ids leave out."""
 
 _HANDLE = re.compile(r"^(?:hdl:)?(\d+(?:\.\d+)*/\S+)$")
-"""A handle, with or without ``hdl:``, such as ``hdl:21.14100/194fe939-4d95-373b-b744-c035ba3a8927``."""
+"""A handle, with or without ``hdl:``."""
 
 _HANDLE_FOUND = 1
-"""``responseCode`` of a handle record that the service found."""
+"""``responseCode`` of a found handle record."""
 
 _HANDLE_NOT_FOUND = frozenset({100, 200})
 """``responseCode`` of a handle that is not registered (100), or has no values (200)."""
@@ -72,7 +55,7 @@ _DEFAULT_TIMEOUT = (10.0, 30.0)
 """Seconds to wait for a connection and for a response."""
 
 _DEFAULT_WORKERS = 4
-"""How many lookups run at once, to be polite to the service."""
+"""Number of concurrent lookups."""
 
 _Timeout = float | tuple[float, float]
 
@@ -102,14 +85,10 @@ class HandleSummary:
     """Datasets whose handle was found and stored."""
 
     not_found: int = 0
-    """
-    Datasets without a matching handle, which are only looked up again with ``refresh``:
-    the file's handle is not registered, its record names another file or size,
-    or no dataset record it is part of names this dataset and version.
-    """
+    """Datasets without a matching handle, which are only looked up again with ``refresh``."""
 
     failed: int = 0
-    """Lookups that failed, such as on a timeout or for a file that cannot be read, tried again next run."""
+    """Lookups that failed and are tried again next run."""
 
 
 def _handle_record(
@@ -261,11 +240,7 @@ def _dataset_handle(http: requests.Session, dataset: _Dataset, timeout: _Timeout
 
 
 def _select_datasets(model: type[Dataset], refresh: bool) -> Select[Any]:
-    """
-    Select the datasets of one type to look up, each with its first file that has a registered handle.
-
-    These are the datasets without a handle, and with ``refresh`` those found without one.
-    """
+    """Select the datasets of one type to look up, each with its first file with a registered handle."""
     prefix = f"hdl:{_HANDLE_PREFIXES[model]}/"
     first_file = (
         select(DatasetFile.dataset_id, func.min(DatasetFile.id).label("file_id"))
@@ -320,11 +295,9 @@ def resolve_dataset_handles(  # noqa: PLR0913
     progress: Callable[[str, str], None] | None = None,
 ) -> HandleSummary:
     """
-    Look up the handle of every CMIP6 and CMIP7 dataset that has none yet.
+    Look up and store the handle of every CMIP6 and CMIP7 dataset that has none yet.
 
-    Lookups run ``workers`` at a time.
-    Each result is stored in its own transaction as soon as it arrives,
-    and a lookup that fails is logged and counted, and does not stop the others.
+    A lookup that fails is logged and counted, and tried again on the next run.
 
     Parameters
     ----------

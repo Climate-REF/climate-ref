@@ -1,14 +1,4 @@
-"""
-The step log: what an execution's steps, tool activities and callbacks did, recorded while it runs.
-
-Steps are appended to the output directory's step log
-([STEP_LOG][climate_ref_core.provenance.STEP_LOG]) as they end,
-after the run record that [start_run][climate_ref_core.provenance.start_run] writes,
-and the PROV document is built from the log when the result is built
-(see [ExecutionProvenance][climate_ref_core.provenance.ExecutionProvenance]).
-
-Import these from [climate_ref_core.provenance], where they are documented.
-"""
+"""Recording an execution's steps, tool activities and callbacks in a step log while it runs."""
 
 from __future__ import annotations
 
@@ -73,17 +63,7 @@ __all__ = [
 
 
 def log_provenance_failure(message: str) -> None:
-    """
-    Log a failure to record provenance or citations, with the exception being handled, as a warning.
-
-    Provenance and citations never fail an execution, so a failure to record them is a warning, not an error.
-    Call it from an ``except`` block.
-
-    Parameters
-    ----------
-    message
-        What could not be done
-    """
+    """Log a failure to record provenance or citations as a warning, with the current exception."""
     logger.opt(exception=True, depth=1).warning(message)
 
 
@@ -96,7 +76,7 @@ def input_paths(
     definition: ExecutionDefinition, source_types: Iterable[SourceDatasetType] | None = None
 ) -> list[str]:
     """
-    Return the paths of an execution's input files, as the dataset catalog names them.
+    Return the paths of an execution's input files.
 
     Parameters
     ----------
@@ -104,11 +84,6 @@ def input_paths(
         The execution
     source_types
         The source types whose files to return, or None for every source type
-
-    Returns
-    -------
-    :
-        The paths, in the order of the execution's datasets
     """
     selected = None if source_types is None else set(source_types)
     return [
@@ -120,17 +95,13 @@ def input_paths(
 
 
 def _pairs(values: Iterable[Sequence[str]]) -> list[tuple[str, str]]:
-    """Convert ``(generated, used)`` pairs read from JSON, where they are lists, to tuples."""
+    """Convert ``(generated, used)`` pairs read from JSON as lists to tuples."""
     return [(generated, used) for generated, used in values]
 
 
 @attrs.define
 class ActivityRecord:
-    """
-    What a logged activity did.
-
-    It is a step of the REF (:class:`ProvenanceStep`) or a call into a tool (:class:`ToolActivity`).
-    """
+    """What a logged activity, a REF step or a call into a tool, did."""
 
     name: str
     """Name of the activity, such as ``run-provider`` or ``ilamb3/run_single_block``."""
@@ -145,22 +116,10 @@ class ActivityRecord:
     """Tools the activity ran, as ``name==version``, e.g. ``ilamb3==2026.6.15``."""
 
     commits: dict[str, str] = attrs.field(factory=dict)
-    """
-    Git commits of the software, by name (the part of ``name==version`` before ``==``).
-
-    Software of the activity with a commit gets it as ``ref:git_commit``,
-    and, when the commit ends in ``-dirty``, ``ref:git_dirty``.
-    A REF step records the commits of its wrapper and of climate-ref, when they are installed from git
-    (see [distribution_commit][climate_ref_core.software_environment.distribution_commit]).
-    The commit of a tool whose version is unknown can be recorded too, for the provider to use.
-    """
+    """Git commits of the software, by name."""
 
     used: list[str] = attrs.field(factory=list)
-    """
-    Input file paths, paths relative to the output directory,
-    ``registry:``, ``package:``, ``software:`` and ``cache:`` references,
-    or ``execution:<name>`` for settings a step prepared (see :data:`EXECUTION_REFERENCE`).
-    """
+    """Input file paths, paths relative to the output directory, or portable references."""
 
     generated: list[str] = attrs.field(factory=list)
     """Paths of the files the activity wrote, relative to the output directory."""
@@ -169,35 +128,17 @@ class ActivityRecord:
     """``(generated, used)`` pairs, for outputs that come from specific inputs."""
 
     parameters: dict[str, Any] = attrs.field(factory=dict)
-    """
-    Settings of the activity, such as the command line it ran, by name.
-
-    Each is the attribute ``ref-param:<name>`` (:data:`PARAMETER`) of the activity:
-    a string as it is, and any other value that JSON can hold, such as a mapping,
-    as JSON (:func:`json_value`).
-    """
+    """Settings of the activity, such as the command line it ran, by name."""
 
     @classmethod
     def from_record(cls, record: Mapping[str, Any]) -> Any:
-        """
-        Read a logged record, ignoring fields this version does not know.
-
-        Parameters
-        ----------
-        record
-            One parsed line of the step log, or one activity of a step
-
-        Returns
-        -------
-        :
-            The record
-        """
+        """Read a logged record, ignoring unknown fields."""
         known = {field.name for field in attrs.fields(cls)}
         return cls(**{key: value for key, value in record.items() if key in known})
 
 
 def _tool_activities(values: Iterable[Any]) -> list[ToolActivity]:
-    """Convert the activities of a step or a tool activity, read from JSON as mappings, to tool activities."""
+    """Convert activities read from JSON as mappings to tool activities."""
     return [
         value if isinstance(value, ToolActivity) else ToolActivity.from_record(value)
         for value in values
@@ -207,28 +148,13 @@ def _tool_activities(values: Iterable[Any]) -> list[ToolActivity]:
 
 @attrs.define
 class ToolActivity(ActivityRecord):
-    """
-    One call the REF made into a tool, such as a PMP driver or ilamb3's ``run_single_block``.
-
-    It is logged inside the REF step that made the call (:func:`tool_activity`),
-    and becomes the activity ``ref-activity:<name>``, labelled ``<name>``,
-    associated with its tools and started by the step.
-    """
+    """A call the REF made into a tool, such as a PMP driver or ilamb3's ``run_single_block``."""
 
     environment: str = ""
-    """
-    Reference of the software environment the tool ran in, such as ``software:conda/<environment>``,
-    or empty if it is unknown (see [climate_ref_core.software_environment]).
-    """
+    """Reference of the software environment the tool ran in, or empty if it is unknown."""
 
     activities: list[ToolActivity] = attrs.field(factory=list, converter=_tool_activities)
-    """
-    The calls the tool made back into the REF, such as the transforms ilamb3 runs
-    (see :func:`callback_activity`).
-
-    Each is an activity of type ``ref:Callback`` (:data:`CALLBACK`), started by this one,
-    whose ``tools`` are the REF wrappers whose code ran.
-    """
+    """Calls the tool made back into the REF, such as the transforms ilamb3 runs."""
 
 
 @attrs.define
@@ -242,61 +168,28 @@ class ProvenanceStep(ActivityRecord):
     """Version of climate-ref that ran the step."""
 
     produces_data: bool = True
-    """
-    False for steps that only repackage results.
-
-    Their software is not credited in citations,
-    unless no step of the execution produced data (see :attr:`ExecutionProvenance.cited`).
-    """
+    """False for steps that only repackage results, whose software is not cited."""
 
     settings: dict[str, dict[str, Any]] = attrs.field(factory=dict)
-    """
-    Settings the step prepared that are not files, by name, with their attributes.
-
-    Each is the entity ``ref-execution:<name>``, a ``ref:Settings`` (:data:`SETTINGS`) generated by the step,
-    which its tool activities name in their ``used`` as ``execution:<name>``.
-    Its attributes are ``ref-param:<name>``, with values as in :attr:`ActivityRecord.parameters`.
-    """
+    """Settings the step prepared that are not files, by name, with their attributes."""
 
     activities: list[ToolActivity] = attrs.field(factory=list, converter=_tool_activities)
-    """The calls the step made into tools, in order (see :func:`tool_activity`)."""
+    """The calls the step made into tools, in order."""
 
 
 current_step: ContextVar[ActivityRecord | None] = ContextVar("current_step", default=None)
-"""
-The step, tool activity or callback whose block is running in this context,
-set by :func:`provenance_step`, :func:`tool_activity` and :func:`callback_activity`.
-
-Code that the activity calls, such as a transform run inside a provider's library,
-can add what it used or how it was configured to it,
-without being passed the activity.
-"""
+"""The step, tool activity or callback running in this context, for called code to report into."""
 
 
 def _iter_files(directory: Path) -> Iterator[Path]:
-    """
-    Yield every file below a directory, symlinks to files included, without following symlinked directories.
-
-    A symlink is listed as a file even if it dangles.
-
-    Parameters
-    ----------
-    directory
-        The directory
-    """
+    """Yield every file below a directory, including symlinks, without following symlinked directories."""
     for parent, _, filenames in directory.walk():
         for filename in filenames:
             yield parent / filename
 
 
 def _file_states(directory: Path) -> dict[str, tuple[int, int]]:
-    """
-    Return the size and modification time of every regular file under ``directory``.
-
-    Symlinks, which point at inputs rather than at something the execution wrote, are skipped,
-    and symlinked directories are not followed.
-    Keys are POSIX paths relative to ``directory``.
-    """
+    """Return the size and modification time of every regular file below ``directory``, by relative path."""
     if not directory.is_dir():
         return {}
     states = {}
@@ -309,12 +202,7 @@ def _file_states(directory: Path) -> dict[str, tuple[int, int]]:
 
 
 def _states_before(output: Path, name: str, track_outputs: bool) -> dict[str, tuple[int, int]] | None:
-    """
-    Return the file states before a tracked block, or None if outputs are not tracked.
-
-    If the files cannot be listed, outputs are not tracked either,
-    rather than every file present afterwards counting as generated.
-    """
+    """Return the file states before a block, or None if outputs are not tracked or cannot be listed."""
     if not track_outputs:
         return None
     try:
@@ -327,7 +215,7 @@ def _states_before(output: Path, name: str, track_outputs: bool) -> dict[str, tu
 
 
 def _step_commits(agent: str) -> dict[str, str]:
-    """Return the git commits of a step's wrapper and of climate-ref, by the names their agents have."""
+    """Return the git commits of a step's wrapper and of climate-ref."""
     commits = _ref_commits([software_name(agent)])
     commit = _ref_commits([_ref_distribution()[0]])
     if commit:
@@ -340,21 +228,9 @@ def provenance_step(
     definition: ExecutionDefinition, name: str, *, agent: str, track_outputs: bool = False
 ) -> Iterator[ProvenanceStep]:
     """
-    Log a step the REF performs, for the execution's PROV document.
+    Log a step the REF performs to the :data:`STEP_LOG`.
 
-    The block fills in what the step used and generated, the settings it prepared,
-    and the calls it made into tools (:func:`tool_activity`).
-    Nothing is logged if it raises.
-    With ``track_outputs``, every file the block creates or changes counts as generated,
-    for tools that report no lineage of their own.
-    While the block runs, the step is :data:`current_step`.
-    Paths under the output directory are stored relative to it,
-    so the log stays valid when reingest or a regression replay moves the directory.
-
-    The step records the git commits of its wrapper and of climate-ref
-    when they are installed from git (:attr:`ProvenanceStep.commits`).
-    The step is appended to :data:`STEP_LOG` in the output directory.
-    A failure to record the step is logged as a warning and does not fail the block.
+    Nothing is logged if the block raises.
 
     Parameters
     ----------
@@ -363,7 +239,7 @@ def provenance_step(
     name
         Name of the step, such as ``run-provider``
     agent
-        The wrapper package that performs the step, as ``name==version`` (see :func:`provider_agent`)
+        The wrapper package that performs the step, as ``name==version``
     track_outputs
         Whether to record every file the block creates or changes in the output directory as generated
 
@@ -392,7 +268,7 @@ def provenance_step(
 
 
 def _append_record(output: Path, record: Mapping[str, Any]) -> None:
-    """Append a record, a finished step or the run record, to the output directory's :data:`STEP_LOG`."""
+    """Append a record to the output directory's :data:`STEP_LOG`."""
     output.mkdir(parents=True, exist_ok=True)
     with (output / STEP_LOG).open("a", encoding="utf-8") as stream:
         stream.write(json.dumps(record, sort_keys=True) + "\n")
@@ -401,16 +277,9 @@ def _append_record(output: Path, record: Mapping[str, Any]) -> None:
 @contextmanager
 def execute_step(definition: ExecutionDefinition) -> Iterator[None]:
     """
-    Log the ``execute`` step after the block, if the block logged no step itself.
+    Log an ``execute`` step for the block, unless it logged a step itself.
 
-    [Diagnostic.run][climate_ref_core.diagnostics.Diagnostic.run] runs ``execute`` inside it,
-    so that the outputs of a diagnostic that logs no steps, such as one that computes in Python,
-    are still linked to its inputs.
-    The step used every input file of the execution and generated every file the block created or changed,
-    each of which derives from every input file.
-    A diagnostic that logs its own steps, such as a command line diagnostic or ILAMB, keeps only those.
-    The step's agent is the diagnostic's wrapper package (:func:`provider_agent`).
-    Nothing is logged if the block raises, and a failure to log is logged and does not fail the execution.
+    The step uses every input file and generates every file the block created or changed.
 
     Parameters
     ----------
@@ -436,7 +305,7 @@ def execute_step(definition: ExecutionDefinition) -> Iterator[None]:
 def _tool_versions(
     tools: Sequence[str], environment: SoftwareEnvironment | None
 ) -> tuple[list[str], dict[str, str]]:
-    """Complete tools named without a version from the environment, with the commits it records."""
+    """Complete tools named without a version from the environment, with their commits."""
     versions = []
     commits = {}
     for tool in tools:
@@ -461,27 +330,18 @@ def tool_activity(  # noqa: PLR0913
     track_outputs: bool = False,
 ) -> Iterator[ToolActivity]:
     """
-    Log a call the REF makes into a tool, as an activity of the step that makes it.
+    Log a call into a tool as an activity of the step that makes it.
 
-    The block fills in what the call used, generated and derived.
-    While it runs, the activity is :data:`current_step`, so code the tool calls back into,
-    such as the REF's transforms, reports into it.
-    When the block ends, the activity is added to the step's :attr:`ProvenanceStep.activities`;
-    nothing is added if it raises.
-    The environment, if given, is written to the output directory's
-    [ENVIRONMENT_FILE][climate_ref_core.software_environment.ENVIRONMENT_FILE]
-    and named by the activity, so a document built elsewhere can still describe it.
-    A failure to record any of this is logged as a warning and does not fail the block.
+    Nothing is added if the block raises.
 
     Parameters
     ----------
     definition
         The execution
     step
-        The REF step that makes the call, which starts the activity
-        (``wasStartedBy``, with the step as the starter)
+        The REF step that makes the call
     name
-        Name of the activity, such as ``pmp/mean_climate_driver`` or ``ilamb3/run_single_block``
+        Name of the activity, such as ``pmp/mean_climate_driver``
     tools
         The tools that run, as ``name==version``,
         or by name alone to take the version and the commit from ``environment``
@@ -520,21 +380,11 @@ def tool_activity(  # noqa: PLR0913
 
 
 _calling_activity: ContextVar[ToolActivity | None] = ContextVar("_calling_activity", default=None)
-"""The tool activity that called the running callback back (see :func:`callback_activity`)."""
+"""The tool activity that called the running callback."""
 
 
 def json_compatible(value: Any) -> Any:
-    """
-    Return a value as JSON holds it, such as a mapping of settings to record.
-
-    A mapping becomes a dict with sorted keys, and values JSON cannot hold are their ``str()``,
-    so the result compares equal to the same value read back from the step log.
-
-    Parameters
-    ----------
-    value
-        The value
-    """
+    """Return a value as JSON holds it, with sorted keys and other values as their ``str()``."""
     return json.loads(
         json.dumps(dict(value) if isinstance(value, Mapping) else value, default=str, sort_keys=True)
     )
@@ -562,19 +412,11 @@ def callback_activity(
     name: str, *, tools: Sequence[str], settings: Mapping[str, Any] | None = None
 ) -> Iterator[ToolActivity | None]:
     """
-    Log a call that a running tool made back into the REF, such as a transform ilamb3 runs.
+    Log a call that the running tool activity made back into the REF, such as a transform.
 
-    The callback is ``ref/<name>`` (:func:`ref_label`) in the running tool activity's
-    :attr:`ToolActivity.activities`, an activity of type ``ref:Callback`` (:data:`CALLBACK`)
-    associated with ``tools`` and started by the tool activity.
-    A tool may call the same code many times, such as a transform on the reference and on every model,
-    so the runs of a name are one activity, whose :data:`CALLBACK_SETTINGS` parameter lists the distinct
-    ``settings`` it ran with, and which ends when its last run ends.
-    While the block runs, the callback is :data:`current_step`, so what it reads is recorded on it,
-    and the tool activity is :func:`calling_activity`, so it can be told what it gets back
-    (see :func:`note_used`).
-    Outside a tool activity nothing is recorded,
-    and a failure to record is logged as a warning and does not fail the block.
+    Repeated calls of the same name are recorded as one activity,
+    whose :data:`CALLBACK_SETTINGS` parameter lists the distinct ``settings``.
+    Outside a tool activity nothing is recorded.
 
     Parameters
     ----------
@@ -583,7 +425,7 @@ def callback_activity(
     tools
         The REF wrappers whose code runs, as ``name==version``
     settings
-        Settings of this run, held as JSON (:func:`json_compatible`), or None to record none
+        Settings of this run, or None to record none
 
     Yields
     ------
@@ -611,23 +453,20 @@ def callback_activity(
 
 
 def calling_activity() -> ToolActivity | None:
-    """Return the tool activity that called the running callback back, or None outside a callback."""
+    """Return the tool activity that called the running callback, or None outside a callback."""
     return _calling_activity.get()
 
 
 def note_used(reference: str, *, caller: bool = False) -> None:
     """
-    Record that the running step or activity (:data:`current_step`) used a file.
-
-    Outside a step or activity this does nothing.
+    Record that the running step or activity used a file.
 
     Parameters
     ----------
     reference
-        The file, such as a portable reference (``cache:<cache>/<file>``)
+        The file, such as a portable reference
     caller
-        Whether the tool activity that called the running callback (:func:`calling_activity`) used it too,
-        as when the callback returns the file's data to the tool
+        Whether the tool activity that called the running callback used it too
     """
     for record in (current_step.get(), calling_activity() if caller else None):
         if record is not None and reference not in record.used:
@@ -635,11 +474,11 @@ def note_used(reference: str, *, caller: bool = False) -> None:
 
 
 _UNTRACKED = frozenset({STEP_LOG, ENVIRONMENT_FILE})
-"""Files the REF writes into the output directory to record provenance, which no step generated."""
+"""Files the REF writes to the output directory to record provenance."""
 
 
 def _map_strings(value: Any, function: Callable[[str], str]) -> Any:
-    """Apply ``function`` to every string in a value read from JSON, keys of mappings included."""
+    """Apply ``function`` to every string in a value read from JSON, including mapping keys."""
     if isinstance(value, str):
         return function(value)
     if isinstance(value, Mapping):
@@ -650,13 +489,7 @@ def _map_strings(value: Any, function: Callable[[str], str]) -> Any:
 
 
 def _finish_step(step: ActivityRecord, output: Path, before: dict[str, tuple[int, int]] | None) -> None:
-    """
-    Complete a step or tool activity after its block ran.
-
-    Sets its end time, unless it already has one, as a callback that ended before the call did,
-    adds the files that changed since ``before`` when that is given,
-    and makes paths under ``output`` relative to it.
-    """
+    """Set the end time and changed files of a step or tool activity, with paths relative to ``output``."""
     step.ended = step.ended or utc_now()
     if before is not None:
         after = _file_states(output)
@@ -676,15 +509,7 @@ def _finish_step(step: ActivityRecord, output: Path, before: dict[str, tuple[int
 
 def start_run(output_directory: Path, output_fragment: str | None = None) -> uuid.UUID:
     """
-    Mint the UUID of a new run and write the run record as the first line of the :data:`STEP_LOG`.
-
-    [Diagnostic.run][climate_ref_core.diagnostics.Diagnostic.run] calls this right after
-    :func:`clear_step_log`.
-    The run UUID scopes the identifiers of the execution (see :func:`execution_namespaces`).
-    The output fragment tells a build in another fragment, such as a reingest, that it rebuilds the result
-    (see :attr:`ExecutionProvenance.build_step`).
-    A failure to write the record is logged,
-    and the document then derives the run UUID from the output fragment.
+    Start a new run, writing its UUID and output fragment as the first line of the :data:`STEP_LOG`.
 
     Parameters
     ----------
@@ -715,12 +540,7 @@ def _is_run_record(record: object) -> bool:
 
 
 def _read_records(output_directory: Path) -> list[Any]:
-    """
-    Parse the lines of an output directory's :data:`STEP_LOG`, or return none if there is no log.
-
-    A line that is not JSON, such as one cut short when a worker was killed while writing it,
-    is skipped with a warning, so that the other steps are kept.
-    """
+    """Parse the lines of the :data:`STEP_LOG`, skipping lines that are not JSON."""
     log = output_directory / STEP_LOG
     if not log.exists():
         return []
@@ -736,36 +556,13 @@ def _read_records(output_directory: Path) -> list[Any]:
 
 
 def _read_run_record(output_directory: Path) -> dict[str, Any]:
-    """
-    Read the run record that :func:`start_run` logged.
-
-    Parameters
-    ----------
-    output_directory
-        The execution's output directory
-
-    Returns
-    -------
-    :
-        The record, or an empty one for a log without one,
-        such as one written by calling ``execute`` without
-        [Diagnostic.run][climate_ref_core.diagnostics.Diagnostic.run]
-    """
+    """Read the run record of the :data:`STEP_LOG`, or an empty record if there is none."""
     return next((dict(record) for record in _read_records(output_directory) if _is_run_record(record)), {})
 
 
 def clear_step_log(output_directory: Path) -> None:
     """
-    Remove an output directory's :data:`STEP_LOG`, so that a new run starts with an empty log.
-
-    Steps are appended to the log, so a run into a directory that still holds an earlier run's log,
-    such as a rerun of a test case without cleaning or a retry into the same folder,
-    would otherwise add the earlier run's steps to its document.
-    [Diagnostic.run][climate_ref_core.diagnostics.Diagnostic.run] calls this before executing;
-    code that calls ``execute`` directly should call it first too.
-    Building a result from an existing directory (reingest, regression replay) must not call it,
-    because the log is what the document is built from.
-    A failure to remove the log is logged as a warning and does not fail the run.
+    Remove an output directory's :data:`STEP_LOG`.
 
     Parameters
     ----------
@@ -779,19 +576,7 @@ def clear_step_log(output_directory: Path) -> None:
 
 
 def read_step_log(output_directory: Path) -> list[ProvenanceStep]:
-    """
-    Read the steps in an output directory's :data:`STEP_LOG`, without its run record.
-
-    Parameters
-    ----------
-    output_directory
-        The execution's output directory
-
-    Returns
-    -------
-    :
-        The logged steps, in the order they were logged, or none if there is no log
-    """
+    """Read the steps of the :data:`STEP_LOG` in an output directory, in the order they were logged."""
     return [
         ProvenanceStep.from_record(record)
         for record in _read_records(output_directory)
@@ -800,16 +585,7 @@ def read_step_log(output_directory: Path) -> list[ProvenanceStep]:
 
 
 def iter_activity_records(steps: Iterable[ProvenanceStep]) -> Iterator[ActivityRecord]:
-    """
-    Yield logged steps with their tool activities and callbacks, in the order they started.
-
-    Each step is followed by its tool activities, and each tool activity by its callbacks.
-
-    Parameters
-    ----------
-    steps
-        The steps, such as those :func:`read_step_log` read
-    """
+    """Yield steps, each followed by its tool activities and their callbacks."""
 
     def tool_records(activity: ToolActivity) -> Iterator[ActivityRecord]:
         yield activity

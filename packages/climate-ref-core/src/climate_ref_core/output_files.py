@@ -40,7 +40,7 @@ if TYPE_CHECKING:
     from climate_ref_core.diagnostics import ExecutionResult
 
 PROVENANCE_ARTEFACT_KEYS: tuple[str, ...] = (OutputCV.PROV_DOCUMENT.value, OutputCV.CITATIONS.value)
-"""REF-specific keys of the output bundle's provenance block that name a file in the output directory."""
+"""Keys of the output bundle's provenance block that name files in the output directory."""
 
 PLACEHOLDER_OUTPUT_DIR = "<OUTPUT_DIR>"
 """Placeholder substituted for the absolute execution output directory."""

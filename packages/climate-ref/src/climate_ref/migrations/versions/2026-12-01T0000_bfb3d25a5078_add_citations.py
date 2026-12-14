@@ -1,12 +1,8 @@
 """add citations
 
-Adds ``citation``, which stores each work to credit once,
-and ``dataset_citation`` and ``execution_citation``, which link datasets and executions to them.
-
-Datasets that are already ingested get their citation keys, computed from their metadata
-as the dataset adapters do at ingest (see ``climate_ref.citations.keys``),
-so ``ref citations resolve`` can look them up.
-The keys are computed here rather than imported, so this migration stays as it is if the keys change.
+Adds the ``citation``, ``dataset_citation`` and ``execution_citation`` tables,
+and links the ingested datasets to their citation keys.
+The keys are computed here rather than imported, so that this migration is not affected by later changes.
 
 Revision ID: bfb3d25a5078
 Revises: 42598155c23b

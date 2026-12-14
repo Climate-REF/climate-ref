@@ -16,21 +16,15 @@ def select_citations(
     execution_ids: Collection[int] | Select[Any], *, datasets: Collection[str] | None = None
 ) -> Select[tuple[Citation, int]]:
     """
-    Build a ``Select`` of every citation of the given executions, with how many of them each applies to.
-
-    An execution cites the citations of the datasets it used
-    and the citations in its own ``citations.bib``.
-    Each citation is selected once, with the number of the executions that cite it.
+    Build a ``Select`` of the citations of the given executions and their datasets.
 
     Parameters
     ----------
     execution_ids
         Ids of the executions, or a ``Select`` of them
     datasets
-        Slugs of the datasets whose citations to keep, such as those an output was made from.
-        The citations of the executions' other datasets are left out.
-        The citations from the executions' ``citations.bib`` are always kept.
-        None keeps the citations of every dataset the executions used.
+        Slugs of the datasets whose citations to keep, or None to keep those of all datasets
+        the executions used
 
     Returns
     -------

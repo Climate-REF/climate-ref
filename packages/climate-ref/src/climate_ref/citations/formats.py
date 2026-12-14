@@ -18,7 +18,7 @@ _ENTRY_KEY = re.compile(r"^(@\s*[A-Za-z]+\s*\{)\s*[^\s,{}]*\s*,")
 
 def csl_to_bibtex(key: str, csl: Mapping[str, Any], entry_type: str = "misc") -> str:
     """
-    Write a CSL-JSON item as a BibTeX entry, for works that have no BibTeX of their own.
+    Write a CSL-JSON item as a BibTeX entry.
 
     Parameters
     ----------
@@ -54,9 +54,6 @@ def csl_to_bibtex(key: str, csl: Mapping[str, Any], entry_type: str = "misc") ->
 def with_entry_key(bibtex: str, key: str) -> str:
     r"""
     Return the first entry of BibTeX with its key replaced.
-
-    BibTeX from different sources can use the same key for different works, such as ``Lee_2024``,
-    so an export gives every entry the key the REF stores it under.
 
     Examples
     --------

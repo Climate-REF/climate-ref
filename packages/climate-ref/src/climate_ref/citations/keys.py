@@ -1,24 +1,8 @@
 """
 Citation keys of input datasets, computed from their metadata without network access.
 
-Each kind of dataset is cited at the granularity at which its citations are published:
-
-- **CMIP7**: ``cmip7:<activity_id>.<institution_id>.<source_id>.<experiment_id>``,
-  matching the records of the CMIP7 citation service,
-  which are titled ``CMIP7.<activity>.<institution>.<source>.<experiment>``.
-- **CMIP6**: ``cmip6:<activity_id>.<institution_id>.<source_id>.<experiment_id>``,
-  matching the CMIP6 citation service at DKRZ.
-- **obs4MIPs, obs4REF and PMP climatologies**: ``obs:<source_id>``.
-  A PMP climatology has the ``source_id`` of the dataset it was computed from, so it cites that dataset.
-- **ESMValTool reference data**: ``esmvaltool-obs:<project>.<source_id>``.
-
-``activity_id`` can name several activities separated by spaces, such as ``C4MIP CDRMIP``,
-and each activity publishes its own citation, so such a dataset gets one key per activity.
-
-Reference data is often cited in its files too, by a ``doi`` or ``references`` attribute.
-The parsers of these datasets read that DOI into the catalog column :data:`CITATION_DOI_COLUMN`,
-and ingest stores it with the dataset's citation link
-(see [climate_ref.citations.store] and [climate_ref.citations.resolve]).
+Model data is keyed per ``<activity_id>.<institution_id>.<source_id>.<experiment_id>``, as the CMIP6 and CMIP7
+citation services publish citations, and reference data per source.
 """
 
 from collections.abc import Callable, Mapping
@@ -42,13 +26,7 @@ OBS_PREFIX = "obs:"
 ESMVALTOOL_OBS_PREFIX = "esmvaltool-obs:"
 
 CITATION_DOI_COLUMN = "citation_doi"
-"""
-Column of a data catalog holding the DOI a file gives for its citation, or None.
-
-The parsers of obs4MIPs, obs4REF, PMP climatology and ESMValTool reference files fill it
-([read_citation_doi][climate_ref.datasets.netcdf_utils.read_citation_doi]).
-It is not a column of the dataset tables: ingest stores the dataset's DOI with its citation links.
-"""
+"""Column of a data catalog holding the DOI a file gives for its citation, or None."""
 
 
 def _text(value: Any) -> str | None:

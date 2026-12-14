@@ -1,14 +1,8 @@
 """
-Storing citations and linking them to datasets and executions.
+Storing citations and linking them to datasets and executions, in the caller's transaction.
 
-Every function here works in the caller's session and transaction and never commits.
-
-A citation is stored under one key.
-When a key such as ``cmip6:CMIP.NCAR.CESM2.historical`` is found to have a DOI,
-the work is stored under ``doi:<doi>`` and the links move there,
-so that every source of the same work lands on one row.
-The row of the original key stays, with its DOI set, as an alias:
-a dataset ingested later with that key is linked to the DOI's row (:func:`_canonical_citation`).
+A work found to have a DOI is stored under ``doi:<doi>``,
+and the row of its original key stays as an alias pointing to it.
 """
 
 from collections import Counter
@@ -48,8 +42,6 @@ def get_or_create_citation(session: Session, key: str, kind: str, **values: Any)
     """
     Return the citation stored under ``key``, creating an unresolved one if there is none.
 
-    A racing writer that creates the same key first wins, and its row is returned.
-
     Parameters
     ----------
     session
@@ -76,12 +68,7 @@ def get_or_create_citation(session: Session, key: str, kind: str, **values: Any)
 
 
 def _canonical_citation(session: Session, citation: Citation) -> Citation:
-    """
-    Return the row that stands for a citation's work.
-
-    That is the row of its DOI, if the citation was found to have one and that row exists,
-    and the citation itself otherwise.
-    """
+    """Return the citation of a citation's DOI if there is one, else the citation itself."""
     if citation.doi and not citation.key.startswith("doi:"):
         target = _find_citation(session, doi_key(citation.doi))
         if target is not None:
@@ -92,12 +79,7 @@ def _canonical_citation(session: Session, citation: Citation) -> Citation:
 def _link(
     session: Session, table: Table, column: str, owner_id: int, citation_id: int, **values: Any
 ) -> bool:
-    """
-    Link a dataset or execution to a citation, if it is not linked already.
-
-    ``values`` are other columns of the link, such as the ``doi`` of :data:`dataset_citation`.
-    An existing link gets those that are not None.
-    """
+    """Link a dataset or execution to a citation, or update the ``values`` of an existing link."""
     where = (table.c[column] == owner_id, table.c.citation_id == citation_id)
     exists = session.execute(select(table.c.citation_id).where(*where)).first()
     if exists is not None:
@@ -123,8 +105,7 @@ def most_common_doi(dois: Iterable[str | None], what: str) -> str | None:
     Returns
     -------
     :
-        The most common DOI (on a tie the first in sort order, so the choice is stable),
-        or None if none is given
+        The most common DOI (on a tie the first in sort order), or None if none is given
 
     Examples
     --------
@@ -161,10 +142,7 @@ def _link_dataset_citations(
     session: Session, dataset: Dataset, file_doi: str | None = None
 ) -> list[Citation]:
     """
-    Record the citations of a dataset, computed from its metadata (see [climate_ref.citations.keys]).
-
-    Citations that are not stored yet are created unresolved.
-    Calling this again for the same dataset changes nothing, except that a new ``file_doi`` is stored.
+    Link a dataset to its citations, creating those that are not stored yet.
 
     Parameters
     ----------
@@ -173,9 +151,7 @@ def _link_dataset_citations(
     dataset
         The dataset, flushed so that it has an id
     file_doi
-        The DOI the dataset's files give for their citation, if any,
-        stored with each link (``dataset_citation.doi``)
-        for ``ref citations resolve`` to cite when the key has no packaged citation
+        The DOI the dataset's files give for their citation, if any
 
     Returns
     -------
@@ -196,13 +172,7 @@ def _link_dataset_citations(
 
 
 def safely_link_dataset_citations(session: Session, dataset: Dataset, file_doi: str | None = None) -> None:
-    """
-    Record the citations of a dataset, logging rather than raising on failure.
-
-    The work runs in a savepoint, so that a failure never fails the dataset's ingest.
-    ``file_doi`` is the DOI the dataset's files give for their citation, if any
-    (see :func:`_link_dataset_citations`).
-    """
+    """Link a dataset to its citations, logging rather than raising on failure."""
     try:
         with session.begin_nested():
             _link_dataset_citations(session, dataset, file_doi)
@@ -216,13 +186,7 @@ def ingest_execution_citations(
     """
     Store the entries of an execution's citations and link them to the execution.
 
-    Each entry is stored under ``doi:<doi>`` if it has a DOI and under its own key otherwise.
-    A software entry also stores its version, and as its URL the software's DOI that the provider declared
-    ([CitationEntry.software_doi][climate_ref_core.citations.CitationEntry.software_doi]),
-    ``https://doi.org/<doi>``, from which ``ref citations resolve`` looks up the release that ran
-    (see [climate_ref.citations.resolve]).
-    An existing citation keeps its kind and its looked-up details,
-    and only gets the BibTeX, title, version, URL or DOI of the entry if it has none.
+    Existing citations only get the values they do not have yet.
 
     Parameters
     ----------
@@ -231,7 +195,7 @@ def ingest_execution_citations(
     execution_id
         The execution
     entries
-        The entries, such as from [read_citations][climate_ref_core.citations.read_citations]
+        The entries
 
     Returns
     -------

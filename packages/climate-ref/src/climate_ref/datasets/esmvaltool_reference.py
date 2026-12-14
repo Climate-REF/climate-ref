@@ -5,8 +5,6 @@ ESMValTool reference data is *not* CMOR/obs4MIPs compliant, so metadata cannot b
 from global attributes the way :mod:`climate_ref.datasets.obs4mips` does. Instead it is
 parsed from the ESMValCore DRS path and filename templates by
 :mod:`climate_ref_core.esmvaltool_reference`, which describes the layouts.
-Only the DOI a file gives for its citation is read from the file itself
-(see :data:`climate_ref.citations.keys.CITATION_DOI_COLUMN`).
 """
 
 from __future__ import annotations
@@ -39,11 +37,7 @@ _INSTANCE_ID_FACETS = ("project", "source_id", "frequency", "variable_id", "vers
 
 
 def _citation_doi(file: str) -> str | None:
-    """
-    Read the DOI a file gives for its citation, such as ``reference = "doi:10.1175/JCLI-D-17-0208.1"``.
-
-    Only the header is read. A file that cannot be read gives None, since the path carries the metadata.
-    """
+    """Read the DOI a file gives for its citation, or None if it gives none or cannot be read."""
     try:
         with netCDF4.Dataset(file, "r") as ds:
             return read_citation_doi(ds)
@@ -58,7 +52,6 @@ def parse_esmvaltool_reference(file: str, **kwargs: Any) -> dict[str, Any]:
 
     Metadata comes from the path rather than the file contents,
     because the data is not CMOR compliant.
-    The file is opened only for the DOI it gives for its citation, if any.
     """
     try:
         info = parse_reference_path(file)._asdict()

@@ -663,15 +663,10 @@ def _write_esmvaltool_run(
     """
     Write what an ESMValTool run leaves in a session directory, with its PROV documents.
 
-    ``log`` writes the run's main log, which states the versions of ESMValCore and ESMValTool.
-    ``future`` writes the PROV documents in a format ESMValTool might adopt (see :func:`_future_records`).
-
-    The PROV documents are written by hand, as ESMValTool writes them,
-    because the prov library refuses to write the space in a staged file's path.
-
+    ``log`` writes the run's main log, ``future`` writes the PROV documents in a possible future format,
+    and ``staged`` overrides where ESMValTool read the ``tas`` file.
     Returns the paths, relative to the output directory, of the staged ``tas`` file,
     its preprocessed version and the output file series are extracted from.
-    ``staged`` overrides where ESMValTool read the ``tas`` file, which is where staging links it today.
     """
     output = definition.output_directory
     rows = definition.datasets[SourceDatasetType.CMIP6].datasets
@@ -770,14 +765,7 @@ def _write_esmvaltool_run(
 
 
 def _future_records(output: Path, target: str, preproc: str) -> str:
-    """
-    Records of a run in a format ESMValTool might adopt, with every improvement the import should tolerate.
-
-    ESMValCore and ESMValTool are software agents with their own versions, the run and the tasks
-    are activities with UUIDs and labels, the run is associated with ESMValCore,
-    files are named by paths relative to the session and the input by its handle,
-    the author is already a ``prov:Person``, and a namespace ESMValTool does not use today appears.
-    """
+    """Return records of a run in a format ESMValTool might adopt, which the import should tolerate."""
     run = f"uuid:{_RUN_UUID}"
     tas, script = (f"uuid:{_TASK_UUIDS[name]}" for name in ("diag/tas", "diag/script1"))
     session = f"executions/{_SESSION}/"
@@ -1076,12 +1064,10 @@ def _assert_run_follows_the_plan(
     tasks: dict[str, str] | None = None,
 ) -> dict[str, dict]:
     """
-    ESMValTool's run is associated with ESMValTool, ESMValCore and the diagnostic's plan,
-    the preprocessing task with ESMValCore, and the diagnostic task with both, without a plan.
+    Import ESMValTool's records and return the two software agents, by name.
 
     ``esmvaltool`` is None when its version is unknown, and ``commits`` whether the agents record them.
-    ``run`` and ``tasks`` are the activities' identifiers, which are readable unless ESMValTool's are UUIDs.
-    Returns the two software agents, by name.
+    ``run`` and ``tasks`` are the activities' identifiers.
     """
     provenance = ExecutionProvenance(definition)
     agents = {

@@ -5,8 +5,7 @@ Capture operates on the **native set** of an execution (:func:`native_output_fil
 the files its bundles name plus its diagnostic's reconstruction inputs,
 not everything the execution wrote.
 Logs and other run artefacts change from run to run, so they are left out of the baseline.
-Files that :meth:`~climate_ref_core.diagnostics.Diagnostic.build_execution_result` derives
-from the native set (:data:`DERIVED_OUTPUT_FILES`) are left out too, because a replay rebuilds them.
+Files a replay rebuilds from the native set (:data:`DERIVED_OUTPUT_FILES`) are left out too.
 
 It produces two things:
 
@@ -93,21 +92,12 @@ _REDACTED_PROVENANCE_CONDA_FIELDS: dict[str, str] = {
 }
 
 DERIVED_OUTPUT_FILES: frozenset[str] = frozenset({PROVENANCE_DOCUMENT, CITATIONS_FILE})
-"""
-Files, relative to the output directory, that building the result derives from other outputs.
-
-The native set leaves them out, because a replay rebuilds them from the files it does hold.
-"""
+"""Files that building the result derives from other outputs, left out of the native set."""
 
 MACHINE_SPECIFIC_FILES: frozenset[str] = frozenset({ENVIRONMENT_FILE})
-"""
-Files, relative to the output directory, that describe the machine an execution ran on.
+"""Files that describe the machine an execution ran on, left out of the native set."""
 
-The snapshot of the software environments lists every installed package, which differs between machines,
-so the native set leaves it out, and a replay builds a document whose environments have no attributes.
-"""
-
-# Step-log fields that change on every run, redacted so that the native digests are deterministic.
+# Step-log fields that change on every run, redacted in baselines
 _REDACTED_STEP_LOG_FIELDS: dict[str, str] = {
     "started": _TIME_PLACEHOLDER,
     "ended": _TIME_PLACEHOLDER,
@@ -116,7 +106,7 @@ _REDACTED_STEP_LOG_FIELDS: dict[str, str] = {
     _RUN_FRAGMENT: _FRAGMENT_PLACEHOLDER,
 }
 
-# The output bundle's lowercase provenance block, the only place provenance artefact keys live.
+# The output bundle's provenance block, which holds the provenance artefact keys
 _OUTPUT_PROVENANCE_KEY = "provenance"
 
 _SOURCE_DIR_PLACEHOLDER = "<SOURCE_DIR>"
@@ -177,15 +167,7 @@ def _redact_provenance_fields(obj: object) -> bool:
 
 def strip_provenance_artefact_keys(bundle: object) -> bool:
     """
-    Remove the REF provenance artefact keys from an output bundle's ``provenance`` block, in place.
-
-    Only the keys in :data:`~climate_ref_core.output_files.PROVENANCE_ARTEFACT_KEYS`
-    (such as ``prov_document``) are removed, and only from the top-level ``provenance`` block.
-    Committed baselines leave them out, and comparisons drop them from the regenerated bundle,
-    both through this function so the two sides cannot drift.
-    The keys name files the framework always writes under fixed names,
-    which :func:`~climate_ref_core.output_files.referenced_output_files` and dedicated tests check.
-    Keeping them out of baselines means adding a new artefact key does not rewrite every committed bundle.
+    Remove :data:`~climate_ref_core.output_files.PROVENANCE_ARTEFACT_KEYS` from a bundle's provenance block.
 
     Parameters
     ----------
@@ -237,8 +219,6 @@ def _redact_step_record(record: dict[str, object]) -> None:
 def redact_step_log(path: Path) -> None:
     """
     Redact the run-specific fields of every step in a provenance step log, in place.
-
-    A document built from the redacted log has activities without times, versions, commits or environments.
 
     Parameters
     ----------
@@ -371,8 +351,7 @@ def native_output_files(
     :attr:`~climate_ref_core.diagnostics.Diagnostic.reconstruction_inputs`,
     which :meth:`~climate_ref_core.diagnostics.Diagnostic.build_execution_result` re-scans,
     so a replay can rebuild the bundle from the stored files alone.
-    Files the build derives from these (:data:`DERIVED_OUTPUT_FILES`)
-    and files that describe the machine (:data:`MACHINE_SPECIFIC_FILES`) are left out.
+    :data:`DERIVED_OUTPUT_FILES` and :data:`MACHINE_SPECIFIC_FILES` are left out.
 
     Parameters
     ----------
@@ -409,8 +388,7 @@ def copy_native_outputs(
     """
     Copy the files a regression baseline stores (:func:`native_output_files`) into ``destination``.
 
-    A copied provenance step log has its run-specific fields redacted (:func:`redact_step_log`),
-    so that the stored files are the same for every run.
+    A copied provenance step log is redacted (:func:`redact_step_log`).
 
     Returns
     -------

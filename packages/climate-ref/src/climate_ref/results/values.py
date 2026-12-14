@@ -62,9 +62,7 @@ def select_value_execution_ids(
     """
     Build a ``Select`` of the ids of the executions behind a set of values, such as those in a chart.
 
-    The values are chosen exactly as [ValuesReader][climate_ref.results.values.ValuesReader] chooses them,
-    with the same filter and outlier policy,
-    so that what is credited or traced for a chart matches what is plotted.
+    The values are selected as by [ValuesReader][climate_ref.results.values.ValuesReader].
 
     Parameters
     ----------
@@ -74,7 +72,6 @@ def select_value_execution_ids(
         Flags unusual scalar values, as for ``reader.values.scalar_values``.
     include_unverified
         Keep the executions whose only values are flagged as outliers.
-        By default, values flagged as outliers are left out, as ``reader.values`` leaves them out.
     value_type
         Whether the chart shows scalar values or series.
 

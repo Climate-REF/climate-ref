@@ -464,8 +464,6 @@ def reference_data_link(path: str) -> Path:
 
     The path from the file's project anchor onward is kept verbatim,
     so ESMValCore finds the file from its own DRS templates.
-    This only reads ``path``, not the file system,
-    so the link of an execution's input can be recomputed after the run.
 
     Parameters
     ----------
@@ -537,8 +535,6 @@ def climate_data_link(row: Any) -> Path:
 
     The directory follows the dataset's ``instance_id``,
     so ESMValTool can find the data and only uses the requested data.
-    This only reads ``row``, not the file system,
-    so the link of an execution's input can be recomputed after the run.
 
     Parameters
     ----------

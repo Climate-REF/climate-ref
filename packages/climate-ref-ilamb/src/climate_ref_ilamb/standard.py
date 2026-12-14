@@ -164,18 +164,10 @@ class _CoarsenSpatial(ILAMBTransform):
     later ones read the cached file. Set ``REF_ILAMB_COARSEN_NO_CACHE`` to disable the cache.
 
     A cached file has its provenance written next to it
-    (see [climate_ref_ilamb.provenance.write_cache_provenance]),
-    and the transform's activity (see [transform_activity][climate_ref_ilamb.provenance.transform_activity])
-    and the ilamb3 call name it as ``cache:ilamb-coarsened/<file>``,
-    whether it was computed or read, so that the execution's document shows the coarsening.
-    The cache key and the provenance cover every file of the source, not only the first one
-    that the dataset encoding names (see :meth:`_sources`).
-    The coarsened field is a new file, so it does not keep its source's ``tracking_id``,
-    and its ``history`` says that the REF coarsened it (see :meth:`_describe`).
+    (see [climate_ref_ilamb.provenance.write_cache_provenance]).
     """
 
-    # Bump when the coarsening algorithm or the cached file's attributes change,
-    # so stale cache entries are ignored.
+    # Bump when the coarsening algorithm or the cached file's attributes change
     _CACHE_VERSION = 4
     _CACHE_NAME = "ilamb-coarsened"
     _TRANSFORM = "climate_ref_coarsen_spatial"
@@ -226,14 +218,7 @@ class _CoarsenSpatial(ILAMBTransform):
 
     def _describe(self, coarse: xr.Dataset, started: str, source_count: int) -> xr.Dataset:
         """
-        Set the global attributes of the coarsened field, which it inherits from its source.
-
-        The source's ``tracking_id`` names the source file, not the coarsened one, so it is dropped
-        rather than replaced: the REF registers no handle for its derived files.
-        A line is appended to ``history`` saying that the REF coarsened the field, to what resolution
-        and from how many files.
-        The field is described the same whether it is computed or read from the cache,
-        so ilamb3's outputs, such as ``Reference.nc``, do not inherit the source's tracking id either.
+        Drop the source's ``tracking_id`` from the coarsened field and add the coarsening to its ``history``.
 
         Parameters
         ----------
@@ -333,10 +318,7 @@ class _CoarsenSpatial(ILAMBTransform):
 
     def _sources(self, ds: xr.Dataset) -> list[str]:
         """
-        Return the on-disk source files of the dataset, sorted.
-
-        The dataset encoding names one file, the first of a dataset ilamb3 opened from several;
-        inside an execution, [source_files][climate_ref_ilamb.provenance.source_files] gives all of them.
+        Return all source files of the dataset, sorted.
         """
         sources = set()
         for candidate in (ds, ds.get(self.variable_id)):
@@ -1251,13 +1233,6 @@ class ILAMBStandard(Diagnostic):
     def execute(self, definition: ExecutionDefinition) -> None:
         """
         Run the ILAMB standard analysis.
-
-        The REF's preparation is logged as the ``prepare-inputs`` provenance step
-        (see [climate_ref_ilamb.provenance.describe_preparation]),
-        and the call into ilamb3 as its ``ilamb3/run_single_block`` tool activity,
-        which used the input files and the REF's Python environment
-        and generated every file ilamb3 wrote to the output directory
-        (see [climate_ref_ilamb.provenance]).
         """
         _set_ilamb3_options(
             dataset_registry_manager[self.region_masks] if self.region_masks is not None else None
@@ -1324,7 +1299,7 @@ class ILAMBStandard(Diagnostic):
         run.set_model_colors(model_datasets)
 
         # Run ILAMB in a single-threaded mode to avoid issues with multithreading (#394).
-        # This also keeps the REF's transforms in the thread of the provenance activity they report into.
+        # This also keeps the transforms in the context of the provenance activity they report into.
         with (
             dask.config.set(scheduler="synchronous"),
             provenance_step(definition, PREPARE_STEP, agent=provider_agent(self.provider)) as prepare,
@@ -1345,8 +1320,7 @@ class ILAMBStandard(Diagnostic):
                 definition,
                 prepare,
                 ILAMB_ACTIVITY,
-                # The environment's snapshot gives ilamb3's version and commit, as for the other providers;
-                # without one, the version installed here, where ilamb3 runs
+                # Without an environment snapshot, record the installed version
                 tools=ILAMB_TOOLS if environment is not None else [ilamb3_version()],
                 environment=environment,
                 track_outputs=True,
@@ -1359,7 +1333,6 @@ class ILAMBStandard(Diagnostic):
                     definition.output_directory,
                     **ilamb_kwargs,
                 )
-            # The activity has its outputs once its block ended, and is logged with the step
             derive_outputs(call, model_datasets)
 
     def build_execution_result(self, definition: ExecutionDefinition) -> ExecutionResult:

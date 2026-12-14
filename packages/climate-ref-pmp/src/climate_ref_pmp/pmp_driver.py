@@ -33,30 +33,21 @@ MODEL_SOURCE_TYPES = (SourceDatasetType.CMIP7, SourceDatasetType.CMIP6)
 PMP_RECONSTRUCTION_INPUTS: tuple[str, ...] = ("*_cmec.json",)
 
 _PMP_SOFTWARE = "pcmdi_metrics"
-"""Name of PMP's Python distribution, under which it is credited in provenance documents."""
+"""Name of PMP's Python distribution."""
 
 PMP_TOOL_PACKAGES = (_PMP_SOFTWARE,)
-"""
-The tools PMP's commands run, whose versions, commits and dependencies the environment's snapshot records.
-
-With them, each command's run is the tool activity ``pmp/<driver>``, named after the driver script it runs
-(see [tool_packages][climate_ref_core.diagnostics.CommandLineDiagnostic.tool_packages]).
-"""
+"""Python packages PMP's commands run."""
 
 PMP_CITATIONS: tuple[CitationEntry, ...] = (
-    # Lee and others, 2024: Systematic and objective evaluation of Earth system models: PMP version 3
+    # Lee et al., 2024: Systematic and objective evaluation of Earth system models: PMP version 3
     CitationEntry.from_doi("10.5194/gmd-17-3919-2024", METHOD),
-    # PMP on Zenodo, which PMP's CITATION.cff asks to cite: the concept DOI,
-    # from which the release that ran is found
+    # Zenodo concept DOI of PMP
     CitationEntry.for_software(_PMP_SOFTWARE, doi="10.5281/zenodo.592790"),
 )
-"""
-What every PMP execution cites: the paper describing PMP and PMP's software DOI
-(see [climate_ref_core.citations]).
-"""
+"""Citations of every PMP execution."""
 
 _PMP_ACTIVITY_PREFIX = "pmp/"
-"""Prefix of the names of the tool activities that run PMP's drivers, such as ``pmp/enso_driver``."""
+"""Prefix of the names of the activities that run PMP's drivers, such as ``pmp/enso_driver``."""
 
 _PMP_PACKAGE_KEY = "PMP"
 """Key of PMP's own version in the ``packages`` block of PMP's provenance."""
@@ -174,12 +165,7 @@ def process_json_result(
 
 def _pmp_versions(pmp_provenance: Mapping[str, Any] | None) -> tuple[str | None, dict[str, str]]:
     """
-    Read the software versions from the provenance block PMP writes into its CMEC JSON.
-
-    Only the ``packages`` block is read.
-    Entries that are not plain versions, such as ``PMPObs``, which points at the references,
-    and packages PMP could not find are left out.
-    The user, host, operating system, graphics and conda platform details are never read.
+    Read the software versions from the ``packages`` of the provenance block in PMP's CMEC JSON.
 
     Parameters
     ----------
@@ -204,7 +190,7 @@ def _pmp_versions(pmp_provenance: Mapping[str, Any] | None) -> tuple[str | None,
 
 
 def _has_version(tools: Sequence[str]) -> bool:
-    """Whether the tools name a version of PMP, which regression capture may have redacted."""
+    """Whether the tools name a version of PMP that is not redacted."""
     return any(
         name == _PMP_SOFTWARE and version and version != VERSION_PLACEHOLDER
         for name, _, version in (tool.partition("==") for tool in tools)
@@ -215,16 +201,7 @@ def build_pmp_provenance(
     definition: ExecutionDefinition, cmec_output: CMECOutput
 ) -> ExecutionProvenance | None:
     """
-    Build the provenance of a PMP execution, crediting the version of PMP that ran.
-
-    The document holds the steps in the step log.
-    Each REF step that runs a PMP command made one ``pmp/<driver>`` tool activity,
-    named after the driver script (see :data:`PMP_TOOL_PACKAGES`),
-    associated with ``pcmdi_metrics==<version>``:
-    the version the environment's snapshot found when the command ran,
-    or else the one in PMP's own provenance block (see :func:`_pmp_versions`).
-    The versions of the libraries PMP reports, by name, are the attribute ``ref:dependencies``
-    of its software agent, as JSON.
+    Build the provenance of a PMP execution, with the PMP version and dependencies PMP reports.
 
     Parameters
     ----------
@@ -236,13 +213,12 @@ def build_pmp_provenance(
     Returns
     -------
     :
-        The provenance, or None if it could not be built,
-        so that the default document is written and the execution does not fail
+        The provenance, or None if it could not be built
     """
     dependencies: dict[str, str] = {}
 
     def credit_version(steps: list[ProvenanceStep]) -> None:
-        # The version PMP reports, for driver runs whose environment gave none
+        # Use the version PMP reports for driver runs without a version
         nonlocal dependencies
         version, dependencies = _pmp_versions(cmec_output.provenance.model_dump())
         if version is None:

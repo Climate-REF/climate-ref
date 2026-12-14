@@ -1,25 +1,8 @@
 """
 W3C PROV documents that record how the outputs of an execution were made.
 
-While an execution runs, its steps, the calls they make into tools and the calls tools make back into the REF
-are appended to a step log in the output directory.
-When the result is built, the step log becomes the execution's PROV document,
-together with the input datasets, the diagnostic it followed and the software that ran.
-
-Import the names below from here, where they are documented.
-The submodules hold them by what they do:
-
-- [vocabulary][climate_ref_core.provenance.vocabulary]: namespaces, types, roles and attributes,
-  and the names of files and steps
-- [identifiers][climate_ref_core.provenance.identifiers]: identifiers of software, diagnostics, runs and
-  input files, portable references to files outside the output directory, and attribute values
-- [steplog][climate_ref_core.provenance.steplog]: recording steps, tool activities and callbacks
-  in the step log while an execution runs, and reading the log back
-- [document][climate_ref_core.provenance.document]: building an execution's document from its step log,
-  and copying, merging and tracing records
-
-This package imports nothing from climate-ref-core at runtime
-but [climate_ref_core.software_environment], because [climate_ref_core.diagnostics] imports it.
+While an execution runs, its steps are appended to a step log in the output directory,
+which becomes the execution's PROV document when the result is built.
 """
 
 from climate_ref_core.provenance.document import (

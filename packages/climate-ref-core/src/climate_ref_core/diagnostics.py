@@ -43,19 +43,16 @@ if TYPE_CHECKING:
 
 
 OUTPUT_BUNDLE_FILENAME = "output.json"
-"""The output bundle, in an execution's output directory."""
+"""Filename of the output bundle."""
 
 METRIC_BUNDLE_FILENAME = "diagnostic.json"
-"""The metric bundle, in an execution's output directory."""
+"""Filename of the metric bundle."""
 
 SERIES_FILENAME = "series.json"
-"""The series values, in an execution's output directory."""
+"""Filename of the series values."""
 
 _BUNDLE_FILENAMES: tuple[str, ...] = (OUTPUT_BUNDLE_FILENAME, METRIC_BUNDLE_FILENAME, SERIES_FILENAME)
-"""
-The bundles [build_from_output_bundle][climate_ref_core.diagnostics.ExecutionResult.build_from_output_bundle]
-writes, which its build step generates.
-"""
+"""Filenames of the bundles written by :meth:`ExecutionResult.build_from_output_bundle`."""
 
 
 def ensure_relative_path(path: pathlib.Path | str, root_directory: pathlib.Path) -> pathlib.Path:
@@ -323,11 +320,8 @@ class ExecutionResult:
         """
         Build a ExecutionResult from a CMEC output bundle.
 
-        This also writes the execution's PROV document
-        ([PROVENANCE_DOCUMENT][climate_ref_core.provenance.PROVENANCE_DOCUMENT])
-        and its citations ([CITATIONS_FILE][climate_ref_core.citations.CITATIONS_FILE]),
-        and names them in the output bundle's provenance block under ``prov_document`` and ``citations``.
-        A failure to write either is logged, and the bundle is written without its key.
+        This also writes the execution's provenance document and citations,
+        and names them in the output bundle's provenance block.
 
         Parameters
         ----------
@@ -340,28 +334,10 @@ class ExecutionResult:
         series
             Series metric values extracted from the execution.
         provenance
-            The execution's provenance, for providers that add their own records.
-
-            When None, the document holds the execution definition and the steps in the step log.
-            Either way, a ``build-result`` step that used the outputs the bundle names
-            and generated the bundles is added, unless the caller already added one;
-            it is ``rebuild-result`` when the run wrote to another output fragment, as on reingest
-            (see [build_step][climate_ref_core.provenance.ExecutionProvenance.build_step]).
+            The execution's provenance, or None to build it from the step log.
         citations
-            Entries the provider adds to the execution's citations, the only way it passes them:
-            the papers describing its tool and methods
-            ([CitationEntry.from_doi][climate_ref_core.citations.CitationEntry.from_doi] with ``METHOD``),
-            the references a tool reports itself,
-            and the DOIs of the software it runs, as entries without a version
-            ([CitationEntry.for_software][climate_ref_core.citations.CitationEntry.for_software]
-            with a name and ``doi=``), which give their DOI to the credited versions of that software.
-            Of several entries with the same DOI the first is kept, so list full entries before bare DOIs.
-
-            The citations always hold the software the provenance credits
-            ([ExecutionProvenance.cited][climate_ref_core.provenance.ExecutionProvenance.cited]:
-            what produced data, or the wrapper and climate-ref that built the result
-            when no logged step produced data);
-            climate-ref and its wrappers are cited by the REF's DOI.
+            Further citations, such as method papers and software DOIs
+            (see [CitationEntry][climate_ref_core.citations.CitationEntry]).
 
         Returns
         -------
@@ -472,12 +448,7 @@ class ExecutionResult:
 
 
 def _add_figure_types(provenance: ExecutionProvenance, cmec_output: CMECOutput) -> None:
-    """
-    Type the bundle's figures (``plots``) as [FIGURE][climate_ref_core.provenance.FIGURE].
-
-    Outputs are not typed by their role, such as a result:
-    another execution or step can use them as its input, and the relations say what they were in each.
-    """
+    """Add the figure type to the figures of the output bundle."""
     for filename in cmec_output.output_filenames((OutputCV.PLOTS.value,)):
         provenance.add_types(filename, FIGURE)
 
@@ -491,23 +462,20 @@ def _write_provenance_artefacts(
     citations: Sequence[CitationEntry] = (),
 ) -> dict[str, str]:
     """
-    Write the files that describe how an execution's outputs were made and whom to credit for them.
-
-    Each file is written independently, and a failure is logged rather than raised,
-    so that it never fails the execution.
+    Write the provenance document and citations of an execution, logging rather than raising failures.
 
     Parameters
     ----------
     definition
         The execution definition.
     cmec_output
-        The output bundle, whose outputs the build step used.
+        The output bundle.
     provenance
         The provenance built by the caller, or None to build the default document.
     bundles
         Filenames of the bundles the build step generates.
     citations
-        Entries the provider adds to the citations.
+        Further citations.
 
     Returns
     -------
@@ -525,14 +493,12 @@ def _write_provenance_artefacts(
         _add_figure_types(provenance, cmec_output)
         artefacts[OutputCV.PROV_DOCUMENT.value] = provenance.write()
     except Exception:
-        # The message names the directory, since an incomplete definition may be the cause
         log_provenance_failure(f"Could not write the provenance document in {definition.output_directory}")
     try:
-        # The software the provenance credits, so the two always agree
         if provenance is not None:
             cited = provenance.cited
         else:
-            # No document could be built; the wrapper and climate-ref still built the result
+            # No provenance, so cite the wrapper and climate-ref that built the result
             cited = {provider_agent(definition.diagnostic.provider), ref_agent()}
         entries = _execution_citations(cited, citations)
         artefacts[OutputCV.CITATIONS.value] = _write_citations(definition.output_directory, entries)
@@ -842,14 +808,8 @@ class Diagnostic(AbstractDiagnostic):
         """
         Run the diagnostic on the given configuration.
 
-        This executes the diagnostic and builds the result from the output bundle.
-        The provenance step log of an earlier run into the same output directory is removed first,
-        so the result's provenance holds only this run's steps
-        (see [climate_ref_core.provenance.clear_step_log]),
-        and a new log is started with a new run UUID and the output fragment
-        (see [climate_ref_core.provenance.start_run]).
-        If ``execute`` logs no step, an ``execute`` step is logged for it
-        (see [climate_ref_core.provenance.execute_step]).
+        This executes the diagnostic, recording its provenance in a new step log,
+        and builds the result from the output bundle.
 
         Parameters
         ----------
@@ -861,8 +821,7 @@ class Diagnostic(AbstractDiagnostic):
 
             Used only by the test-case runner.
         """
-        # Start with an empty step log, so a rerun into an existing directory does not
-        # carry the earlier run's steps into this run's provenance
+        # Remove the step log of an earlier run into the same directory
         clear_step_log(definition.output_directory)
         start_run(definition.output_directory, definition.output_fragment().as_posix())
 
@@ -906,27 +865,12 @@ class CommandLineDiagnostic(Diagnostic):
     provider: CommandLineDiagnosticProvider
 
     provenance_tracks_outputs: ClassVar[bool] = True
-    """
-    Whether every file the command creates or changes in the output directory is recorded as its output.
-
-    Set this to False for tools that describe their outputs better in their own provenance records.
-    """
+    """Whether all files the command creates or changes in the output directory are its outputs."""
 
     tool_packages: ClassVar[tuple[str, ...]] = ()
     """
-    Distributions of the tool the command runs, such as ``("pcmdi_metrics",)``.
-
-    With tool packages, the command's run is a tool activity of its own
-    (see [tool_activity][climate_ref_core.provenance.tool_activity]),
-    associated with the tool, that used the input files and the environment and generated the outputs.
-    It is named ``<provider slug>/<script>`` after the first Python script (``*.py``) the command names,
-    without its suffix, such as ``pmp/mean_climate_driver`` for PMP's ``mean_climate_driver.py``,
-    or ``<provider slug>/run`` for a command that names none, such as ``esmvaltool/run``.
-    The tools' versions and git commits are read from the environment the command runs in,
-    and the environment's snapshot lists their direct dependencies
-    (see [climate_ref_core.software_environment]).
-    Without tool packages, the default, the ``run-provider`` step itself used the inputs
-    and generated the outputs.
+    Python packages the command runs, such as ``("pcmdi_metrics",)``.
+    If set, the command is recorded as an activity of these packages, with their versions.
     """
 
     def build_cmd(self, definition: ExecutionDefinition) -> Iterable[str]:
@@ -947,20 +891,10 @@ class CommandLineDiagnostic(Diagnostic):
 
     def _tool_activity_name(self, cmd: Sequence[str]) -> str | None:
         """
-        Return the name of the tool activity that runs the command, or None if it runs no tool.
+        Return the name of the activity of running the command, or None without :attr:`tool_packages`.
 
-        See :attr:`tool_packages`.
-
-        Parameters
-        ----------
-        cmd
-            The command.
-
-        Returns
-        -------
-        :
-            ``<provider slug>/<script>``, the first Python script of the command without its suffix,
-            or ``<provider slug>/run`` for a command without one, or None without :attr:`tool_packages`
+        The name is ``<provider slug>/<script>`` after the first Python script in the command,
+        or ``<provider slug>/run`` without one.
         """
         if not self.tool_packages:
             return None
@@ -970,11 +904,6 @@ class CommandLineDiagnostic(Diagnostic):
     def execute(self, definition: ExecutionDefinition) -> None:
         """
         Run the diagnostic on the given configuration.
-
-        The command is logged as the ``run-provider`` provenance step
-        (see [climate_ref_core.provenance.provenance_step]),
-        and with :attr:`tool_packages` its run as a tool activity of the step,
-        which used every input file and the environment the provider runs commands in.
 
         Parameters
         ----------
@@ -994,14 +923,7 @@ class CommandLineDiagnostic(Diagnostic):
         generated: Sequence[str] = (),
     ) -> ActivityRecord:
         """
-        Run a command as a REF step, with its run as a tool activity of the step (see :attr:`tool_packages`).
-
-        The step (see [climate_ref_core.provenance.provenance_step]) records the command
-        as its ``command`` parameter and generated ``generated``, such as files the REF wrote for the command.
-        The tool activity used ``used`` and the environment the provider runs commands in,
-        with the versions and commits of :attr:`tool_packages`,
-        and generated every file the command wrote, unless :attr:`provenance_tracks_outputs` is False.
-        Without tool packages the step itself used ``used`` and generated what the command wrote.
+        Run a command as a provenance step, with a tool activity for :attr:`tool_packages`.
 
         Parameters
         ----------
@@ -1012,16 +934,14 @@ class CommandLineDiagnostic(Diagnostic):
         step_name
             Name of the step, such as ``run-provider``.
         used
-            Files the command reads, as for
-            [ActivityRecord.used][climate_ref_core.provenance.ActivityRecord.used].
+            Files the command reads.
         generated
             Files the step wrote for the command, relative to the output directory.
 
         Returns
         -------
         :
-            The tool activity, or the step without one, once its block ended,
-            so that its paths are relative to the output directory.
+            The tool activity, or the step if there is none.
         """
         name = self._tool_activity_name(cmd)
         with provenance_step(

@@ -46,12 +46,7 @@ from climate_ref_core.citations import (
 )
 
 RECORDED = Path(__file__).parent / "recorded"
-"""
-Responses recorded from the live services on 2026-12-01, trimmed and without e-mail addresses.
-
-The ESMValCore release, the RAPID dataset and the Handle records were recorded on 2026-12-09,
-the ESMValTool, PMP and ilamb3 releases on 2026-12-10.
-"""
+"""Responses recorded from the live services in December 2026, trimmed and without e-mail addresses."""
 
 
 def recorded_json(name):

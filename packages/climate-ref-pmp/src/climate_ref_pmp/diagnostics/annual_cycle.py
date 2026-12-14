@@ -333,19 +333,14 @@ CLIMATOLOGY_STEP = "compute-climatology"
 """Name of the provenance step that computes the model climatology."""
 
 METRICS_STEP = "compute-metrics"
-"""Name of the provenance step that compares the model climatology with the reference climatology."""
+"""Name of the provenance step that compares the model and reference climatologies."""
 
 OBS_DICT_FILENAME = "obs_dict.json"
 """File in the output directory that tells PMP's metrics driver where the reference climatology is."""
 
 
 def _input_paths(definition: ExecutionDefinition, source_type: SourceDatasetType | None = None) -> list[str]:
-    """
-    Return the paths of the input files of a source type, for provenance.
-
-    Without a source type, the model files are returned.
-    A failure is logged and gives no paths, so that provenance never fails the execution.
-    """
+    """Return the paths of the input files of a source type (default: model), or none on failure."""
     try:
         return input_paths(definition, [source_type or get_model_source_type(definition)])
     except Exception:
@@ -809,11 +804,7 @@ class AnnualCycle(CommandLineDiagnostic):
         """
         Run the diagnostic on the given configuration.
 
-        The climatology and the metrics are computed by two commands, each logged as a REF step
-        with the run of its PMP driver as a tool activity
-        (see ``CommandLineDiagnostic._run_command``).
-        The metrics driver used the climatology files the first driver wrote,
-        and ``obs_dict.json``, which the REF writes for it.
+        The climatology and the metrics are computed by two commands, each logged as a provenance step.
 
         Parameters
         ----------
@@ -834,8 +825,7 @@ class AnnualCycle(CommandLineDiagnostic):
             metrics_cmd,
             step_name=METRICS_STEP,
             used=[
-                # The climatology files, relative to the output directory once the first command's
-                # step has ended; the driver reads the netCDF files, not the figure written with them
+                # The climatology netCDF files written by the first command
                 *(path for path in climatology.generated if path.endswith(".nc")),
                 *_input_paths(definition, SourceDatasetType.PMPClimatology),
                 OBS_DICT_FILENAME,

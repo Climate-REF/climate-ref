@@ -170,7 +170,7 @@ class CMECOutput(BaseModel):
         Returns
         -------
         :
-            The filenames, in the order of ``kinds`` and then of each section, without repeats
+            The filenames, without repeats
         """
         return list(
             dict.fromkeys(info.filename for kind in kinds for info in (getattr(self, kind) or {}).values())

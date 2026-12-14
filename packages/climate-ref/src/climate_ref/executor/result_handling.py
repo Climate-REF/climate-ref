@@ -444,12 +444,9 @@ def ingest_citations(
     cmec_output_bundle: CMECOutput,
 ) -> None:
     """
-    Store the citations an execution wrote and link them to it.
+    Store the citations named in an execution's output bundle and link them to the execution.
 
-    The output bundle names the file under ``citations`` in its provenance block
-    (see [climate_ref_core.citations]).
-    Results without one, such as those from before citations were recorded, are left without.
-    A file that cannot be read is logged, and the execution is ingested without its citations.
+    Failures are logged rather than raised.
 
     Parameters
     ----------

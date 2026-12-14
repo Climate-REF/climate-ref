@@ -1,8 +1,4 @@
-"""
-An execution's PROV document: building it from the step log, and copying, merging and tracing records.
-
-Import these from [climate_ref_core.provenance], where they are documented.
-"""
+"""Building an execution's PROV document from its step log, and copying, merging and tracing records."""
 
 from __future__ import annotations
 
@@ -107,20 +103,8 @@ class ExecutionProvenance:
     """
     Builds the PROV document of one execution.
 
-    The document starts with the diagnostic as the plan (:data:`DIAGNOSTIC`),
-    and the input datasets (``prov:Collection``), which hold their files.
-    Steps are added as activities (:meth:`add_step`),
-    either from the step log (:meth:`add_logged_steps`) or directly by the code that builds the result,
-    each with the calls it made into tools (:meth:`add_tool_activity`).
-    A provider's own PROV records can be copied in (:meth:`import_native`).
-
-    Identifiers of the execution are in the run's namespaces (:func:`execution_namespaces`):
-    files and directories are ``ref-entity:<path>`` (:meth:`id`),
-    activities ``ref-activity:<name>`` (:meth:`activity_id`), as ``ref/<step>`` for the REF's steps,
-    and other things of the execution ``ref-execution:<name>`` (:meth:`execution_id`).
-    The run UUID is the one :func:`start_run` logged,
-    or for a log without one derived from the output fragment.
-    Every activity the REF performs carries the facts of this execution (:attr:`execution_attributes`).
+    The document starts with the diagnostic as the plan and the input datasets with their files.
+    Steps, tool activities and a provider's own records are added to it.
 
     Parameters
     ----------
@@ -136,11 +120,7 @@ class ExecutionProvenance:
 
         run = _read_run_record(self.output_directory)
         self.run_uuid: uuid.UUID = _as_uuid(run.get(_RUN_RECORD)) or _derived_run_uuid(self.fragment)
-        """
-        UUID of the run, which scopes the identifiers of the execution (see :func:`execution_namespaces`).
-
-        A reingest copies the step log, so it keeps the identifiers of the run.
-        """
+        """UUID of the run, which scopes the identifiers of the execution."""
 
         logged = run.get(_RUN_FRAGMENT)
         self.run_fragment: str = (
@@ -187,12 +167,7 @@ class ExecutionProvenance:
             ),
             REF["dataset_hash"]: definition.datasets.hash,
         }
-        """
-        Facts of this execution, which every activity added with :meth:`add_step` carries:
-        the run UUID (``ref:run``), the output fragment (``ref:output_fragment``),
-        the execution group's key (``ref:execution_group``) and selectors (``ref:selectors``, JSON),
-        and the hash of the input datasets (``ref:dataset_hash``).
-        """
+        """Attributes of this execution that every step carries."""
 
         dataset_directories = self._add_definition()
         replacements = {
@@ -200,19 +175,12 @@ class ExecutionProvenance:
             **dataset_directories,
             **definition.diagnostic.provider._provenance_roots(),
         }
-        # Longest first, so a directory nested in another is replaced as a whole
+        # Longest first, so a nested directory is replaced as a whole
         self._replacements = sorted(replacements.items(), key=lambda item: len(item[0]), reverse=True)
 
     @property
     def build_step(self) -> str:
-        """
-        Name of the step that builds the bundles in this document.
-
-        It is ``build-result``, or ``rebuild-result`` when the run wrote to another output fragment
-        (:attr:`run_fragment`), as after a reingest, which keeps the run UUID:
-        the rebuild is then a new activity of the run rather than the original build,
-        which its document does not hold.
-        """
+        """Name of the build step, ``rebuild-result`` if the run wrote to another output fragment."""
         return _BUILD_RESULT_STEP if self.run_fragment == self.fragment else _REBUILD_RESULT_STEP
 
     def id(self, name: str) -> QualifiedName:
@@ -228,7 +196,7 @@ class ExecutionProvenance:
 
     def execution_id(self, name: str) -> QualifiedName:
         """
-        Return the identifier of something of this execution that is neither an activity nor a file.
+        Return the identifier of a record of this execution that is neither an activity nor a file.
 
         Parameters
         ----------
@@ -254,7 +222,7 @@ class ExecutionProvenance:
         return self.namespaces.activity[encode_local_name(name)]
 
     def _unique_activity_name(self, name: str) -> str:
-        """Return the name of a new activity, suffixed ``-2``, ``-3``, ... if an activity has the name."""
+        """Return the name of a new activity, suffixed ``-2``, ``-3``, ... if the name is taken."""
         unique, count = name, 1
         while self.document.get_record(self.activity_id(unique)):
             count += 1
@@ -262,20 +230,11 @@ class ExecutionProvenance:
         return unique
 
     def relative(self, text: str) -> str:
-        """
-        Replace every known absolute directory in ``text``, so no worker paths leak.
-
-        The output directory is removed from paths below it and is itself replaced with ``.``,
-        input dataset directories become their datasets' references, such as ``esgf:<instance_id>/``,
-        and the directories of the provider's software and of the REF's data registries and caches
-        become their references (see [data_roots][climate_ref_core.providers.data_roots]).
-        Longer directories are replaced first, so a directory nested in another is replaced as itself.
-        """
+        """Replace known absolute directories in ``text`` with relative paths or portable references."""
         output = f"{self.output_directory}/"
         for old, new in self._replacements:
             if old == output:
-                # The output directory itself, as in a command line argument, goes with the paths below it,
-                # before a directory it is nested in, such as the cache directory, could replace it
+                # The output directory is replaced before any directory it is nested in, such as the cache
                 text = _without_directory(text, self.output_directory)
             else:
                 text = text.replace(old, new)
@@ -283,15 +242,13 @@ class ExecutionProvenance:
 
     def reference(self, path: str) -> QualifiedName:
         """
-        Return the identifier of an input file, a file outside the output directory, or one inside it.
+        Return the identifier of a file or of an ``execution:<name>`` reference.
 
         Parameters
         ----------
         path
-            An input file path, a path that :meth:`relative` makes portable,
-            a portable reference (see :func:`portable_identifier`),
-            ``execution:<name>`` for something of the execution that is not a file,
-            or a path relative to the output directory
+            An input file path, an absolute path, a portable reference,
+            ``execution:<name>``, or a path relative to the output directory
         """
         if path in self.input_files:
             return self.input_files[path]
@@ -312,10 +269,9 @@ class ExecutionProvenance:
         name_version
             The software, as ``name==version``, or its name alone if its version is unknown
         credit
-            Whether the software produced data, so that it is cited (see :attr:`credited`)
+            Whether the software produced data and is cited
         commit
-            The git commit the software was installed from, recorded as ``ref:git_commit``,
-            with ``ref:git_dirty`` if it ends in ``-dirty``, or None if it is unknown
+            The git commit the software was installed from, or None if it is unknown
         """
         self.ran.add(name_version)
         if credit:
@@ -334,32 +290,18 @@ class ExecutionProvenance:
         """
         The software to cite, as ``name==version``.
 
-        This is the software that produced data (:attr:`credited`).
-        When nothing did, as for a result built from outputs whose run logged no steps
-        (``execute`` was called without :func:`execute_step`, or a regression replay holds no step log),
-        it is the software that ran the execution's steps (:attr:`ran`),
-        such as the wrapper package and climate-ref that ran ``build-result``,
-        so that the code that made the outputs is still credited.
-        Once any step produced data, steps that only repackage results add nothing.
+        The software that produced data, or if none did, all software that ran.
         """
         return set(self.credited or self.ran)
 
     def _add_definition(self) -> dict[str, str]:
         """
-        Add the diagnostic as the plan every step follows, and each input dataset and file.
-
-        The plan is ``ref-diagnostic:<provider>/<diagnostic>@<version>`` (:func:`_diagnostic_identifier`),
-        with the provider, the diagnostic's slug and version as attributes, and its name as ``dcterms:title``,
-        so that every execution of the diagnostic version names the same plan.
-        Each dataset is a ``ref:Dataset`` and a ``prov:Collection`` of its files
-        (see :func:`_input_datasets` for their identifiers).
-        The files are not typed by their role: that the execution used them says it.
+        Add the diagnostic as the plan of every step, and each input dataset and file.
 
         Returns
         -------
         :
-            The input datasets' directories mapped to their dataset references,
-            to rewrite paths in command lines
+            The input datasets' directories mapped to their dataset references
         """
         definition = self.definition
         diagnostic = definition.diagnostic
@@ -397,7 +339,7 @@ class ExecutionProvenance:
 
     def add_types(self, path: str, *types: QualifiedName) -> QualifiedName:
         """
-        Add types to a file, which say what it is, such as :data:`FIGURE`.
+        Add types to a file, such as :data:`FIGURE`.
 
         Parameters
         ----------
@@ -419,10 +361,8 @@ class ExecutionProvenance:
         """
         Add what an activity used and generated.
 
-        Each generated file is derived from the inputs named in the record's derivations,
-        or, when it names none, from every file it used that holds data:
-        not from ``execution:`` settings, nor from files that ship with a package (:data:`PACKAGE`),
-        such as parameter files and scripts, which configure the activity rather than feed it data.
+        Generated files derive from the record's derivations, or else from every used file
+        except ``execution:`` settings and package files.
         """
         references = dict.fromkeys([*record.used, *(u for _, u in record.derivations)])
         used = [self.reference(u) for u in references]
@@ -439,22 +379,12 @@ class ExecutionProvenance:
         for generated in dict.fromkeys([*record.generated, *sources]):
             entity = self.document.entity(self.reference(generated))
             self.document.wasGeneratedBy(entity, activity)
-            # Without explicit derivations, an output derives from every file the activity used
             for source in sources.get(generated, files):
                 self.document.wasDerivedFrom(entity, source, activity)
 
     def add_step(self, step: ProvenanceStep) -> QualifiedName:
         """
-        Add a step as an activity, with its software, what it used and generated, and its tool calls.
-
-        The activity is ``ref-activity:ref/<name>``, with ``-2``, ``-3``, ... appended
-        to a name already taken, so that rebuilding from the same log gives the same identifiers.
-        It is labelled ``ref/<name>`` (:func:`ref_label`),
-        and carries the step's parameters (:meth:`_parameters`) and the :attr:`execution_attributes`.
-        It is associated with the wrapper, following the plan, climate-ref and each tool the step itself ran,
-        each with its commit (:attr:`ProvenanceStep.commits`).
-        Each setting the step prepared (:attr:`ProvenanceStep.settings`) is an entity ``ref-execution:<name>``
-        that it generated, and each tool call is added with :meth:`add_tool_activity`.
+        Add a step as an activity, with its software, settings, usage and tool activities.
 
         Parameters
         ----------
@@ -468,7 +398,6 @@ class ExecutionProvenance:
         """
         label = ref_label(step.name)
         unique = self._unique_activity_name(label)
-        # The step keeps its bare name, with the identifier's suffix
         key = step.name + unique.removeprefix(label)
         attributes: dict[Any, Any] = {
             PROV_LABEL: label,
@@ -502,7 +431,7 @@ class ExecutionProvenance:
         credit: bool,
         plan: QualifiedName | None = None,
     ) -> None:
-        """Associate an activity with software, as ``name==version``, each with its commit in ``commits``."""
+        """Associate an activity with software, as ``name==version``, each with its commit."""
         for name_version in software:
             agent = self.software(
                 name_version, credit=credit, commit=commits.get(software_name(name_version))
@@ -510,12 +439,7 @@ class ExecutionProvenance:
             self.document.wasAssociatedWith(activity, agent, plan)
 
     def _parameters(self, parameters: Mapping[str, Any]) -> dict[QualifiedName, Any]:
-        """
-        Return parameters or settings as ``ref-param:<name>`` attributes (:data:`PARAMETER`).
-
-        Absolute paths in them are made portable (:meth:`relative`),
-        and values other than strings are JSON (:func:`attribute_value`).
-        """
+        """Return parameters as ``ref-param:<name>`` attributes, with portable paths."""
         return {
             PARAMETER[encode_local_name(name)]: attribute_value(_map_strings(value, self.relative))
             for name, value in parameters.items()
@@ -523,16 +447,7 @@ class ExecutionProvenance:
 
     def environment(self, reference: str) -> QualifiedName | None:
         """
-        Add the software environment a tool ran in, as a ``ref:SoftwareEnvironment`` entity.
-
-        Its attributes come from the snapshot the worker wrote into the output directory
-        ([ENVIRONMENT_FILE][climate_ref_core.software_environment.ENVIRONMENT_FILE]):
-        the platform (``ref:platform``), the version of Python (``ref:python_version``),
-        the number of installed packages (``ref:package_count``),
-        the SHA-256 of their ``name==version`` list (``ref:packages_sha256``),
-        and the versions of the selected packages by name, as JSON (``ref:packages``)
-        (see [selected][climate_ref_core.software_environment.SoftwareEnvironment.selected]).
-        Without a snapshot the entity has its type only.
+        Add the software environment a tool ran in, with the attributes of its snapshot if there is one.
 
         Parameters
         ----------
@@ -573,23 +488,7 @@ class ExecutionProvenance:
         self, record: ToolActivity, starter: QualifiedName | None = None, *, callback: bool = False
     ) -> QualifiedName:
         """
-        Add a call into a tool as an activity.
-
-        The activity is ``ref-activity:<name>``, with ``-2``, ... for a name already taken,
-        is labelled ``<name>`` and carries the record's parameters (:meth:`_parameters`).
-        It is associated with each tool, following the plan, with the tool's commit.
-        It used its environment (:meth:`environment`) in the role ``ref:Environment``
-        (:data:`ENVIRONMENT_ROLE`) and what the record names, generated the record's files,
-        and was started by the activity that made the call (``wasStartedBy``, without a trigger).
-        The calls the tool made back into the REF (:attr:`ToolActivity.activities`) follow,
-        each a ``ref:Callback`` (:data:`CALLBACK`) started by this activity,
-        which was informed by it (``wasInformedBy``), since the tool goes on with what the REF code returned.
-
-        A REF step and its tool activity are linked by the start rather than by ``wasInformedBy``,
-        which would only repeat what they share through an entity, such as settings the step prepared,
-        or, when they share none, say that information passed rather than that the step launched the call.
-        A callback returns what it computed to the tool in memory, so no entity links them,
-        and ``wasInformedBy`` is the link.
+        Add a call into a tool as an activity, with its software, environment, usage and callbacks.
 
         Parameters
         ----------
@@ -628,7 +527,7 @@ class ExecutionProvenance:
 
     def add_logged_steps(self) -> list[ProvenanceStep]:
         """
-        Add every step in the output directory's :data:`STEP_LOG`, if there is one.
+        Add every step in the output directory's :data:`STEP_LOG`.
 
         Returns
         -------
@@ -647,13 +546,7 @@ class ExecutionProvenance:
         derivations: Iterable[tuple[str, str]] = (),
     ) -> QualifiedName:
         """
-        Add the step that builds the bundles from the outputs, named :attr:`build_step`.
-
-        It used every output the output bundle names
-        ([output_filenames][climate_ref_core.pycmec.output.CMECOutput.output_filenames])
-        and generated the bundles, each derived from every output unless ``derivations`` name its sources.
-        It only repackages results (``produces_data`` is false), is performed by the wrapper,
-        and is made when the result is built, so it ends when it starts and records no commits.
+        Add the step that builds the bundles from the outputs the output bundle names.
 
         Parameters
         ----------
@@ -663,7 +556,6 @@ class ExecutionProvenance:
             The bundles the step generated, relative to the output directory
         derivations
             ``(generated, used)`` pairs, for bundles that come from specific outputs
-            (see :attr:`ActivityRecord.derivations`)
 
         Returns
         -------
@@ -683,27 +575,20 @@ class ExecutionProvenance:
 
     def import_native(self, native: ProvDocument, rename: Callable[[Any], Any]) -> None:
         """
-        Copy a provider's own PROV records in, passing identifiers and values through ``rename``.
+        Copy a provider's PROV records in, passing identifiers and attribute values through ``rename``.
 
         Parameters
         ----------
         native
             The provider's document
         rename
-            Called with every identifier and attribute value,
-            to scope identifiers to the execution and remove absolute paths.
-            Attribute names are kept.
+            Called with every identifier and attribute value
         """
-        # Only the namespaces the copied records still use are declared, as they are used,
-        # so a provider's namespace whose identifiers are all renamed is left out
         copy_records(native, self.document, rename)
 
     def write(self) -> str:
         """
-        Write the document as PROV-JSON into the output directory.
-
-        Records are merged by identifier, repeated relations are removed,
-        and records are sorted, so that the same steps always give the same file.
+        Write the deduplicated document as PROV-JSON into the output directory.
 
         Returns
         -------
@@ -726,21 +611,16 @@ def build_provenance(
     """
     Build the provenance of an execution from its step log, with a provider's additions.
 
-    The document holds the execution (:class:`ExecutionProvenance`) and the logged steps
-    with their tool activities and callbacks (:meth:`ExecutionProvenance.add_step`).
-    A failure is logged as a warning (:func:`log_provenance_failure`) and gives None,
-    so that the default document is written and the execution does not fail.
+    A failure is logged and gives None.
 
     Parameters
     ----------
     definition
         The execution
     prepare
-        Called with the logged steps before they are added, to adjust them,
-        such as to complete the versions of the tools that ran
+        Called with the logged steps before they are added, to adjust them
     extend
-        Called with the provenance and the steps once they are added, to add the provider's records,
-        such as the tool's own records
+        Called with the provenance and the steps once they are added, to add the provider's records
 
     Returns
     -------
@@ -775,9 +655,6 @@ def copy_records(
     """
     Copy every record of a document into another, passing identifiers and values through ``rename``.
 
-    Attribute names are kept.
-    Namespaces are not copied: ``target`` declares those the copied records use, as they are added.
-
     Parameters
     ----------
     source
@@ -785,9 +662,9 @@ def copy_records(
     target
         The document to copy into
     rename
-        Called with every identifier and attribute value, such as to scope identifiers to an execution
+        Called with every identifier and attribute value
     rename_extra
-        Whether the values of attributes other than the formal ones, such as ``prov:label``, are renamed too
+        Whether the values of non-formal attributes, such as ``prov:label``, are renamed too
     """
     for record in source.get_records():
         target.new_record(
@@ -799,26 +676,15 @@ def copy_records(
 
 
 def deduplicated(document: ProvDocument) -> ProvDocument:
-    """
-    Return a document with its records merged by identifier, repeated relations removed, and sorted.
-
-    The same records then always give the same file, in whatever order they were added.
-
-    Parameters
-    ----------
-    document
-        The document, which is not changed
-    """
+    """Return a copy of a document with records merged by identifier, deduplicated and sorted."""
     unified = document.unified()
     # unified() merges records by identifier only, so repeated relations need a set
     records = sorted(set(unified.get_records()), key=str)
     return ProvDocument(records=records, namespaces=unified.namespaces)
 
 
-# For each relation: which formal argument is the subject,
-# and which arguments explain where the subject came from.
-# Usage is left out on purpose, so an output keeps only the inputs it was derived from,
-# except the usage of context (see _CONTEXT_TYPES).
+# Per relation: the index of the subject and of the arguments that explain its origin.
+# Usage is left out, so an output keeps only the inputs it was derived from (except context types).
 _ANCESTOR_EDGES: dict[type[ProvRelation], tuple[int, tuple[int, ...]]] = {
     ProvDerivation: (0, (1, 2)),
     ProvGeneration: (0, (1,)),
@@ -831,23 +697,16 @@ _ANCESTOR_EDGES: dict[type[ProvRelation], tuple[int, tuple[int, ...]]] = {
 }
 
 _CONTEXT_TYPES = frozenset({SOFTWARE_ENVIRONMENT, SETTINGS})
-"""Types of the entities an activity used that explain how it ran rather than what it read."""
+"""Types of used entities that describe how an activity ran rather than what it read."""
 
 
 def lineage(document: ProvDocument, target: QualifiedName) -> ProvDocument:
     """
     Return the records of ``document`` that explain how ``target`` came to be.
 
-    These are the target's ancestors through derivation, generation, attribution, specialisation,
-    association, start, communication and membership,
-    and the relations between them.
-    The activities that generated an ancestor are kept, but not everything they used,
-    so an output keeps only the inputs it was derived from,
-    and steps that came after the target are left out.
-    What an activity used as its context is kept, though:
-    the software environment it ran in (``ref:SoftwareEnvironment``)
-    and the settings a REF step prepared for it (``ref:Settings``).
-    The calls a tool made back into the REF are kept through communication, since they informed it.
+    These are the target's ancestors and the relations between them.
+    Of what an activity used, only the inputs the target derives from
+    and the context entities (environment and settings) are kept.
 
     Parameters
     ----------

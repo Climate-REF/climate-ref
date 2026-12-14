@@ -18,7 +18,6 @@ Each property of a ``Reader`` reads one kind of result:
 * ``reader.citations``: whom to credit for an execution, one of its figures, or the values in a chart.
 * ``reader.provenance``: how an execution's outputs, or the values in a chart, were made,
   as [W3C PROV](https://www.w3.org/TR/prov-overview/) documents.
-  Executions from before provenance was recorded give ``None``, "not recorded".
 * ``reader.artifacts``: where the output files of an execution are on disk.
 
 ``reader.artifacts``, ``reader.provenance`` and ``reader.citations.for_output``

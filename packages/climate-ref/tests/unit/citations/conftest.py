@@ -13,14 +13,7 @@ from climate_ref.citations.resolve import _http_session
 
 
 class RecordedAdapter(BaseAdapter):
-    """
-    A ``requests`` transport that answers from recorded responses.
-
-    Routes match the full URL, query included, or else the URL without its query,
-    and optionally the ``Accept`` header.
-    Unmatched requests fail the test, so nothing reaches the network.
-    Redirects are handled by ``requests`` itself, as for a real response.
-    """
+    """A ``requests`` transport that answers from recorded responses and fails unmatched requests."""
 
     def __init__(self) -> None:
         super().__init__()

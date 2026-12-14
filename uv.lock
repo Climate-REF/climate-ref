@@ -1237,16 +1237,13 @@ dependencies = [
     { name = "celery", extra = ["redis"] },
     { name = "climate-ref" },
     { name = "climate-ref-core" },
-    { name = "environs" },
     { name = "loguru" },
-    { name = "tqdm" },
     { name = "typer" },
 ]
 
 [package.dev-dependencies]
 dev = [
     { name = "celery-types" },
-    { name = "types-tqdm" },
 ]
 
 [package.metadata]
@@ -1255,17 +1252,12 @@ requires-dist = [
     { name = "celery", extras = ["redis"], specifier = ">=5.4.0" },
     { name = "climate-ref", editable = "packages/climate-ref" },
     { name = "climate-ref-core", editable = "packages/climate-ref-core" },
-    { name = "environs", specifier = ">=11" },
     { name = "loguru", specifier = ">=0.7.2" },
-    { name = "tqdm", specifier = ">=4.67.1" },
     { name = "typer", specifier = ">=0.12.0" },
 ]
 
 [package.metadata.requires-dev]
-dev = [
-    { name = "celery-types", specifier = ">=0.23.0" },
-    { name = "types-tqdm", specifier = ">=4.67.0.20250301" },
-]
+dev = [{ name = "celery-types", specifier = ">=0.23.0" }]
 
 [[package]]
 name = "climate-ref-core"
@@ -1274,13 +1266,14 @@ source = { editable = "packages/climate-ref-core" }
 dependencies = [
     { name = "attrs" },
     { name = "cattrs" },
+    { name = "cftime" },
     { name = "dask", extra = ["array"] },
     { name = "environs" },
-    { name = "fastprogress" },
     { name = "intake-esgf" },
     { name = "loguru" },
     { name = "numpy" },
     { name = "pandas" },
+    { name = "platformdirs" },
     { name = "pooch" },
     { name = "psutil" },
     { name = "pyarrow" },
@@ -1288,8 +1281,7 @@ dependencies = [
     { name = "pyyaml" },
     { name = "requests" },
     { name = "rich" },
-    { name = "setuptools" },
-    { name = "typing-extensions" },
+    { name = "xarray" },
 ]
 
 [package.optional-dependencies]
@@ -1308,13 +1300,14 @@ requires-dist = [
     { name = "attrs", specifier = ">=23.2.0" },
     { name = "boto3", marker = "extra == 'aws'", specifier = ">=1.34" },
     { name = "cattrs", specifier = ">=24.1" },
+    { name = "cftime", specifier = ">=1.6.0" },
     { name = "dask", extras = ["array"], specifier = ">=2024.10.0" },
     { name = "environs", specifier = ">=11" },
-    { name = "fastprogress", specifier = "==1.0.5" },
     { name = "intake-esgf", specifier = ">=2026.11.28" },
     { name = "loguru", specifier = ">=0.7.0" },
     { name = "numpy", specifier = ">=2.0.0" },
     { name = "pandas", specifier = ">=2.1.0" },
+    { name = "platformdirs", specifier = ">=4.3.6" },
     { name = "pooch", specifier = ">=1.8.0,<2" },
     { name = "psutil", specifier = ">=5.9.8" },
     { name = "pyarrow", specifier = ">=17.0.0" },
@@ -1322,8 +1315,7 @@ requires-dist = [
     { name = "pyyaml", specifier = ">=6.0.2" },
     { name = "requests" },
     { name = "rich" },
-    { name = "setuptools", specifier = "<85" },
-    { name = "typing-extensions" },
+    { name = "xarray", specifier = ">=2025.1" },
 ]
 provides-extras = ["aws"]
 
@@ -1433,15 +1425,14 @@ dependencies = [
 
 [package.dev-dependencies]
 dev = [
-    { name = "beautifulsoup4" },
     { name = "boto3" },
     { name = "boto3-stubs", extra = ["s3"] },
     { name = "bump-my-version" },
     { name = "cartopy" },
     { name = "celery-types" },
     { name = "coverage" },
+    { name = "docker" },
     { name = "import-linter" },
-    { name = "intake-esgf" },
     { name = "ipython" },
     { name = "ipywidgets" },
     { name = "jupyterlab" },
@@ -1466,14 +1457,12 @@ dev = [
     { name = "pre-commit" },
     { name = "prettyprinter" },
     { name = "pytest" },
-    { name = "pytest-celery" },
     { name = "pytest-cov" },
+    { name = "pytest-docker-tools" },
     { name = "pytest-mock" },
     { name = "pytest-regressions" },
     { name = "pytest-timeout" },
     { name = "pytest-xdist" },
-    { name = "requests" },
-    { name = "rich" },
     { name = "ruff" },
     { name = "seaborn" },
     { name = "towncrier" },
@@ -1481,7 +1470,6 @@ dev = [
     { name = "types-pyyaml" },
     { name = "types-requests" },
     { name = "types-tqdm" },
-    { name = "xarray" },
 ]
 
 [package.metadata]
@@ -1497,15 +1485,14 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "beautifulsoup4", specifier = ">=4.15,<4.16" },
     { name = "boto3", specifier = ">=1.34" },
     { name = "boto3-stubs", extras = ["s3"], specifier = ">=1.34" },
     { name = "bump-my-version", specifier = ">=0.28.1" },
     { name = "cartopy", specifier = ">=0.24.1" },
     { name = "celery-types", specifier = ">=0.23.0" },
     { name = "coverage", specifier = ">=7.2.0" },
+    { name = "docker", specifier = ">=7.2.0" },
     { name = "import-linter", specifier = ">=2.15" },
-    { name = "intake-esgf", specifier = ">=2026.9.28" },
     { name = "ipython", specifier = ">=9.13.0" },
     { name = "ipywidgets", specifier = ">=8.1.5" },
     { name = "jupyterlab", specifier = ">=4.5.10" },
@@ -1530,14 +1517,12 @@ dev = [
     { name = "pre-commit", specifier = ">=3.3.1" },
     { name = "prettyprinter", specifier = ">=0.18.0" },
     { name = "pytest", specifier = ">=9.0.3" },
-    { name = "pytest-celery", specifier = ">=1.1.3" },
     { name = "pytest-cov", specifier = ">=4.0.0" },
+    { name = "pytest-docker-tools", specifier = ">=3.1.10" },
     { name = "pytest-mock", specifier = ">=3.12" },
     { name = "pytest-regressions", specifier = ">=2.5.0" },
     { name = "pytest-timeout", specifier = ">=2.3" },
     { name = "pytest-xdist", specifier = ">=3.6.1" },
-    { name = "requests", specifier = ">=2.32.3" },
-    { name = "rich", specifier = ">=15.0.0" },
     { name = "ruff", specifier = ">=0.15.11" },
     { name = "seaborn", specifier = ">=0.13.2" },
     { name = "towncrier", specifier = ">=25.8.0" },
@@ -1545,7 +1530,6 @@ dev = [
     { name = "types-pyyaml", specifier = ">=6.0.12.20260408" },
     { name = "types-requests", specifier = ">=2.32.0" },
     { name = "types-tqdm", specifier = ">=4.67.3.20260408" },
-    { name = "xarray", specifier = ">=2025.4.0" },
 ]
 
 [[package]]
@@ -2196,15 +2180,6 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/95/ea/b82873f1f61b96b91492657bcb750a89364babde5425d2a2f3dde9a359b4/fastparquet-2026.11.0-cp315-cp315t-win32.whl", hash = "sha256:27dfc71830179ea4ff5bdd0bc5f2ecfb213e9f801f4ffc9b2d95d7ded296474c", size = 705995, upload-time = "2026-11-27T21:14:14.49Z" },
     { url = "https://files.pythonhosted.org/packages/e9/f0/dc8cc8f9f105d2498a1838d063f9d1a24d4fe52bb4c56f4c176c4ea8071e/fastparquet-2026.11.0-cp315-cp315t-win_amd64.whl", hash = "sha256:9df01eb2a3a5c4a29d04ff3d82da9b18ac1f1dc92ce40356bb70657c299d4f1d", size = 741108, upload-time = "2026-11-27T21:14:15.759Z" },
     { url = "https://files.pythonhosted.org/packages/a9/0d/231e92bc4d85f07b33e4b722ee94d39542ca8f15a3d506e3d65a153464ca/fastparquet-2026.11.0-cp315-cp315t-win_arm64.whl", hash = "sha256:29f83697c02b8281e8d534b6d7ed3cc8e3f744ef9c9270149f36a3142292f405", size = 718050, upload-time = "2026-11-27T21:14:17.191Z" },
-]
-
-[[package]]
-name = "fastprogress"
-version = "1.0.5"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/d8/f0/e9410610562ab95517230c2438cc80bbc97227b3930c02501d06323a533b/fastprogress-1.0.5.tar.gz", hash = "sha256:58ca16a981f0292804d905f2e0042ad608d788bf6cbe6ab96b71ec4b20453aef", size = 16385, upload-time = "2025-12-27T00:00:43.662Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/42/9e/2feab862288930fd5e2ced90c3ef3d8e422d228601f2045f0e3a17e4b366/fastprogress-1.0.5-py3-none-any.whl", hash = "sha256:a96b027a832dcf64036d2bd1576a6cbf4bcaf484579253dcb8f3379702c4363c", size = 13891, upload-time = "2025-12-27T00:00:42.355Z" },
 ]
 
 [[package]]
@@ -5915,24 +5890,6 @@ wheels = [
 ]
 
 [[package]]
-name = "pytest-celery"
-version = "1.3.0"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "celery" },
-    { name = "debugpy" },
-    { name = "docker" },
-    { name = "kombu" },
-    { name = "psutil" },
-    { name = "pytest-docker-tools" },
-    { name = "tenacity" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/14/0b/775fdabc659b21b6d03162141d9f2c1485eb9f8b0de725017a5c85f2364c/pytest_celery-1.3.0.tar.gz", hash = "sha256:bd9e5b0f594ec5de9ab97cf27e3a11c644718a761bab6b997d01800fd7394f64", size = 28149, upload-time = "2026-03-02T19:58:44.977Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/73/52/929eac8a21b91850165c7340d06df20f9ee7cbea332b71c95a0e15e8b9ab/pytest_celery-1.3.0-py3-none-any.whl", hash = "sha256:f02201d7770584a0c412a1ded329a142170c24012467c7046f2c72cc8205ad5d", size = 49312, upload-time = "2026-03-02T19:58:46.45Z" },
-]
-
-[[package]]
 name = "pytest-cov"
 version = "7.1.0"
 source = { registry = "https://pypi.org/simple" }
@@ -6659,15 +6616,6 @@ wheels = [
 ]
 
 [[package]]
-name = "setuptools"
-version = "84.2.1"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/70/b3/c19426f783614d625699a4b247faf628ea9ab1db228674491767b417f9e1/setuptools-84.2.1.tar.gz", hash = "sha256:3ff8b3b5492a0aa66960f4419365a86b84e013070d4313e4d4a6894f5d64d6bc", size = 1230289, upload-time = "2026-10-20T19:01:37.742Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/ef/55/6dc6d6bb953bdfc52519a0059592c52b6e3b8ad51cf8256dffceb55b0610/setuptools-84.2.1-py3-none-any.whl", hash = "sha256:ca140b45d5325a9478f880e351484f62fef15f336462e449ca0c03c873d589c2", size = 876263, upload-time = "2026-10-20T19:01:35.678Z" },
-]
-
-[[package]]
 name = "shapely"
 version = "2.2.0"
 source = { registry = "https://pypi.org/simple" }
@@ -6928,15 +6876,6 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/f4/8a/14c15ae154895cc131174f858c707790d416c444fc69f93918adfd8c4c0b/tblib-3.2.2.tar.gz", hash = "sha256:e9a652692d91bf4f743d4a15bc174c0b76afc750fe8c7b6d195cc1c1d6d2ccec", size = 35046, upload-time = "2025-11-12T12:21:16.572Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/02/be/5d2d47b1fb58943194fb59dcf222f7c4e35122ec0ffe8c36e18b5d728f0b/tblib-3.2.2-py3-none-any.whl", hash = "sha256:26bdccf339bcce6a88b2b5432c988b266ebbe63a4e593f6b578b1d2e723d2b76", size = 12893, upload-time = "2025-11-12T12:21:14.407Z" },
-]
-
-[[package]]
-name = "tenacity"
-version = "9.2.1"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/82/9e/497c1c8ebe5a5b5d1d4a7511aea22c0bb1a97e3170d98abdef0e1b34265a/tenacity-9.2.1.tar.gz", hash = "sha256:a606b5c808d0cded4a359d5b9932d867ff2a6a6b64d37350260fd01bbdf83839", size = 58261, upload-time = "2026-10-07T12:13:01.633Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/d6/26/1ff2b0721ac66a3ec5b1402b333110b352ab0a8724052ac279a7b82d40c4/tenacity-9.2.1-py3-none-any.whl", hash = "sha256:9e56f17539296baab7beabb08b92f6ee3d7be92d8be72d763360677c2ad6580e", size = 32310, upload-time = "2026-10-07T12:13:00.102Z" },
 ]
 
 [[package]]

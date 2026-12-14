@@ -30,7 +30,6 @@ dependencies = [
     "attrs>=23.2.0",
     "cattrs>=24.1",
     "pydantic>=2.10.6",
-    "typing_extensions",
     "requests",
     "rich",
     "loguru>=0.7.0",
@@ -38,8 +37,9 @@ dependencies = [
     "environs>=11",
     "pyyaml>=6.0.2",
     "psutil>=5.9.8",
-    # Not used directly, but required to support some installations
-    "setuptools<85",
+    "platformdirs>=4.3.6",
+    "xarray>=2025.1",
+    "cftime>=1.6.0",
 
     # ESGF data fetching
     "intake-esgf>=2026.11.28",
@@ -51,10 +51,6 @@ dependencies = [
     # which defines a 2-year support window for key libraries and 3-year window for Python versions
     "pandas>=2.1.0",
     "numpy>=2.0.0",
-
-    # Temporarily pin fastprogress dependency (from intake-esm) due to bug in recent version
-    # https://github.com/AnswerDotAI/fastprogress/issues/117
-    "fastprogress==1.0.5"
 ]
 
 [project.optional-dependencies]

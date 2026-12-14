@@ -26,9 +26,7 @@ dependencies = [
     "attrs>=23.2.0",
     "celery[redis]>=5.4.0",
     "typer>=0.12.0",
-    "environs>=11",
     "loguru>=0.7.2",
-    "tqdm>=4.67.1",
 ]
 
 [project.scripts]
@@ -38,7 +36,6 @@ ref-celery = "climate_ref_celery.cli:app"
 [dependency-groups]
 dev = [
     "celery-types>=0.23.0",
-    "types-tqdm>=4.67.0.20250301",
 ]
 
 

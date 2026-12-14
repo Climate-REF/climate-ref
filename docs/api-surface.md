@@ -39,10 +39,9 @@ The primary module providers interact with.
 - Wrap the steps of `execute()` in `provenance_step`, and pass `provenance=` to
   `ExecutionResult.build_from_output_bundle` to add records of your own (see `climate_ref_core.provenance`)
 - Set `CommandLineDiagnostic.provenance_tracks_outputs = False` for tools that describe their outputs themselves
-- Set `CommandLineDiagnostic.tool_packages` and override `tool_activity_name(definition, cmd)`
-  to record a command's run as a tool activity of its `run-provider` step
-- Override `CommandLineDiagnostic.describe_run(definition, step)` to add the tools a command ran,
-  with their versions and git commits, to its tool activity (or its `run-provider` step)
+- Set `CommandLineDiagnostic.tool_packages` to record a command's run as a tool activity of its `run-provider`
+  step, with the versions and git commits of those packages in the environment it ran in; the activity is
+  `<provider slug>/<first Python script of the command>`, or `<provider slug>/run` without one
 - Pass `citations=` to `ExecutionResult.build_from_output_bundle`, the only way a provider passes citations:
   the papers describing its tool and methods, the references a tool reports itself,
   and the software DOIs of the tools it runs (see `climate_ref_core.citations` below)
@@ -57,6 +56,7 @@ The primary module providers interact with.
 | `CommandLineDiagnosticProvider` | Class    | Provider that executes CLI commands       |
 | `CondaDiagnosticProvider`       | Class    | Provider that manages a conda environment |
 | `import_provider`               | Function | Import a provider by fully qualified name |
+| `data_roots`                    | Function | Directories of the data registries and caches, mapped to `registry:` and `cache:` references |
 
 ### Key extension points
 
@@ -64,7 +64,6 @@ The primary module providers interact with.
 - Override `setup_environment(config)`, `fetch_data(config)`, `data_to_ingest(config)`
 - Override `validate_setup(config) -> bool`
 - Call `provider.register(diagnostic)` to add diagnostics
-- Override `DiagnosticProvider.provenance_roots()` to map more software or data directories to portable references
 - Override `DiagnosticProvider.software_environment(tools)` to describe the environment a provider's tools run in
 
 ---

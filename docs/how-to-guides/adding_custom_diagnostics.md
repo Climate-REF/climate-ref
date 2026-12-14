@@ -306,8 +306,11 @@ ref providers setup --validate-only
 writes every execution's provenance document, `provenance.json`, and its citations, `citations.bib`.
 A [CommandLineDiagnostic][climate_ref_core.diagnostics.CommandLineDiagnostic] records its command
 as a `run-provider` step that used every input file.
-Set `tool_packages` and override `tool_activity_name()` to record the tool's run as an activity of its own,
-associated with the tool and the conda environment it ran in, as PMP does with `pmp/<driver>`.
+Set [tool_packages][climate_ref_core.diagnostics.CommandLineDiagnostic.tool_packages] to the distributions
+of your tool to record the tool's run as an activity of its own, associated with the tool, with the versions
+and git commits the conda environment it ran in has installed.
+The activity is named `<provider slug>/<script>` after the first Python script of the command,
+as PMP's `pmp/mean_climate_driver`, or `<provider slug>/run` for a command without one, as `esmvaltool/run`.
 A diagnostic that records no steps cites its wrapper package and climate-ref as software,
 and its figures cite all of the execution's data.
 Recording never uses the network and never fails the execution.
@@ -371,16 +374,14 @@ A `CommandLineDiagnostic` does this; set `provenance_tracks_outputs = False` if 
 If the tool calls code of your wrapper back, such as a transform, wrap that code in
 [callback_activity][climate_ref_core.provenance.callback_activity], so it is recorded as a call back into the REF.
 
-If your tool reads files outside the output directory, such as a data registry, override
-[provenance_roots][climate_ref_core.providers.DiagnosticProvider.provenance_roots]
-so their paths become portable references:
-
-```python
-def provenance_roots(self) -> dict[str, str]:
-    roots = super().provenance_roots()
-    roots[f"{my_registry_directory()}/"] = registry_reference("my-registry")
-    return roots
-```
+Paths outside the output directory become portable references without your help:
+input files are named by their datasets, files of your package by `package:<wrapper>==<version>/`,
+files of any registry of `climate_ref_core.dataset_registry.dataset_registry_manager`
+by `registry:<name>/<key>`, files in a cache directory
+([resolve_cache_dir][climate_ref_core.data.resolve_cache_dir]) by `cache:<cache>/<file>`,
+and a conda provider's environments by `software:conda/<environment>`
+(see [data_roots][climate_ref_core.providers.data_roots]).
+Keep the files your tool reads in a registry or a cache directory, so they are named this way.
 
 To add your tool's own records or references, build the document in `build_execution_result()` with
 [build_provenance][climate_ref_core.provenance.build_provenance], whose `extend` adds them

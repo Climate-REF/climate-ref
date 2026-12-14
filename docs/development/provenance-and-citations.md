@@ -95,11 +95,14 @@ the inputs. A diagnostic that logs its own steps keeps only those. Nothing is lo
 
 `CommandLineDiagnostic.execute` logs `run-provider` with the command (`_run_command`, which PMP's annual cycle
 calls once for each of its two commands).
-When `tool_activity_name(definition, cmd)` names one, the command's run is a tool activity of that step that
+When the diagnostic sets `tool_packages`, the command's run is a tool activity of that step that
 used every input file (`input_paths()`) and the environment (`provider.software_environment(tool_packages)`),
 with the versions and commits of `tool_packages` read from it; otherwise the step itself used the inputs.
-`describe_run(definition, activity)` is then called for what only the finished command tells;
-a failure there is logged.
+Core names the activity (`_tool_activity_name()`) `<provider slug>/<script>` after the first Python script
+(`*.py`) of the command, without its suffix, or `<provider slug>/run` when the command names none:
+PMP's `mean_climate_driver.py -p <parameter file>` is `pmp/mean_climate_driver`,
+`python <path>/enso_driver.py ...` is `pmp/enso_driver`, and `esmvaltool run ...` is `esmvaltool/run`.
+The command itself is the step's `command` parameter.
 
 `ExecutionProvenance(definition)` builds the document:
 
@@ -152,10 +155,13 @@ a failure there is logged.
   each derived from every output unless `derivations` name its sources, with `produces_data=False`.
   `build_from_output_bundle` adds it unless the caller already did, and types the bundle's figures `ref:Figure`.
 - `relative()` replaces the output directory, the input dataset directories and the provider's
-  `provenance_roots()` in every path and parameter, longest first, so no worker path leaks.
+  `_provenance_roots()` (see [Namespaces and portable references](#namespaces-and-portable-references))
+  in every path and parameter, longest first, so no worker path leaks.
+  The output directory itself, as in a command line, goes with the paths below it, before a directory it
+  is nested in, such as the cache directory, could replace it.
 - `write()` merges, deduplicates and sorts records (`deduplicated()`), so the same steps give the same file.
 
-Providers build their document with `build_provenance(definition, tracking_ids=..., prepare=..., extend=...)`:
+Providers build their document with `build_provenance(definition, prepare=..., extend=...)`:
 it makes the `ExecutionProvenance`, reads the step log, lets `prepare` adjust the steps (PMP completes the version
 of PMP), adds them, lets `extend` add the provider's records, and on a failure logs it and returns None.
 `iter_activity_records(steps)` gives each step followed by its tool activities and their callbacks.
@@ -194,7 +200,10 @@ It is read on the worker when a step starts and cached for the process: a REF st
 commits from the environment's snapshot. The document has `ref:git_commit`, and `ref:git_dirty true` for `-dirty`.
 Build steps, made at build time, record none.
 A wheel from an index (ilamb3) or a conda build (`pcmdi_metrics`, whose `direct_url.json` names its feedstock
-directory) records no commit. ESMValTool and ESMValCore keep the wrapper's pinned commits (`describe_run`).
+directory) records no commit.
+ESMValTool and ESMValCore are installed by pip from the git commits the wrapper pins (`pip_packages`), so their
+`direct_url.json` names those commits, and their metadata the versions ESMValTool reports in its log
+(both 2.15.0 in the current environment), so the snapshot gives the pinned commits and the logged versions.
 
 ### Software environments
 
@@ -256,11 +265,15 @@ obs4MIPs and obs4REF tracking ids (`21.14102`) are mostly not registered, and de
 such as PMP climatologies or the REF's sample data, carry a handle inherited from another file,
 so obs4MIPs files are always `esgf:<instance_id>/<file name>` and obs4REF and other registry files `registry:…`.
 The tracking id comes from the dataset's `tracking_id` column; for a CMIP6 or CMIP7 row without one,
-from the tool's records (`tracking_ids`, see ESMValTool), or else from the file's `tracking_id` global attribute
+from the file's `tracking_id` global attribute
 (`_read_tracking_id()`, which reads only the header, and only for those rows).
 A file that is missing or unreadable there, as in a reingest or regression replay on another machine,
 falls back to `esgf:<instance_id>/<file name>`, so such a build can name a file differently
 from one where the file was readable; rows with the column filled are named alike everywhere.
+Tools' records are not consulted, so providers pass nothing for this. The consequence: where the files are not
+at hand and the row has no tracking id, as in a regression replay of an ESMValTool execution whose catalog lacks
+the column, a CMIP6 or CMIP7 file is `esgf:<instance_id>/<file name>` rather than `hdl:<handle>`, although
+ESMValTool's records hold its tracking id; those records still merge onto that identifier through the staging links.
 The column is `DatasetFile.tracking_id`, a `file_specific_metadata` column of the CMIP6, CMIP7 and obs4MIPs
 (and so obs4REF and PMP climatology) adapters, read by the parsers that open files (`read_tracking_id()`).
 The CMIP6 DRS parser leaves it empty until finalisation; rows ingested before are filled by
@@ -274,10 +287,20 @@ Steps name files outside the output directory by portable references (`_dataset_
 `cache:<cache>/<file>` and `package:<name>==<version>/<file>` become `ref-cache:…` and `ref-package:…`,
 and `execution:<name>` is `ref-execution:<name>`.
 `relative()` turns input dataset directories into their dataset's reference, such as `esgf:<instance_id>/`.
-`DiagnosticProvider.provenance_roots()` maps the provider's package directory to `package:`;
-`CondaDiagnosticProvider` adds `software:conda/`, and providers add their registries and caches.
+The other directories are core's, so providers declare none (`DiagnosticProvider._provenance_roots()`):
+the provider's package directory is `package:<wrapper>==<version>/`, and `CondaDiagnosticProvider` adds its
+environments' root as `software:conda/`.
+`data_roots()` (in `climate_ref_core.providers`, as `climate_ref_core.provenance` imports no other part of core)
+adds the directory (`abspath`) of every registry of `dataset_registry_manager` as `registry:<name>/`,
+and the directory holding the REF's caches (`resolve_cache_dir()`, `REF_DATASET_CACHE_DIR` or the user cache)
+as `cache:`, so a file of cache `<cache>` is `cache:<cache>/<file>`, such as ILAMB's
+`cache:ilamb-coarsened/<file>`; registries are in it, but longer, so they are matched first.
+Registries sharing a directory are named by the name that sorts first: `ilamb-regions` keeps its region masks in
+the directory of `ilamb` (`cache_name="ilamb"`), so they are `registry:ilamb/<key>`.
+Every provider maps every registry, so a file of another provider's registry, or one in a cache directory that is
+not a registry, is a portable reference rather than an absolute path too.
 `portable_path(path, roots)` maps a single path by the longest root it starts with, for records written outside
-a document, such as ILAMB's cache records.
+a document, such as ILAMB's cache records, which use `data_roots()`.
 Local names are percent-encoded (`encode_local_name`), since CMIP activity ids and ESMValTool author names contain spaces.
 
 ### Types of files
@@ -293,28 +316,25 @@ and a file both generated and used within the execution was intermediate.
 ## ESMValTool
 
 `ESMValToolDiagnostic` logs `write-recipe` (used `registry:esmvaltool-recipes-v<version>/<recipe>`)
-and `run-provider` with the `esmvaltool/run` tool activity (`tool_activity_name`), which used the inputs and the
-conda environment and tracks no outputs (`provenance_tracks_outputs = False`); ESMValTool's records describe them.
+and `run-provider` with the tool activity of `esmvaltool run`, `esmvaltool/run` (`ESMVALTOOL_RUN`, core's name
+for a command without a Python script), which used the inputs and the conda environment, with the versions and
+pinned commits of ESMValTool and ESMValCore from its snapshot (see [Git commits](#git-commits)), and tracks no
+outputs (`provenance_tracks_outputs = False`); ESMValTool's records describe them.
 This already fits the REF-step-plus-tool-activity pattern: the import renames ESMValTool's run to the same
 `ref-activity:esmvaltool/run`, so the two merge.
-Its `describe_run` records the pinned commits of ESMValTool and ESMValCore (`_ESMVALTOOL_COMMIT`,
-`_ESMVALCORE_COMMIT` in `recipe.py`) as the activity's `commits`, and as `tools` each with the version that the
-session's `run/main_log.txt` (or `main_log_debug.txt`) states in ESMValCore's "Package versions" block
-(`read_esmvaltool_versions`), else the environment's; a tool with neither keeps only its commit.
 Staging the inputs only symlinks them into `climate_data/` and `reference_data/`, so it is not a step.
 
-`_build_provenance` first reads ESMValTool's `*_provenance.xml` files (`read_esmvaltool_provenance`),
-whose local names are percent-encoded before parsing, and builds the table of staged files
-(`staged_file_table`): links read from the staged directories (`_read_staged_links`),
-since staging paths change with the code; links recomputed from the definition (`_staged_input_links()`)
-for a directory that is gone, as in a regression replay; and, for a staged file in ESMValTool's records
-that matches neither, the input file of the same name if that name is unique.
-Only links to input files are kept. ESMValTool's `attribute:tracking_id` of those files
-(`native_tracking_ids`) is passed to `ExecutionProvenance` for rows without one, before any identifier is made
-(it names CMIP6 and CMIP7 files only, as above),
-so this reading comes before `build_provenance`, and a failure in it is logged the same way.
-`build_provenance` then adds the logged steps, and its `extend` imports ESMValTool's records and adds the build
-step, whose `series.json` derives only from the files the series were extracted from.
+`_build_provenance` calls `build_provenance`, which adds the logged steps; its `prepare` leaves tools logged
+without a version (the environment could not be described) out of `esmvaltool/run`, since the import credits the
+versions the session's log or ESMValTool's records state (see below); its `extend` reads ESMValTool's
+`*_provenance.xml` files (`read_esmvaltool_provenance`), whose local names are percent-encoded before parsing,
+builds the table of staged files (`staged_file_table`): links read from the staged directories
+(`_read_staged_links`), since staging paths change with the code; links recomputed from the definition
+(`_staged_input_links()`) for a directory that is gone, as in a regression replay; and, for a staged file in
+ESMValTool's records that matches neither, the input file of the same name if that name is unique.
+Only links to input files are kept.
+It then imports ESMValTool's records and adds the build step,
+whose `series.json` derives only from the files the series were extracted from.
 `_native_parts` finds their parts by record type and relations, not by identifier patterns:
 the run is an activity in ESMValTool's `software` namespace or one that started another (`wasStartedBy`),
 every other activity is a task, and a task whose outputs all carry `preprocessor:` settings is preprocessing;
@@ -370,10 +390,10 @@ Tests feed synthetic records of each change through the import (`test_future_for
 | Software as a `prov:SoftwareAgent`, versions of ESMValTool and ESMValCore each recorded | Agents merge into `software:`; the version quirk and reading the main log become unnecessary; the run is found by `wasStartedBy` |
 | Run and tasks with UUIDs and labels | The run is still `ref-activity:esmvaltool/run`; tasks keep their UUIDs; labels kept |
 | Authors typed `prov:Person`, projects `prov:Organization` | The typing becomes a no-op |
-| Files as `hdl:` handles | Kept as `hdl:`, merging with CMIP6 and CMIP7 input files named by their handle; staging links and `native_tracking_ids` become unnecessary for them, but a file named otherwise (obs4MIPs, or a CMIP file whose tracking id could not be found) no longer merges |
+| Files as `hdl:` handles | Kept as `hdl:`, merging with CMIP6 and CMIP7 input files named by their handle; staging links become unnecessary for them, but a file named otherwise (obs4MIPs, or a CMIP file whose tracking id could not be found) no longer merges |
 | Files as relative paths | Resolved against the session first; absolute-path stripping becomes unnecessary for them |
 | New namespaces | Kept as declared; nothing to change |
-| Git commits recorded | Commits would come from the records too; the wrapper's pins stay a fallback |
+| Git commits recorded | Commits would come from the records too; the environment's snapshot stays a fallback |
 
 ## PMP and ILAMB
 
@@ -382,7 +402,7 @@ and one tool activity, started by it, for each call into the tool, associated wi
 
 - **PMP.** Each command is a REF step (`ref/run-provider` for ENSO and modes of variability;
   `ref/compute-climatology` and `ref/compute-metrics` for the annual cycle) that records the command,
-  with one `pmp/<driver>` tool activity (`pmp_activity_name`: the first `*.py` of the command, without suffix,
+  with one `pmp/<driver>` tool activity (core's name: the first `*.py` of the command, without suffix,
   such as `pmp/mean_climate_driver` or `pmp/enso_driver`) that used the inputs, the parameter files
   (`package:climate-ref-pmp==<version>/params/<file>`) and `software:conda/<pmp env>`, and generated what it wrote.
   Its outputs derive from the inputs, not from the parameter files (see above).

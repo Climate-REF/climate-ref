@@ -23,6 +23,9 @@ Each is shown with a graphical representation, which is for illustration only,
 and with the records as they appear in a document, written in [PROV-N](https://www.w3.org/TR/prov-n/),
 PROV's human-readable notation.
 The prefixes in the examples are listed under [Prefixes](#prefixes).
+The examples show the documents as obtained from the REF, through its API or its `Reader`,
+which add the DOIs and handles that `ref citations resolve` found as `dcterms:identifier`;
+the `provenance.json` that an execution writes does not contain them.
 PROV-N escapes `=` in local names as `\=` and spaces as `%20`.
 
 The graphs follow PROV's usual conventions: entities are yellow ovals, activities blue rectangles
@@ -56,6 +59,7 @@ Most agents in the REF's documents are software (`prov:SoftwareAgent`) at the ve
 such as the REF itself, its provider wrappers (`climate-ref-<provider>`) and the tools they run.
 Their name and version are also given as [`ref:software_name`](#software_name) and [`ref:software_version`](#software_version),
 and their git commit as [`ref:git_commit`](#git_commit) when they were installed from git.
+Documents obtained from the REF also give the DOI of the release that ran as `dcterms:identifier`, once it is known.
 People and organisations appear where a tool records them, such as the authors and funding projects of an ESMValTool recipe.
 
 ```mermaid
@@ -80,11 +84,13 @@ agent(software:climate-ref\=\=0.20.5,
       [prov:type='prov:SoftwareAgent',
        ref:software_name="climate-ref",
        ref:software_version="0.20.5",
-       ref:git_commit="662c34b6251659257d822d281bd443599acb6bf3"])
+       ref:git_commit="662c34b6251659257d822d281bd443599acb6bf3",
+       dcterms:identifier="https://doi.org/10.5281/zenodo.24150257"])
 agent(software:esmvaltool\=\=2.15.0,
       [prov:type='prov:SoftwareAgent',
        ref:software_name="esmvaltool",
-       ref:software_version="2.15.0"])
+       ref:software_version="2.15.0",
+       dcterms:identifier="https://doi.org/10.5281/zenodo.21029532"])
 agent(author:Doe%2C%20Jane, [prov:type='prov:Person'])
 agent(project:EU%20H2020%20project%20CRESCENDO, [prov:type='prov:Organization'])
 ```
@@ -177,7 +183,9 @@ entity(esgf:CMIP6.C4MIP.MPI-M.MPI-ESM1-2-LR.esm-1pctCO2.r1i1p1f1.Amon.tas.gn.v20
        [prov:type='ref:Dataset',
         prov:type='prov:Collection',
         ref:source_type="cmip6",
-        ref:slug="CMIP6.C4MIP.MPI-M.MPI-ESM1-2-LR.esm-1pctCO2.r1i1p1f1.Amon.tas.gn.v20190815"])
+        ref:slug="CMIP6.C4MIP.MPI-M.MPI-ESM1-2-LR.esm-1pctCO2.r1i1p1f1.Amon.tas.gn.v20190815",
+        dcterms:identifier="https://doi.org/10.22033/esgf/cmip6.10736",
+        dcterms:identifier="https://hdl.handle.net/21.14100/5ae4d3c4-5f0c-3f1a-9a5b-1d8e6c2b7e01"])
 entity(hdl:21.14100/db9ad393-222e-4462-831c-dcfb48059ad9)
 entity(ref-entity:executions/recipe/plots/tcre/calculate/tcre.png,
        [prov:type='ref:Figure'])
@@ -242,7 +250,8 @@ activity(ref-activity:esmvaltool/run, 2026-12-14T14:37:28+00:00, 2026-12-14T14:5
 agent(software:esmvaltool\=\=2.15.0,
       [prov:type='prov:SoftwareAgent',
        ref:software_name="esmvaltool",
-       ref:software_version="2.15.0"])
+       ref:software_version="2.15.0",
+       dcterms:identifier="https://doi.org/10.5281/zenodo.21029532"])
 entity(ref-diagnostic:esmvaltool/transient-climate-response-emissions@1,
        [prov:type='prov:Plan',
         prov:label="esmvaltool/transient-climate-response-emissions@1",
@@ -337,7 +346,9 @@ entity(esgf:CMIP6.C4MIP.MPI-M.MPI-ESM1-2-LR.esm-1pctCO2.r1i1p1f1.Amon.tas.gn.v20
        [prov:type='ref:Dataset',
         prov:type='prov:Collection',
         ref:source_type="cmip6",
-        ref:slug="CMIP6.C4MIP.MPI-M.MPI-ESM1-2-LR.esm-1pctCO2.r1i1p1f1.Amon.tas.gn.v20190815"])
+        ref:slug="CMIP6.C4MIP.MPI-M.MPI-ESM1-2-LR.esm-1pctCO2.r1i1p1f1.Amon.tas.gn.v20190815",
+        dcterms:identifier="https://doi.org/10.22033/esgf/cmip6.10736",
+        dcterms:identifier="https://hdl.handle.net/21.14100/5ae4d3c4-5f0c-3f1a-9a5b-1d8e6c2b7e01"])
 entity(hdl:21.14100/db9ad393-222e-4462-831c-dcfb48059ad9)
 
 hadMember(esgf:CMIP6.C4MIP.MPI-M.MPI-ESM1-2-LR.esm-1pctCO2.r1i1p1f1.Amon.tas.gn.v20190815,
@@ -455,7 +466,8 @@ activity(ref-activity:ref/climate_ref_coarsen_spatial, 2026-12-14T14:37:31+00:00
 agent(software:climate-ref-ilamb\=\=0.20.5,
       [prov:type='prov:SoftwareAgent',
        ref:software_name="climate-ref-ilamb",
-       ref:software_version="0.20.5"])
+       ref:software_version="0.20.5",
+       dcterms:identifier="https://doi.org/10.5281/zenodo.24150257"])
 entity(ref-diagnostic:ilamb/lai-avh15c1@5,
        [prov:type='prov:Plan',
         prov:label="ilamb/lai-avh15c1@5",
@@ -578,7 +590,8 @@ entity(ref-entity_1:diagnostic.json)
 agent(software:climate-ref\=\=0.20.5,
       [prov:type='prov:SoftwareAgent',
        ref:software_name="climate-ref",
-       ref:software_version="0.20.5"])
+       ref:software_version="0.20.5",
+       dcterms:identifier="https://doi.org/10.5281/zenodo.24150257"])
 
 used(ref-query:activity/query-values, ref-entity:diagnostic.json, -)
 used(ref-query:activity/query-values, ref-entity_1:diagnostic.json, -)
@@ -664,6 +677,7 @@ flowchart BT
     build -. hadPlan .-> plan
     bundle -- wasGeneratedBy --> build
     bundle -. wasDerivedFrom .-> data
+    bundle -. wasDerivedFrom .-> figure
     classDef entity fill:#FFFC87,stroke:#9A9A00,color:#000000
     classDef activity fill:#9FB1FC,stroke:#3949AB,color:#000000
     classDef agent fill:#FED37F,stroke:#B9770E,color:#000000
@@ -700,11 +714,153 @@ flowchart BT
     linkStyle 30 stroke:#8e44ad,stroke-width:1.5px,color:#8e44ad
     linkStyle 31 stroke:#c0392b,stroke-width:1.5px,color:#c0392b
     linkStyle 32 stroke:#7f7f7f,stroke-width:1.5px,color:#7f7f7f
+    linkStyle 33 stroke:#7f7f7f,stroke-width:1.5px,color:#7f7f7f
     style inputGroup fill:#F7F7F7,stroke:#CCCCCC,color:#555555
     style runGroup fill:#F7F7F7,stroke:#CCCCCC,color:#555555
     style planGroup fill:#F7F7F7,stroke:#CCCCCC,color:#555555
     style softwareGroup fill:#F7F7F7,stroke:#CCCCCC,color:#555555
 ```
+
+/// details | PROV-N of the full example
+    type: example
+
+```text
+document
+  prefix ref <https://climate-ref.org/ns#>
+  prefix ref-param <https://climate-ref.org/ns/param#>
+  prefix dcterms <http://purl.org/dc/terms/>
+  prefix rdf <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+  prefix software <https://climate-ref.org/id/software/>
+  prefix esgf <https://climate-ref.org/id/esgf/>
+  prefix hdl <https://hdl.handle.net/>
+  prefix registry <https://climate-ref.org/id/registry/>
+  prefix ref-diagnostic <https://climate-ref.org/id/diagnostic/>
+  prefix ref-activity <https://climate-ref.org/id/execution/ebaaf7c7-4d85-5f07-a4a7-a2861f4a9ce0/activity/>
+  prefix ref-entity <https://climate-ref.org/id/execution/ebaaf7c7-4d85-5f07-a4a7-a2861f4a9ce0/entity/>
+  prefix preprocessor <https://www.esmvaltool.org/preprocessor>
+
+  entity(esgf:CMIP6.C4MIP.MPI-M.MPI-ESM1-2-LR.esm-1pctCO2.r1i1p1f1.Amon.tas.gn.v20190815,
+         [prov:type='ref:Dataset',
+          prov:type='prov:Collection',
+          ref:source_type="cmip6",
+          ref:slug="CMIP6.C4MIP.MPI-M.MPI-ESM1-2-LR.esm-1pctCO2.r1i1p1f1.Amon.tas.gn.v20190815",
+          dcterms:identifier="https://doi.org/10.22033/esgf/cmip6.10736",
+          dcterms:identifier="https://hdl.handle.net/21.14100/5ae4d3c4-5f0c-3f1a-9a5b-1d8e6c2b7e01"])
+  entity(hdl:21.14100/db9ad393-222e-4462-831c-dcfb48059ad9)
+  hadMember(esgf:CMIP6.C4MIP.MPI-M.MPI-ESM1-2-LR.esm-1pctCO2.r1i1p1f1.Amon.tas.gn.v20190815, hdl:21.14100/db9ad393-222e-4462-831c-dcfb48059ad9)
+  entity(registry:esmvaltool-recipes-v2.15.0/ref/recipe_ref_tcre.yml)
+  entity(ref-diagnostic:esmvaltool/transient-climate-response-emissions@1,
+         [prov:type='prov:Plan',
+          prov:label="esmvaltool/transient-climate-response-emissions@1",
+          ref:provider="esmvaltool",
+          ref:diagnostic="transient-climate-response-emissions",
+          ref:diagnostic_version=1,
+          dcterms:title="Transient Climate Response to Cumulative CO2 Emissions"])
+  agent(software:climate-ref-esmvaltool\=\=0.20.5,
+        [prov:type='prov:SoftwareAgent',
+         ref:software_name="climate-ref-esmvaltool",
+         ref:software_version="0.20.5",
+         ref:git_commit="662c34b6251659257d822d281bd443599acb6bf3",
+         dcterms:identifier="https://doi.org/10.5281/zenodo.24150257"])
+  agent(software:climate-ref\=\=0.20.5,
+        [prov:type='prov:SoftwareAgent',
+         ref:software_name="climate-ref",
+         ref:software_version="0.20.5",
+         ref:git_commit="662c34b6251659257d822d281bd443599acb6bf3",
+         dcterms:identifier="https://doi.org/10.5281/zenodo.24150257"])
+  agent(software:esmvaltool\=\=2.15.0,
+        [prov:type='prov:SoftwareAgent',
+         ref:software_name="esmvaltool",
+         ref:software_version="2.15.0",
+         dcterms:identifier="https://doi.org/10.5281/zenodo.21029532"])
+  agent(software:esmvalcore\=\=2.15.0,
+        [prov:type='prov:SoftwareAgent',
+         ref:software_name="esmvalcore",
+         ref:software_version="2.15.0",
+         dcterms:identifier="https://doi.org/10.5281/zenodo.21367848"])
+  entity(software:conda/esmvaltool-abc,
+         [prov:type='ref:SoftwareEnvironment',
+          ref:platform="linux-64",
+          ref:python_version="3.13",
+          ref:package_count=489,
+          ref:packages_sha256="a0c45a4fcc8b0b3079e259c4c25546b027abb2977953e15e2186424a5166d1c9",
+          ref:packages="{\"esmvalcore\": \"2.15.0\", \"esmvaltool\": \"2.15.0\", \"numpy\": \"2.3.4\"}" %% rdf:JSON])
+  activity(ref-activity:ref/write-recipe, 2026-12-14T14:37:20+00:00, 2026-12-14T14:37:21+00:00,
+           [prov:label="ref/write-recipe",
+            ref-param:base_recipe_hash="ab3f06d269bb2c1368f4dc39da9bcb232fb2adb1fa556ba769e6c16294ffb4a3",
+            ref-param:edits="[\"TransientClimateResponseEmissions.update_recipe\", \"fix_annual_statistics_keep_year\"]" %% rdf:JSON,
+            ref:run="ebaaf7c7-4d85-5f07-a4a7-a2861f4a9ce0",
+            ref:output_fragment="esmvaltool/transient-climate-response-emissions/gn_r1i1p1f1_MPI-ESM1-2-LR_g42_v1_3f9a2c1d/137",
+            ref:execution_group="cmip6_gn_r1i1p1f1_MPI-ESM1-2-LR",
+            ref:selectors="{\"cmip6\": {\"grid_label\": \"gn\", \"member_id\": \"r1i1p1f1\", \"source_id\": \"MPI-ESM1-2-LR\"}}" %% rdf:JSON,
+            ref:dataset_hash="67dca075d8164f49ebdb07e6f8fcd3e1902b82ce"])
+  wasAssociatedWith(ref-activity:ref/write-recipe, software:climate-ref-esmvaltool\=\=0.20.5, ref-diagnostic:esmvaltool/transient-climate-response-emissions@1)
+  wasAssociatedWith(ref-activity:ref/write-recipe, software:climate-ref\=\=0.20.5, -)
+  entity(ref-entity:recipe.yml)
+  used(ref-activity:ref/write-recipe, registry:esmvaltool-recipes-v2.15.0/ref/recipe_ref_tcre.yml, -)
+  wasGeneratedBy(ref-entity:recipe.yml, ref-activity:ref/write-recipe, -)
+  wasDerivedFrom(ref-entity:recipe.yml, registry:esmvaltool-recipes-v2.15.0/ref/recipe_ref_tcre.yml, ref-activity:ref/write-recipe, -, -)
+  activity(ref-activity:ref/run-provider, 2026-12-14T14:37:21+00:00, 2026-12-14T14:52:03+00:00,
+           [prov:label="ref/run-provider",
+            ref-param:command="esmvaltool run --config-dir=config recipe.yml",
+            ref:run="ebaaf7c7-4d85-5f07-a4a7-a2861f4a9ce0",
+            ref:output_fragment="esmvaltool/transient-climate-response-emissions/gn_r1i1p1f1_MPI-ESM1-2-LR_g42_v1_3f9a2c1d/137",
+            ref:execution_group="cmip6_gn_r1i1p1f1_MPI-ESM1-2-LR",
+            ref:selectors="{\"cmip6\": {\"grid_label\": \"gn\", \"member_id\": \"r1i1p1f1\", \"source_id\": \"MPI-ESM1-2-LR\"}}" %% rdf:JSON,
+            ref:dataset_hash="67dca075d8164f49ebdb07e6f8fcd3e1902b82ce"])
+  wasAssociatedWith(ref-activity:ref/run-provider, software:climate-ref-esmvaltool\=\=0.20.5, ref-diagnostic:esmvaltool/transient-climate-response-emissions@1)
+  wasAssociatedWith(ref-activity:ref/run-provider, software:climate-ref\=\=0.20.5, -)
+  activity(ref-activity:esmvaltool/run, 2026-12-14T14:37:22+00:00, 2026-12-14T14:52:02+00:00,
+           [prov:label="esmvaltool/run"])
+  wasStartedBy(ref-activity:esmvaltool/run, -, ref-activity:ref/run-provider, -)
+  used(ref-activity:esmvaltool/run, hdl:21.14100/db9ad393-222e-4462-831c-dcfb48059ad9, -)
+  used(ref-activity:esmvaltool/run, software:conda/esmvaltool-abc, -,
+       [prov:role='ref:Environment'])
+  wasAssociatedWith(ref-activity:esmvaltool/run, software:esmvaltool\=\=2.15.0, ref-diagnostic:esmvaltool/transient-climate-response-emissions@1)
+  wasAssociatedWith(ref-activity:esmvaltool/run, software:esmvalcore\=\=2.15.0, ref-diagnostic:esmvaltool/transient-climate-response-emissions@1)
+  activity(ref-activity:esmvaltool/task/tcre/tas, -, -, [prov:label="tcre/tas"])
+  activity(ref-activity:esmvaltool/task/tcre/calculate, -, -,
+           [prov:label="tcre/calculate"])
+  wasStartedBy(ref-activity:esmvaltool/task/tcre/tas, ref-entity:recipe.yml, ref-activity:esmvaltool/run, -)
+  wasStartedBy(ref-activity:esmvaltool/task/tcre/calculate, ref-entity:recipe.yml, ref-activity:esmvaltool/run, -)
+  entity(ref-entity:executions/recipe/preproc/tcre/tas/tas.nc,
+         [preprocessor:regrid="{'target_grid': '1x1'}"])
+  used(ref-activity:esmvaltool/task/tcre/tas, hdl:21.14100/db9ad393-222e-4462-831c-dcfb48059ad9, -)
+  wasGeneratedBy(ref-entity:executions/recipe/preproc/tcre/tas/tas.nc, ref-activity:esmvaltool/task/tcre/tas, -)
+  wasDerivedFrom(ref-entity:executions/recipe/preproc/tcre/tas/tas.nc, hdl:21.14100/db9ad393-222e-4462-831c-dcfb48059ad9, ref-activity:esmvaltool/task/tcre/tas, -, -)
+  wasAssociatedWith(ref-activity:esmvaltool/task/tcre/tas, software:esmvalcore\=\=2.15.0, -)
+  entity(ref-entity:executions/recipe/plots/tcre/calculate/tcre.png,
+         [prov:type='ref:Figure'])
+  entity(ref-entity:executions/recipe/work/tcre/calculate/tcre.nc)
+  used(ref-activity:esmvaltool/task/tcre/calculate, ref-entity:executions/recipe/preproc/tcre/tas/tas.nc, -)
+  wasGeneratedBy(ref-entity:executions/recipe/plots/tcre/calculate/tcre.png, ref-activity:esmvaltool/task/tcre/calculate, -)
+  wasDerivedFrom(ref-entity:executions/recipe/plots/tcre/calculate/tcre.png, ref-entity:executions/recipe/preproc/tcre/tas/tas.nc, ref-activity:esmvaltool/task/tcre/calculate, -, -)
+  wasGeneratedBy(ref-entity:executions/recipe/work/tcre/calculate/tcre.nc, ref-activity:esmvaltool/task/tcre/calculate, -)
+  wasDerivedFrom(ref-entity:executions/recipe/work/tcre/calculate/tcre.nc, ref-entity:executions/recipe/preproc/tcre/tas/tas.nc, ref-activity:esmvaltool/task/tcre/calculate, -, -)
+  wasAssociatedWith(ref-activity:esmvaltool/task/tcre/calculate, software:esmvalcore\=\=2.15.0, -)
+  wasAssociatedWith(ref-activity:esmvaltool/task/tcre/calculate, software:esmvaltool\=\=2.15.0, -)
+  activity(ref-activity:ref/build-result, 2026-12-14T14:52:04+00:00, 2026-12-14T14:52:04+00:00,
+           [prov:label="ref/build-result",
+            ref:run="ebaaf7c7-4d85-5f07-a4a7-a2861f4a9ce0",
+            ref:output_fragment="esmvaltool/transient-climate-response-emissions/gn_r1i1p1f1_MPI-ESM1-2-LR_g42_v1_3f9a2c1d/137",
+            ref:execution_group="cmip6_gn_r1i1p1f1_MPI-ESM1-2-LR",
+            ref:selectors="{\"cmip6\": {\"grid_label\": \"gn\", \"member_id\": \"r1i1p1f1\", \"source_id\": \"MPI-ESM1-2-LR\"}}" %% rdf:JSON,
+            ref:dataset_hash="67dca075d8164f49ebdb07e6f8fcd3e1902b82ce"])
+  wasAssociatedWith(ref-activity:ref/build-result, software:climate-ref-esmvaltool\=\=0.20.5, ref-diagnostic:esmvaltool/transient-climate-response-emissions@1)
+  wasAssociatedWith(ref-activity:ref/build-result, software:climate-ref\=\=0.20.5, -)
+  entity(ref-entity:diagnostic.json)
+  used(ref-activity:ref/build-result, ref-entity:executions/recipe/plots/tcre/calculate/tcre.png, -)
+  wasDerivedFrom(ref-entity:diagnostic.json, ref-entity:executions/recipe/plots/tcre/calculate/tcre.png, ref-activity:ref/build-result, -, -)
+  used(ref-activity:ref/build-result, ref-entity:executions/recipe/work/tcre/calculate/tcre.nc, -)
+  wasDerivedFrom(ref-entity:diagnostic.json, ref-entity:executions/recipe/work/tcre/calculate/tcre.nc, ref-activity:ref/build-result, -, -)
+  wasGeneratedBy(ref-entity:diagnostic.json, ref-activity:ref/build-result, -)
+endDocument
+```
+
+This is the complete document of the graph above, including the associations with `climate-ref` that the graph leaves out.
+Its records are arranged for reading; the documents the REF writes sort them by identifier.
+
+///
 
 ### Design Decisions
 
@@ -733,6 +889,7 @@ flowchart BT
   are identified by that handle (`hdl:`).
   Datasets published on ESGF are identified by their `instance_id` (`esgf:`), other datasets by their registry (`registry:`).
   Executions based on the same input data therefore share these records.
+- **Information of interest is provided in attributes.** Identifiers and titles may contain redundant information in a human readable format (e.g. `software:climate-ref==0.20.5`), but all values of interest are also exposed as attributes for programmatic consumption (here [`ref:software_name`](#software_name) and [`ref:software_version`](#software_version)).
 - **Activities follow functional units.**
   Activities are created per functional unit of a calculation, such as a REF step or a task a tool reports,
   rather than per function in the source code.
@@ -741,12 +898,11 @@ flowchart BT
   such as from the REF to a tool or from a tool back to the REF.
 - **Files are typed by what they are, not by their role.**
   A figure is a [`ref:Figure`](#Figure), but no file is marked as an input, intermediate or result:
-  that holds for one execution only, and changes once another execution uses a result as its input.
+  that holds for one point in time only, and changes once a result is used as input to further calculation.
   The role of a file follows from the relations: an activity `used` it, or it `wasGeneratedBy` one.
 - **No machine-specific paths.**
   Paths are relative to the execution's output directory or replaced with portable references,
   such as `registry:<registry>/<file>`, so that documents do not depend on the machine they were made on.
-- **Information of interest is provided in attributes.** Identifiers and titles may contain redundant information in a human readable format (e.g. `software:climate-ref==0.20.5`), but all values of interest are also exposed as attributes for programmatic consumption (here [`ref:software_name`](#software_name) and [`ref:software_version`](#software_version)).
 
 ## Vocabulary
 
@@ -800,7 +956,7 @@ Value type
 :   For attributes, the datatype of the value. Values that hold JSON are strings typed `rdf:JSON`.
 
 Example
-:   How the term appears in a document, written in PROV-N.
+:   How the term appears in a document as obtained from the REF, written in PROV-N.
 
 #### Types
 
@@ -829,7 +985,9 @@ Example
            [prov:type='ref:Dataset',
             prov:type='prov:Collection',
             ref:source_type="cmip6",
-            ref:slug="CMIP6.C4MIP.MPI-M.MPI-ESM1-2-LR.esm-1pctCO2.r1i1p1f1.Amon.tas.gn.v20190815"])
+            ref:slug="CMIP6.C4MIP.MPI-M.MPI-ESM1-2-LR.esm-1pctCO2.r1i1p1f1.Amon.tas.gn.v20190815",
+            dcterms:identifier="https://doi.org/10.22033/esgf/cmip6.10736",
+            dcterms:identifier="https://hdl.handle.net/21.14100/5ae4d3c4-5f0c-3f1a-9a5b-1d8e6c2b7e01"])
     hadMember(esgf:CMIP6.C4MIP.MPI-M.MPI-ESM1-2-LR.esm-1pctCO2.r1i1p1f1.Amon.tas.gn.v20190815,
               hdl:21.14100/db9ad393-222e-4462-831c-dcfb48059ad9)
     ```
@@ -1136,7 +1294,8 @@ Example
           [prov:type='prov:SoftwareAgent',
            ref:software_name="climate-ref",
            ref:software_version="0.20.5",
-           ref:git_commit="662c34b6251659257d822d281bd443599acb6bf3"])
+           ref:git_commit="662c34b6251659257d822d281bd443599acb6bf3",
+           dcterms:identifier="https://doi.org/10.5281/zenodo.24150257"])
     ```
 
 #### Attributes of REF Steps

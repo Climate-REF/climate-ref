@@ -503,7 +503,7 @@ class Execution(CreatedUpdatedMixin, Base):
             missing = set(batch)
             stmt = (
                 select(Dataset.slug, DatasetFile.path, Dataset.id)
-                .join(DatasetFile, DatasetFile.dataset_id == Dataset.id)
+                .join(Dataset.files)
                 .where(DatasetFile.path.in_([path for _, path in batch]))
             )
             for slug, path, dataset_id in db.session.execute(stmt):

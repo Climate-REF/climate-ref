@@ -75,7 +75,7 @@ def test_definition_round_trip(config, db_seeded, provider):
         assert catalog.hash == original_hash
         links = select(execution_datasets.c.dataset_id).where(execution_datasets.c.execution_id == ex.id)
         wrong = rows.copy()
-        wrong.iloc[0, 1] = "/another/0.nc"
+        wrong.loc[wrong["instance_id"] == second.slug, "path"] = "/another/0.nc"
         with pytest.raises(ValueError, match="not registered"):
             ex.register_datasets(db_seeded, Catalog.from_frames({"cmip6": wrong}))
         assert not db_seeded.session.scalars(links).all()
@@ -92,7 +92,7 @@ def test_definition_round_trip(config, db_seeded, provider):
     collection = definition.datasets[SourceDatasetType.CMIP6]
 
     assert sorted(collection.datasets[collection.slug_column].unique()) == sorted(d.slug for d in datasets)
-    assert list(collection.datasets.index) == list(range(len(collection.datasets)))
+    assert collection.datasets.index.equals(pd.RangeIndex(len(collection.datasets)))
 
     # File paths should be present for all linked datasets
     expected_paths = sorted(f.path for d in datasets for f in d.files)

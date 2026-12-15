@@ -7,7 +7,11 @@ obs4mips:
     variable_id: psl
   datasets:
   - activity_id: obs4MIPs
-    end_time: '2012-12-16 12:00:00'
+    end_time:
+      __ref_type__: cftime
+      value: '2012-12-16T12:00:00'
+      calendar: standard
+      has_year_zero: false
     filename: psl_mon_20CR-V2_PCMDI_gn_187101-201212.nc
     finalised: true
     frequency: mon
@@ -22,7 +26,11 @@ obs4mips:
     source_id: 20CR-V2
     source_type: reanalysis
     source_version_number: V2
-    start_time: '1871-01-16 12:00:00'
+    start_time:
+      __ref_type__: cftime
+      value: '1871-01-16T12:00:00'
+      calendar: standard
+      has_year_zero: false
     time_range: 1871-01-16 12:00:00-2012-12-16 12:00:00
     units: Pa
     variable_id: psl

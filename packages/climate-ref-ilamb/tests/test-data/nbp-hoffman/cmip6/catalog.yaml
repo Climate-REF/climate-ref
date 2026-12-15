@@ -138,7 +138,11 @@ obs4mips:
     version: v20251117
   datasets:
   - activity_id: obs4MIPs
-    end_time: '2010-05-24 12:00:00'
+    end_time:
+      __ref_type__: cftime
+      value: '2010-05-24T12:00:00'
+      calendar: standard
+      has_year_zero: false
     filename: nbp_yr_Hoffman-1-0_REF_gm_1850-2010.nc
     finalised: true
     frequency: yr
@@ -154,7 +158,11 @@ obs4mips:
     source_id: Hoffman-1-0
     source_type: stastical-estimate
     source_version_number: '1.0'
-    start_time: '1850-07-02 12:00:00'
+    start_time:
+      __ref_type__: cftime
+      value: '1850-07-02T12:00:00'
+      calendar: standard
+      has_year_zero: false
     time_range: 1850-07-02 12:00:00-2010-05-24 12:00:00
     units: Pg yr-1
     variable_id: nbp

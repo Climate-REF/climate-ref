@@ -137,7 +137,11 @@ obs4mips:
     version: v20250903
   datasets:
   - activity_id: obs4MIPs
-    end_time: '1991-01-01 00:00:00'
+    end_time:
+      __ref_type__: cftime
+      value: '1991-01-01T00:00:00'
+      calendar: standard
+      has_year_zero: false
     filename: cSoil_fx_HWSD-2-0_REF_gn_2023.nc
     finalised: true
     frequency: fx
@@ -152,7 +156,11 @@ obs4mips:
     source_id: HWSD-2-0
     source_type: gridded_insitu
     source_version_number: '2.0'
-    start_time: '1991-01-01 00:00:00'
+    start_time:
+      __ref_type__: cftime
+      value: '1991-01-01T00:00:00'
+      calendar: standard
+      has_year_zero: false
     time_range: 1991-01-01 00:00:00-1991-01-01 00:00:00
     units: kg m-2
     variable_id: cSoil

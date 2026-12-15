@@ -913,7 +913,8 @@ def _build_executor(config: Config, db: Database, wait: bool) -> Executor:
         return config.executor.build(config, db)
 
     def require_independent_collection(executor: type[Executor] | Executor) -> None:
-        if getattr(executor, "collects_results_on_join", False) is True:
+        # A property or slot on the class only yields its boolean value on the instance.
+        if executor.collects_results_on_join is True:
             raise InvalidExecutorException(
                 config.executor.executor,
                 "This executor only persists results during join. Re-run without --no-wait.",
@@ -992,8 +993,7 @@ def solve_required_executions(  # noqa: PLR0912, PLR0913, PLR0915
         )
 
     unhealthy: list[str] = []
-    # Optional executor attribute, so executors from other packages need not define it.
-    if check_health and execute and getattr(executor, "runs_on_solve_host", False):
+    if check_health and executor is not None and executor.runs_on_solve_host:
         health = check_provider_health(solver.provider_registry.providers, config, filters)
         unhealthy = [slug for slug, problems in health.items() if problems]
     if unhealthy:
@@ -1198,10 +1198,8 @@ def solve_required_executions(  # noqa: PLR0912, PLR0913, PLR0915
             + ", ".join(f"{count} {reason}" for reason, count in skipped.items())
         )
 
-    # Executors may expose extra end-of-solve reporting, such as per-queue submission counts
-    log_submission_summary = getattr(executor, "log_submission_summary", None)
-    if log_submission_summary is not None:
-        log_submission_summary()
+    if executor is not None:
+        executor.log_submission_summary()
 
     failed_executions = 0
     if wait and executor is not None:

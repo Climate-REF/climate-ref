@@ -8,10 +8,10 @@ from climate_ref.database import Database
 from climate_ref.executor.local import process_result
 from climate_ref.models import Execution
 from climate_ref_core.diagnostics import ExecutionDefinition
-from climate_ref_core.executor import execute_locally
+from climate_ref_core.executor import Executor, execute_locally
 
 
-class SynchronousExecutor:
+class SynchronousExecutor(Executor):
     """
     Run a diagnostic synchronously, in-process.
 

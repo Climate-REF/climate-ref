@@ -149,7 +149,7 @@ flowchart TD
 
 | Package | Role | Depends on |
 | --- | --- | --- |
-| `climate-ref-core` | Domain abstractions: `Diagnostic`, `DataRequirement`, constraints, the `Executor` protocol, CMEC bundle handling | third-party only |
+| `climate-ref-core` | Domain abstractions: `Diagnostic`, `DataRequirement`, constraints, the `Executor` base class, CMEC bundle handling | third-party only |
 | `climate-ref` | The application: CLI, configuration, database, solver, executors, results read layer | `climate-ref-core` |
 | `climate-ref-celery` | Celery app and `CeleryExecutor` for distributed execution | `climate-ref`, `climate-ref-core` |
 | provider packages | Thin wrappers exposing each benchmarking package's diagnostics | `climate-ref-core` |
@@ -166,7 +166,7 @@ Three properties of this layering do most of the architectural work:
   Installing a provider package makes it available.
   Enabling it is a configuration decision.
 - Executors are resolved from configuration by fully qualified name against the
-  [Executor][climate_ref_core.executor.Executor] protocol,
+  [Executor][climate_ref_core.executor.Executor] base class,
   so new execution backends plug in without changes to the framework.
 
 ## Inside the compute engine

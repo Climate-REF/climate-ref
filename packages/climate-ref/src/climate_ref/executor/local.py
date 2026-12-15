@@ -13,7 +13,7 @@ from climate_ref.models import Execution
 from climate_ref.progress import LoggedProgress
 from climate_ref_core.diagnostics import ExecutionDefinition, ExecutionResult
 from climate_ref_core.exceptions import ExecutionError
-from climate_ref_core.executor import execute_locally
+from climate_ref_core.executor import Executor, execute_locally
 from climate_ref_core.logging import initialise_logging
 
 from .result_handling import (
@@ -75,7 +75,7 @@ def _process_run(
         return ExecutionResult.build_from_failure(definition, retryable=True)
 
 
-class LocalExecutor:
+class LocalExecutor(Executor):
     """
     Run a diagnostic locally using a process pool.
 

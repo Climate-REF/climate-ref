@@ -43,7 +43,7 @@ from climate_ref.progress import LoggedProgress
 from climate_ref.slurm import HAS_REAL_SLURM, SlurmChecker
 from climate_ref_core.diagnostics import ExecutionDefinition, ExecutionResult
 from climate_ref_core.exceptions import DiagnosticError
-from climate_ref_core.executor import execute_locally
+from climate_ref_core.executor import Executor, execute_locally
 
 from .pbs_scheduler import SmartPBSProvider
 from .result_handling import ExecutionFuture, fail_outstanding, process_result
@@ -196,7 +196,7 @@ def _to_int(x: Any) -> int | None:
         return None
 
 
-class HPCExecutor:
+class HPCExecutor(Executor):
     """
     Run diagnostics by submitting a job script
 

@@ -78,3 +78,16 @@ avoid excessive memory use or context switching. Go to
 [How to control memory use and parallism guide](control-memory-use.md) for
 detailed instructions.
 ///
+
+## Custom executors
+
+Subclass [Executor][climate_ref_core.executor.Executor] and implement `run` and `join`.
+Set `executor.executor` in `ref.toml` to the fully qualified class name.
+If you define a constructor, accept the `config` and `database` keyword arguments
+along with any options from `[executor.config]`.
+
+- Set `collects_results_on_join = True` if skipping `join` would lose results.
+  The solver will reject `--no-wait` before submitting work.
+- Set `runs_on_solve_host = True` if diagnostics run on the solver host
+  so the solver can check provider health there.
+- Override `log_submission_summary()` to report on submissions before the solver waits for results.

@@ -35,8 +35,8 @@ from climate_ref.models.execution import (
 from climate_ref.query.filters import ExecutionGroupFilter
 from climate_ref.results.executions import ExecutionsReader
 from climate_ref_core.datasets import (
+    Catalog,
     DatasetCollection,
-    ExecutionDatasetCollection,
     SourceDatasetType,
 )
 from climate_ref_core.diagnostics import ExecutionDefinition
@@ -136,14 +136,9 @@ def reconstruct_execution_definition(
                 }
                 if hasattr(file, "tracking_id"):
                     row["tracking_id"] = file.tracking_id
-                rows.append((dataset.id, row))
+                rows.append(row)
 
-        if rows:
-            index = [r[0] for r in rows]
-            data = [r[1] for r in rows]
-            df = pd.DataFrame(data, index=index)
-        else:
-            df = pd.DataFrame()
+        df = pd.DataFrame(rows)
 
         # Retrieve the selector for this source type from the execution group
         selector_key = source_type.value
@@ -161,7 +156,7 @@ def reconstruct_execution_definition(
     return ExecutionDefinition(
         diagnostic=diagnostic,
         key=execution_group.key,
-        datasets=ExecutionDatasetCollection(collection),
+        datasets=Catalog(collection),
         root_directory=config.paths.scratch,
         output_directory=output_directory,
     )

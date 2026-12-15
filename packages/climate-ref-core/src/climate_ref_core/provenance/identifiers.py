@@ -30,7 +30,7 @@ from climate_ref_core.provenance.vocabulary import (
     EXECUTION_PREFIX,
     HANDLE,
     RDF_JSON,
-    SCHEMA,
+    REF,
     SOFTWARE,
     VERSION_PLACEHOLDER,
 )
@@ -114,7 +114,7 @@ def software_identifier(name_version: str) -> QualifiedName:
 
 def software_attributes(name_version: str) -> list[tuple[QualifiedName, Any]]:
     """
-    Return the type, ``schema:name`` and ``schema:softwareVersion`` of a software agent.
+    Return the type, ``ref:software_name`` and ``ref:software_version`` of a software agent.
 
     Parameters
     ----------
@@ -122,9 +122,12 @@ def software_attributes(name_version: str) -> list[tuple[QualifiedName, Any]]:
         The software, as ``name==version``, or its name alone if its version is unknown
     """
     name, _, version = name_version.partition("==")
-    attributes: list[tuple[QualifiedName, Any]] = [(PROV_TYPE, PROV["SoftwareAgent"]), (SCHEMA["name"], name)]
+    attributes: list[tuple[QualifiedName, Any]] = [
+        (PROV_TYPE, PROV["SoftwareAgent"]),
+        (REF["software_name"], name),
+    ]
     if version and version != VERSION_PLACEHOLDER:
-        attributes.append((SCHEMA["softwareVersion"], version))
+        attributes.append((REF["software_version"], version))
     return attributes
 
 

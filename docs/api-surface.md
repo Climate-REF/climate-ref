@@ -153,7 +153,7 @@ Vocabulary and file names:
 
 | Symbol                                                                    | Kind      | Description                                                       |
 | ------------------------------------------------------------------------- | --------- | ----------------------------------------------------------------- |
-| `REF`, `PARAMETER`, `SCHEMA`, `DCTERMS`, `SOFTWARE`, `ESGF`, `REGISTRY`, `HANDLE`, `DIAGNOSTIC`, `CACHE`, `PACKAGE` | Namespaces | Terms and identifiers that do not depend on the run |
+| `REF`, `PARAMETER`, `DCTERMS`, `SOFTWARE`, `ESGF`, `REGISTRY`, `HANDLE`, `DIAGNOSTIC`, `CACHE`, `PACKAGE` | Namespaces | Terms and identifiers that do not depend on the run |
 | `SHARED_NAMESPACES`                                                       | Constant  | Those namespaces, which every document the REF writes declares    |
 | `ID_URI`, `EXECUTION_PREFIX`                                              | Constants | Base URI of the REF's identifiers; prefix of the `ref-execution` namespace |
 | `FIGURE`                                                                  | Constant  | Type of the figures an output bundle registers                    |

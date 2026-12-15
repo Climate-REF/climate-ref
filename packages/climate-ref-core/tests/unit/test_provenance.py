@@ -51,7 +51,6 @@ from climate_ref_core.provenance import (
     RDF_JSON,
     REF,
     REGISTRY,
-    SCHEMA,
     SETTINGS,
     SHARED_NAMESPACES,
     SOFTWARE,
@@ -919,18 +918,18 @@ class TestExecutionProvenance:
             (agent,) = provenance.document.get_record(SOFTWARE[encode_local_name(name_version)])
             return {
                 key: agent.get_attribute(key)
-                for key in (PROV_TYPE, SCHEMA["name"], SCHEMA["softwareVersion"])
+                for key in (PROV_TYPE, REF["software_name"], REF["software_version"])
             }
 
         assert attributes("tool==2.0") == {
             PROV_TYPE: {PROV["SoftwareAgent"]},
-            SCHEMA["name"]: {"tool"},
-            SCHEMA["softwareVersion"]: {"2.0"},
+            REF["software_name"]: {"tool"},
+            REF["software_version"]: {"2.0"},
         }
         # An unknown or redacted version is left out
-        assert attributes("unversioned")[SCHEMA["softwareVersion"]] == set()
-        assert attributes("redacted==<VERSION>")[SCHEMA["name"]] == {"redacted"}
-        assert attributes("redacted==<VERSION>")[SCHEMA["softwareVersion"]] == set()
+        assert attributes("unversioned")[REF["software_version"]] == set()
+        assert attributes("redacted==<VERSION>")[REF["software_name"]] == {"redacted"}
+        assert attributes("redacted==<VERSION>")[REF["software_version"]] == set()
 
     def test_add_types(self, definition):
         provenance = ExecutionProvenance(definition)

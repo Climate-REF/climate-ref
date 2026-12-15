@@ -125,8 +125,8 @@ The command itself is the step's `command` parameter.
   `ref:` terms. A string is kept as it is; any other value the log holds (a mapping, a list, a number) is written as
   JSON typed `rdf:JSON` (`attribute_value()`), as are the REF's own JSON attributes (`json_value()`), so every
   JSON value is formatted alike, including ILAMB's cache records and the reader's chart reads.
-- A software agent (`software()`, `software_attributes()`) states its name and version as `schema:name` and
-  `schema:softwareVersion`, so readers need not parse `name==version` (`software_name()` does where code must);
+- A software agent (`software()`, `software_attributes()`) states its name and version as `ref:software_name` and
+  `ref:software_version`, so readers need not parse `name==version` (`software_name()` does where code must);
   an unknown or redacted version is left out. The REF itself is `ref_agent()`, `climate-ref==<version>`.
 - `add_tool_activity()` adds `ref-activity:<name>` labelled `<name>`, with `ref-param:<parameter>` attributes,
   associated with each tool following the plan, credited.
@@ -224,13 +224,13 @@ the hash still tells environments apart, and the full list stays in `ref_environ
 
 ## Namespaces and portable references
 
-Terms are in two hash namespaces below `https://climate-ref.org/ns`, so that one page can define them at anchors:
+Terms are in two hash namespaces below `https://climate-ref.org/ns`, so that one page can define them at anchors
+([Provenance Vocabulary](../ns/index.md); add new terms there):
 
 | Prefix            | URI                                                      | Holds                                            |
 | ----------------- | -------------------------------------------------------- | ------------------------------------------------ |
 | `ref:`            | `https://climate-ref.org/ns#`                            | Fixed vocabulary: types, roles and attributes    |
 | `ref-param:`      | `https://climate-ref.org/ns/param#`                      | Free-form parameters and settings of steps, tool activities, settings entities and cached files |
-| `schema:`         | `https://schema.org/`                                    | `schema:name`, `schema:softwareVersion` of software agents |
 | `dcterms:`        | `http://purl.org/dc/terms/`                              | `dcterms:title` of plans, `dcterms:bibliographicCitation` of reference files, `dcterms:identifier` (DOIs and dataset handles, when served) |
 
 Things the REF names are below `https://climate-ref.org/id/` (`ID_URI`), so one rule on the web server can explain them:
@@ -621,7 +621,7 @@ The documents built on workers stay offline: the handle is only added when a doc
   build the document with `build_provenance()`, which logs a failure with `log_provenance_failure()` (a warning)
   and returns None to pass as `provenance=`, as the existing providers do.
 - **New `ref:` attributes:** the vocabulary is provisional ([API surface](../api-surface.md)).
-  Prefer an established term (`dcterms:`, `schema:`) where one fits, put free-form settings in `step.parameters`
+  Prefer an established term (`dcterms:`) where one fits, put free-form settings in `step.parameters`
   or `step.settings` (`ref-param:`) rather than in `ref:`, and keep variable names out of attribute names:
   record a mapping as one JSON value instead.
   Keep documents deterministic and free of absolute paths.

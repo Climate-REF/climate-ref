@@ -42,7 +42,6 @@ from climate_ref_core.provenance import (
     HANDLE,
     ID_URI,
     REF,
-    SCHEMA,
     SOFTWARE,
     encode_local_name,
     execution_namespaces,
@@ -460,7 +459,7 @@ class ProvenanceReader:
 
         document = ProvDocument()
         query_ns = _query_namespace(digest)
-        for ns in (REF, SCHEMA, SOFTWARE, query_ns):
+        for ns in (REF, SOFTWARE, query_ns):
             document.add_namespace(ns)
         retrieved_at = datetime.datetime.now(datetime.UTC).replace(microsecond=0)
         attributes: dict[QualifiedName, Any] = {

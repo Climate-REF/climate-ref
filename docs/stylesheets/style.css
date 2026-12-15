@@ -79,3 +79,37 @@
     0 #{px2rem(4px)} #{px2rem(10px)} hsla(0, 0%, 0%, 0.4),
     0 0              #{px2rem(1px)}  hsla(0, 0%, 0%, 0.35);
 }
+
+/* Term blocks of the provenance vocabulary (docs/ns), one definition list per term, as in PROV-O */
+.md-typeset h5 {
+  font-size: 1em;
+  color: var(--md-default-fg-color);
+  text-transform: none;
+  margin-top: 2em;
+}
+
+.md-typeset dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  column-gap: 1.5em;
+  row-gap: 0.4em;
+  padding: 0.2em 0 0.2em 1em;
+  border-left: 0.2rem solid var(--md-primary-fg-color);
+}
+
+.md-typeset dl dt {
+  font-weight: 700;
+  margin: 0;
+}
+
+.md-typeset dl dd {
+  margin: 0;
+}
+
+.md-typeset dl dd > p:first-child {
+  margin-top: 0;
+}
+
+.md-typeset dl dd > :last-child {
+  margin-bottom: 0;
+}

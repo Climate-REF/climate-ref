@@ -27,7 +27,6 @@ __all__ = [
     "REF",
     "REGISTRY",
     "RUN_PROVIDER_STEP",
-    "SCHEMA",
     "SETTINGS",
     "SHARED_NAMESPACES",
     "SOFTWARE",
@@ -44,9 +43,6 @@ ID_URI = "https://climate-ref.org/id/"
 """Base URI of the identifiers of things the REF names, such as software, datasets and runs."""
 PARAMETER = Namespace("ref-param", "https://climate-ref.org/ns/param#")
 """Namespace of the free-form settings that steps and tools report, such as ``ref-param:command``."""
-
-SCHEMA = Namespace("schema", "https://schema.org/")
-"""schema.org, for the name and version of software agents."""
 
 DCTERMS = Namespace("dcterms", "http://purl.org/dc/terms/")
 """Dublin Core terms, such as the title of a diagnostic."""
@@ -81,7 +77,6 @@ PACKAGE = Namespace("ref-package", f"{ID_URI}package/")
 SHARED_NAMESPACES: tuple[Namespace, ...] = (
     REF,
     PARAMETER,
-    SCHEMA,
     DCTERMS,
     SOFTWARE,
     ESGF,

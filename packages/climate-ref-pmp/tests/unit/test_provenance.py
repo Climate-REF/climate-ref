@@ -296,8 +296,8 @@ def test_annual_cycle_document(annual_cycle_run, tmp_path):
     assert pmp not in _associated(document, climatology_step) | _associated(document, metrics_step)
     assert "pcmdi_metrics==4.2.1" in provenance.credited
     agent = document["agent"][pmp]
-    assert agent["schema:name"] == "pcmdi_metrics"
-    assert agent["schema:softwareVersion"] == "4.2.1"
+    assert agent["ref:software_name"] == "pcmdi_metrics"
+    assert agent["ref:software_version"] == "4.2.1"
     dependencies = agent[str(REF["dependencies"])]
     assert dependencies["type"] == "rdf:JSON"
     assert json.loads(dependencies["$"]) == {"numpy": "2.5.3", "xarray": "2026.7.0"}

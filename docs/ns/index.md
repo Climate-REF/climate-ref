@@ -877,13 +877,12 @@ Its records are arranged for reading; the documents the REF writes sort them by 
   and the external vocabularies to their own definitions.
   Handles (`hdl:`) resolve to the record of the file they name. Similarly it is intended for the identifiers below `https://climate-ref.org/id/` to resolve to relevant pages on the dashboard about the respective execution.
 - **Only identical records merge.**
-  When documents are combined, records with the same identifier merge into one.
-  The activities and files of an execution are therefore identified within its run,
-  whose UUID is part of the namespace URI (see [Prefixes](#prefixes)),
-  so that local names stay readable, such as `ref-entity:plots/tcre.png`,
-  while documents of different executions remain distinct when combined.
-  Records that are the same in every execution, such as diagnostics, software versions and input data,
-  are deliberately identified the same way everywhere, so that they do merge.
+  When documents are combined, records with the same identifier become one record.
+  Records that describe the same thing in every execution, such as diagnostics, software versions and input data,
+  therefore have the same identifier in every document, so that they merge.
+  The activities and files of an execution, on the other hand, must stay separate from those of other executions.
+  Their namespace URI contains the UUID of the run (see [Prefixes](#prefixes)), which keeps them apart,
+  while their names stay short and readable, such as `ref-entity:plots/tcre.png`.
 - **Persistent identifiers for inputs.**
   Input files that have a registered handle in their `tracking_id`, as CMIP6 and CMIP7 files do,
   are identified by that handle (`hdl:`).

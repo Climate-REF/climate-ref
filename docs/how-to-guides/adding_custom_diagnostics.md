@@ -311,8 +311,9 @@ of your tool to record the tool's run as an activity of its own, associated with
 and git commits the conda environment it ran in has installed.
 The activity is named `<provider slug>/<script>` after the first Python script of the command,
 as PMP's `pmp/mean_climate_driver`, or `<provider slug>/run` for a command without one, as `esmvaltool/run`.
-A diagnostic that records no steps cites its wrapper package and climate-ref as software,
-and its figures cite all of the execution's data.
+A diagnostic whose `execute` records no steps, such as one that computes in Python, gets an `execute` step
+that used every input file and generated every file it wrote,
+so it cites its wrapper package and climate-ref as software, and its figures cite all of the execution's data.
 Recording never uses the network and never fails the execution.
 
 Pass what your executions should cite as `citations=` to `build_from_output_bundle`, in every diagnostic:
@@ -352,10 +353,10 @@ and fill in what they used and generated.
 Software in a tool activity's `tools` is credited in the citations:
 
 ```python
-from climate_ref_core.provenance import provenance_step, provider_agent, tool_activity
+from climate_ref_core.provenance import json_compatible, provenance_step, provider_agent, tool_activity
 
 with provenance_step(definition, "prepare-inputs", agent=provider_agent(self.provider)) as step:
-    step.settings["mytool/setup"] = {"options": json.dumps(options)}  # nothing on disk to point at
+    step.settings["mytool/setup"] = {"options": json_compatible(options)}  # nothing on disk to point at
     with tool_activity(
         definition,
         step,
@@ -395,6 +396,8 @@ If building fails, `build_provenance` logs the error and returns None, which you
 Add `STEP_LOG` and any files the document is built from to `reconstruction_inputs`,
 so a regression replay rebuilds the same document.
 
+Settings and parameters you record (`step.parameters`, `step.settings`) appear as `ref-param:<name>` attributes;
+describe new ones in [Provenance Parameters](../ns/param/index.md).
 See [Provenance and citations internals](../development/provenance-and-citations.md) for details.
 
 ## 7. Write basic tests

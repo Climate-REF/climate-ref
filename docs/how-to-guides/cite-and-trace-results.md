@@ -168,12 +168,15 @@ the records keep their own identifiers, and `provenance.json` on disk is not cha
 
 `to_prov_xml` writes PROV-XML instead, and needs lxml (`pip install "prov[xml]"`).
 
+The types, attributes and parameters the REF uses in these documents are described in
+[Provenance Vocabulary](../ns/index.md), with examples of how the records relate.
+
 ## Identifiers
 
 Each run of an execution gets a UUID when it starts, and its activities and files are named below it,
 such as `https://climate-ref.org/id/execution/<run uuid>/entity/plot.png`,
 so documents from different executions and deployments can be combined without clashes.
-These are identifiers, not addresses to fetch, and there is nothing to configure.
+These URIs do not resolve yet, and there is nothing to configure.
 
 ## Backfill an existing deployment
 

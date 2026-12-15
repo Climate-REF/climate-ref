@@ -167,7 +167,8 @@ Vocabulary and file names:
 `climate_ref_core.software_environment` (`SoftwareEnvironment`, `conda_environment`, `python_environment`,
 `distribution_commit`, `ENVIRONMENT_FILE`) describes the environments tools run in and the commits of installed software.
 
-Provisional because the `ref:` vocabulary of the documents may still grow.
+Provisional because the `ref:` vocabulary of the documents may still grow; it is described in
+[Provenance Vocabulary](ns/index.md).
 See [Provenance and citations internals](development/provenance-and-citations.md).
 
 ---

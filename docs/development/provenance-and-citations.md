@@ -2,6 +2,7 @@
 
 How climate-ref records provenance and citations.
 For using them see [Cite and trace results](../how-to-guides/cite-and-trace-results.md);
+for the vocabulary of the PROV documents see [Provenance Vocabulary](../ns/index.md);
 for recording them in a provider see
 [Adding custom diagnostics](../how-to-guides/adding_custom_diagnostics.md#6-record-provenance-and-declare-references-optional).
 
@@ -251,7 +252,7 @@ Things the REF names are below `https://climate-ref.org/id/` (`ID_URI`), so one 
 
 `execution_namespaces(run)` gives the three run namespaces; nothing depends on the deployment.
 The others are `SHARED_NAMESPACES`, which every document the REF writes declares, ILAMB's cache records included.
-All URIs are identifiers, not resolvers: they are not meant to be fetched.
+These URIs do not resolve yet; the intent is for them to lead to pages about the execution on the dashboard.
 A chart read (`reader.provenance.for_values`) is `ref-query:activity/query-values`, labelled `ref/query-values`,
 whose digest covers the executions and the query; it uses each execution's files in that run's `ref-entity`
 namespace, so the prefixes of all but the first run are numbered (`ref-entity_1`, ...).
@@ -625,3 +626,5 @@ The documents built on workers stay offline: the handle is only added when a doc
   or `step.settings` (`ref-param:`) rather than in `ref:`, and keep variable names out of attribute names:
   record a mapping as one JSON value instead.
   Keep documents deterministic and free of absolute paths.
+  Describe every new `ref:` term in `docs/ns/index.md` and every new parameter in `docs/ns/param/index.md`,
+  at an anchor named after it, since the namespace URIs resolve to these pages.

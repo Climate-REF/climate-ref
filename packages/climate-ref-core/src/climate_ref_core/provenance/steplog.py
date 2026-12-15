@@ -22,13 +22,7 @@ from climate_ref_core.provenance.identifiers import (
     ref_label,
     software_name,
 )
-from climate_ref_core.provenance.vocabulary import (
-    _EXECUTE_STEP,
-    _RUN_FRAGMENT,
-    _RUN_RECORD,
-    CALLBACK_SETTINGS,
-    STEP_LOG,
-)
+from climate_ref_core.provenance.vocabulary import ActivityName, OutputFile, Parameter, RunRecordKey
 from climate_ref_core.software_environment import (
     ENVIRONMENT_FILE,
     SoftwareEnvironment,
@@ -228,7 +222,7 @@ def provenance_step(
     definition: ExecutionDefinition, name: str, *, agent: str, track_outputs: bool = False
 ) -> Iterator[ProvenanceStep]:
     """
-    Log a step the REF performs to the :data:`STEP_LOG`.
+    Log a step the REF performs to the :data:`OutputFile.STEP_LOG`.
 
     Nothing is logged if the block raises.
 
@@ -268,9 +262,9 @@ def provenance_step(
 
 
 def _append_record(output: Path, record: Mapping[str, Any]) -> None:
-    """Append a record to the output directory's :data:`STEP_LOG`."""
+    """Append a record to the output directory's :data:`OutputFile.STEP_LOG`."""
     output.mkdir(parents=True, exist_ok=True)
-    with (output / STEP_LOG).open("a", encoding="utf-8") as stream:
+    with (output / OutputFile.STEP_LOG).open("a", encoding="utf-8") as stream:
         stream.write(json.dumps(record, sort_keys=True) + "\n")
 
 
@@ -287,19 +281,21 @@ def execute_step(definition: ExecutionDefinition) -> Iterator[None]:
         The execution
     """
     output = definition.output_directory
-    before = _states_before(output, _EXECUTE_STEP, True)
+    before = _states_before(output, ActivityName.EXECUTE, True)
     started = utc_now()
     yield
     try:
         if read_step_log(output):
             return
         agent = provider_agent(definition.diagnostic.provider)
-        step = ProvenanceStep(name=_EXECUTE_STEP, agent=agent, started=started, used=input_paths(definition))
+        step = ProvenanceStep(
+            name=ActivityName.EXECUTE, agent=agent, started=started, used=input_paths(definition)
+        )
         step.commits = _step_commits(agent)
         _finish_step(step, output, before)
         _append_record(output, attrs.asdict(step))
     except Exception:
-        log_provenance_failure(f"Could not record the provenance of the {_EXECUTE_STEP!r} step")
+        log_provenance_failure(f"Could not record the provenance of the {ActivityName.EXECUTE.value!r} step")
 
 
 def _tool_versions(
@@ -400,7 +396,7 @@ def _callback_record(
         record = ToolActivity(name=label, tools=list(tools))
         call.activities.append(record)
     if settings is not None:
-        entries = record.parameters.setdefault(CALLBACK_SETTINGS, [])
+        entries = record.parameters.setdefault(Parameter.CALLBACK_SETTINGS, [])
         entry = json_compatible(settings)
         if entry not in entries:
             entries.append(entry)
@@ -415,7 +411,7 @@ def callback_activity(
     Log a call that the running tool activity made back into the REF, such as a transform.
 
     Repeated calls of the same name are recorded as one activity,
-    whose :data:`CALLBACK_SETTINGS` parameter lists the distinct ``settings``.
+    whose :data:`Parameter.CALLBACK_SETTINGS` parameter lists the distinct ``settings``.
     Outside a tool activity nothing is recorded.
 
     Parameters
@@ -473,7 +469,7 @@ def note_used(reference: str, *, caller: bool = False) -> None:
             record.used.append(reference)
 
 
-_UNTRACKED = frozenset({STEP_LOG, ENVIRONMENT_FILE})
+_UNTRACKED = frozenset({OutputFile.STEP_LOG, ENVIRONMENT_FILE})
 """Files the REF writes to the output directory to record provenance."""
 
 
@@ -509,7 +505,7 @@ def _finish_step(step: ActivityRecord, output: Path, before: dict[str, tuple[int
 
 def start_run(output_directory: Path, output_fragment: str | None = None) -> uuid.UUID:
     """
-    Start a new run, writing its UUID and output fragment as the first line of the :data:`STEP_LOG`.
+    Start a new run, writing its UUID and output fragment as the first line of the step log.
 
     Parameters
     ----------
@@ -524,9 +520,9 @@ def start_run(output_directory: Path, output_fragment: str | None = None) -> uui
         The run UUID
     """
     run = uuid.uuid4()
-    record = {_RUN_RECORD: str(run)}
+    record: dict[str, str] = {RunRecordKey.RUN: str(run)}
     if output_fragment is not None:
-        record[_RUN_FRAGMENT] = output_fragment
+        record[RunRecordKey.OUTPUT_FRAGMENT] = output_fragment
     try:
         _append_record(output_directory, record)
     except Exception:
@@ -536,12 +532,12 @@ def start_run(output_directory: Path, output_fragment: str | None = None) -> uui
 
 def _is_run_record(record: object) -> bool:
     """Whether a parsed line of the step log is the run record rather than a step."""
-    return isinstance(record, dict) and _RUN_RECORD in record and "name" not in record
+    return isinstance(record, dict) and RunRecordKey.RUN in record and "name" not in record
 
 
 def _read_records(output_directory: Path) -> list[Any]:
-    """Parse the lines of the :data:`STEP_LOG`, skipping lines that are not JSON."""
-    log = output_directory / STEP_LOG
+    """Parse the lines of the :data:`OutputFile.STEP_LOG`, skipping lines that are not JSON."""
+    log = output_directory / OutputFile.STEP_LOG
     if not log.exists():
         return []
     records = []
@@ -556,13 +552,13 @@ def _read_records(output_directory: Path) -> list[Any]:
 
 
 def _read_run_record(output_directory: Path) -> dict[str, Any]:
-    """Read the run record of the :data:`STEP_LOG`, or an empty record if there is none."""
+    """Read the run record of the :data:`OutputFile.STEP_LOG`, or an empty record if there is none."""
     return next((dict(record) for record in _read_records(output_directory) if _is_run_record(record)), {})
 
 
 def clear_step_log(output_directory: Path) -> None:
     """
-    Remove an output directory's :data:`STEP_LOG`.
+    Remove an output directory's :data:`OutputFile.STEP_LOG`.
 
     Parameters
     ----------
@@ -570,13 +566,13 @@ def clear_step_log(output_directory: Path) -> None:
         The execution's output directory
     """
     try:
-        (output_directory / STEP_LOG).unlink(missing_ok=True)
+        (output_directory / OutputFile.STEP_LOG).unlink(missing_ok=True)
     except Exception:
         log_provenance_failure(f"Could not remove the provenance step log in {output_directory}")
 
 
 def read_step_log(output_directory: Path) -> list[ProvenanceStep]:
-    """Read the steps of the :data:`STEP_LOG` in an output directory, in the order they were logged."""
+    """Read the steps of an output directory's :data:`OutputFile.STEP_LOG`, in the order they were logged."""
     return [
         ProvenanceStep.from_record(record)
         for record in _read_records(output_directory)

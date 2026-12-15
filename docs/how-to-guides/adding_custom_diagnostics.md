@@ -393,7 +393,7 @@ If your tool reads input files through links and its own records name the links,
 rename each link to the input file's identifier (`provenance.input_files[path]`) when importing them,
 rather than recording linking as a step, since linking makes no new data.
 If building fails, `build_provenance` logs the error and returns None, which you pass as `provenance=`.
-Add `STEP_LOG` and any files the document is built from to `reconstruction_inputs`,
+Add `OutputFile.STEP_LOG` and any files the document is built from to `reconstruction_inputs`,
 so a regression replay rebuilds the same document.
 
 Settings and parameters you record (`step.parameters`, `step.settings`) appear as `ref-param:<name>` attributes;

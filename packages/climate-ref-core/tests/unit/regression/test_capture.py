@@ -13,14 +13,7 @@ from climate_ref_core.output_files import (
     PLACEHOLDER_TEST_DATA_DIR,
     PlaceholderMap,
 )
-from climate_ref_core.provenance import PROVENANCE_DOCUMENT, STEP_LOG
-from climate_ref_core.provenance.vocabulary import (
-    _COMMIT_PLACEHOLDER,
-    _ENVIRONMENT_PLACEHOLDER,
-    _FRAGMENT_PLACEHOLDER,
-    _TIME_PLACEHOLDER,
-    _UUID_PLACEHOLDER,
-)
+from climate_ref_core.provenance import OutputFile, Placeholder
 from climate_ref_core.pycmec.output import CMECOutput, OutputCV
 from climate_ref_core.regression.capture import (
     _redact_source_paths,
@@ -374,16 +367,16 @@ def test_native_output_files_leaves_out_provenance_document(tmp_path):
     # although the output bundle names it and the results copy requires it
     base = _seed_execution(tmp_path, "frag", output_dir=tmp_path, test_data_dir=tmp_path)
     bundle = CMECOutput.create_template()
-    bundle["provenance"][OutputCV.PROV_DOCUMENT.value] = PROVENANCE_DOCUMENT
+    bundle["provenance"][OutputCV.PROV_DOCUMENT.value] = OutputFile.PROVENANCE_DOCUMENT
     bundle["provenance"][OutputCV.CITATIONS.value] = CITATIONS_FILE
     (base / "output.json").write_text(json.dumps(bundle))
-    _touch(base, PROVENANCE_DOCUMENT)
+    _touch(base, OutputFile.PROVENANCE_DOCUMENT)
     _touch(base, CITATIONS_FILE)
     result = _FakeResult("diagnostic.json", "output.json", "series.json")
 
     files = native_output_files(base, result, ("*.json", "*.bib"))
 
-    assert PROVENANCE_DOCUMENT not in [p.as_posix() for p in files]
+    assert OutputFile.PROVENANCE_DOCUMENT not in [p.as_posix() for p in files]
     assert CITATIONS_FILE not in [p.as_posix() for p in files]
     assert [p.as_posix() for p in files] == ["diagnostic.json", "output.json", "series.json"]
 
@@ -399,7 +392,7 @@ def _step_record(started, ended):
 
 
 def test_redact_step_log(tmp_path):
-    log = tmp_path / STEP_LOG
+    log = tmp_path / OutputFile.STEP_LOG
     log.write_text(
         "\n".join(
             json.dumps(record)
@@ -414,16 +407,14 @@ def test_redact_step_log(tmp_path):
     redact_step_log(log)
 
     records = [json.loads(line) for line in log.read_text().splitlines()]
-    expected = _step_record(_TIME_PLACEHOLDER, _TIME_PLACEHOLDER) | {
-        "agent": "climate-ref-example==<VERSION>"
-    }
+    expected = _step_record(Placeholder.TIME, Placeholder.TIME) | {"agent": "climate-ref-example==<VERSION>"}
     assert records == [expected] * 2
     assert log.read_text().endswith("}\n")
 
 
 def test_redact_step_log_tool_activities(tmp_path):
     # Tool activities nested in a step change from run to run like the step itself
-    log = tmp_path / STEP_LOG
+    log = tmp_path / OutputFile.STEP_LOG
     # A call the tool made back into the REF is redacted like the call itself
     callback = {
         "name": "ref/coarsen",
@@ -449,16 +440,16 @@ def test_redact_step_log_tool_activities(tmp_path):
     assert redacted["activities"] == [
         activity
         | {
-            "started": _TIME_PLACEHOLDER,
-            "ended": _TIME_PLACEHOLDER,
+            "started": Placeholder.TIME,
+            "ended": Placeholder.TIME,
             "tools": ["pcmdi_metrics==<VERSION>"],
-            "commits": {"pcmdi_metrics": _COMMIT_PLACEHOLDER},
-            "environment": _ENVIRONMENT_PLACEHOLDER,
+            "commits": {"pcmdi_metrics": Placeholder.COMMIT},
+            "environment": Placeholder.ENVIRONMENT,
             "activities": [
                 callback
                 | {
-                    "started": _TIME_PLACEHOLDER,
-                    "ended": _TIME_PLACEHOLDER,
+                    "started": Placeholder.TIME,
+                    "ended": Placeholder.TIME,
                     "tools": ["climate-ref-ilamb==<VERSION>"],
                 }
             ],
@@ -468,7 +459,7 @@ def test_redact_step_log_tool_activities(tmp_path):
 
 def test_redact_step_log_run_and_commits(tmp_path):
     # Every run mints a new run UUID, and pinned commits change with the provider, like versions
-    log = tmp_path / STEP_LOG
+    log = tmp_path / OutputFile.STEP_LOG
     step = _step_record("", "") | {"tools": ["esmvaltool==2.15.0"], "commits": {"esmvaltool": "edddf5f"}}
     run_record = {"run": "0b0a3d4e-5f1f-4c3a-9d6e-2f6b1e8c7a90", "output_fragment": "pmp/x/abc"}
     log.write_text(json.dumps(run_record) + "\n" + json.dumps(step) + "\n")
@@ -476,13 +467,13 @@ def test_redact_step_log_run_and_commits(tmp_path):
     redact_step_log(log)
 
     run, redacted = [json.loads(line) for line in log.read_text().splitlines()]
-    assert run == {"run": _UUID_PLACEHOLDER, "output_fragment": _FRAGMENT_PLACEHOLDER}
-    assert redacted["commits"] == {"esmvaltool": _COMMIT_PLACEHOLDER}
+    assert run == {"run": Placeholder.UUID, "output_fragment": Placeholder.OUTPUT_FRAGMENT}
+    assert redacted["commits"] == {"esmvaltool": Placeholder.COMMIT}
 
 
 def test_redact_step_log_versions(tmp_path):
     # A release bump changes these, which must not change the stored step log
-    log = tmp_path / STEP_LOG
+    log = tmp_path / OutputFile.STEP_LOG
     record = _step_record("", "") | {
         "ref_version": "0.20.5",
         "tools": ["esmvaltool==2.12.0", "no-version"],
@@ -509,7 +500,7 @@ def test_copy_native_outputs_redacts_step_log(tmp_path):
             "agent": f"climate-ref-example=={version}",
             "ref_version": version,
         }
-        (source / STEP_LOG).write_text(json.dumps(record) + "\n")
+        (source / OutputFile.STEP_LOG).write_text(json.dumps(record) + "\n")
         # The environment's snapshot differs between machines, so it is left out even when a glob matches it
         (source / ENVIRONMENT_FILE).write_text(
             json.dumps({"software:python/x": {"packages": {"a": version}}})
@@ -517,21 +508,21 @@ def test_copy_native_outputs_redacts_step_log(tmp_path):
         destination = tmp_path / f"slot{run}"
 
         copied = copy_native_outputs(
-            source, destination, _FakeResult("bundle.json"), (STEP_LOG, ENVIRONMENT_FILE)
+            source, destination, _FakeResult("bundle.json"), (OutputFile.STEP_LOG, ENVIRONMENT_FILE)
         )
 
-        assert [p.as_posix() for p in copied] == ["bundle.json", STEP_LOG]
+        assert [p.as_posix() for p in copied] == ["bundle.json", OutputFile.STEP_LOG]
         assert not (destination / ENVIRONMENT_FILE).exists()
         # The execution's own log keeps its times
-        assert started in (source / STEP_LOG).read_text()
-        digests.append(sha256_file(destination / STEP_LOG))
+        assert started in (source / OutputFile.STEP_LOG).read_text()
+        digests.append(sha256_file(destination / OutputFile.STEP_LOG))
     assert digests[0] == digests[1]
 
 
 class TestStripProvenanceArtefactKeys:
     def test_removes_only_artefact_keys_from_provenance_block(self):
         bundle = CMECOutput.create_template()
-        bundle["provenance"][OutputCV.PROV_DOCUMENT.value] = PROVENANCE_DOCUMENT
+        bundle["provenance"][OutputCV.PROV_DOCUMENT.value] = OutputFile.PROVENANCE_DOCUMENT
         bundle["provenance"][OutputCV.CITATIONS.value] = CITATIONS_FILE
         bundle["provenance"]["custom"] = "kept"
         bundle["data"] = {"d": {"filename": "x.nc", OutputCV.PROV_DOCUMENT.value: "kept too"}}
@@ -546,9 +537,9 @@ class TestStripProvenanceArtefactKeys:
         "bundle",
         [
             CMECOutput.create_template(),
-            {"PROVENANCE": {OutputCV.PROV_DOCUMENT.value: PROVENANCE_DOCUMENT}},
+            {"PROVENANCE": {OutputCV.PROV_DOCUMENT.value: OutputFile.PROVENANCE_DOCUMENT}},
             {"provenance": "not a block"},
-            [{"provenance": {OutputCV.PROV_DOCUMENT.value: PROVENANCE_DOCUMENT}}],
+            [{"provenance": {OutputCV.PROV_DOCUMENT.value: OutputFile.PROVENANCE_DOCUMENT}}],
             None,
         ],
     )
@@ -563,7 +554,7 @@ def test_write_committed_bundle_leaves_out_provenance_artefact_keys(tmp_path):
     output_dir = (tmp_path / "scratch" / "frag").resolve()
     source = _seed_execution(tmp_path / "scratch", "frag", output_dir=output_dir, test_data_dir=tmp_path)
     bundle = CMECOutput.create_template()
-    bundle["provenance"][OutputCV.PROV_DOCUMENT.value] = PROVENANCE_DOCUMENT
+    bundle["provenance"][OutputCV.PROV_DOCUMENT.value] = OutputFile.PROVENANCE_DOCUMENT
     bundle["provenance"][OutputCV.CITATIONS.value] = CITATIONS_FILE
     (source / "output.json").write_text(json.dumps(bundle))
     without_key = tmp_path / "without"

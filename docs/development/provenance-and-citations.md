@@ -8,7 +8,7 @@ for recording them in a provider see
 
 | Where                                       | What                                                               |
 | ------------------------------------------- | ------------------------------------------------------------------ |
-| `climate_ref_core.provenance`               | Namespaces and file names (`.vocabulary`), identifiers and portable references (`.identifiers`), the step log (`.steplog`), `ExecutionProvenance` and `lineage` (`.document`) |
+| `climate_ref_core.provenance`               | Namespaces, every `ref:` term by its function, and file names (`.vocabulary`), identifiers and portable references (`.identifiers`), the step log (`.steplog`), `ExecutionProvenance` and `lineage` (`.document`) |
 | `climate_ref_core.software_environment`     | Environment snapshots (`ref_environment.json`), git commits        |
 | `climate_ref_core.citations`                | `citations.bib`: `CitationEntry`, parsing, merging, writing        |
 | `climate_ref_core.diagnostics`              | `build_from_output_bundle` writes both files                       |
@@ -38,9 +38,9 @@ flowchart LR
 
 | File                         | Written                          | Holds                                          |
 | ---------------------------- | -------------------------------- | ---------------------------------------------- |
-| `ref_provenance_steps.jsonl` | During the run, one line per step | The step log (`STEP_LOG`), after the run record |
+| `ref_provenance_steps.jsonl` | During the run, one line per step | The step log (`OutputFile.STEP_LOG`), after the run record |
 | `ref_environment.json`       | During the run, per tool activity | Snapshots of the environments tools ran in (`ENVIRONMENT_FILE`) |
-| `provenance.json`            | When the result is built         | The PROV-JSON document (`PROVENANCE_DOCUMENT`) |
+| `provenance.json`            | When the result is built         | The PROV-JSON document (`OutputFile.PROVENANCE_DOCUMENT`) |
 | `citations.bib`              | When the result is built         | Software, method and tool-reported entries (`CITATIONS_FILE`) |
 
 `ExecutionResult.build_from_output_bundle` writes the last two and names them in `output.json`'s
@@ -62,7 +62,7 @@ as a `ToolActivity` nested in the step (`activities`), with its own `used`, `gen
 such as the transforms ilamb3 runs, each a `ToolActivity` whose `tools` are the REF wrappers that ran.
 REF code that a tool calls back into logs itself with `callback_activity(name, tools=..., settings=...)`:
 inside a tool activity it finds or adds the callback `ref/<name>`, so the runs of one name are one callback
-whose `settings` parameter (`CALLBACK_SETTINGS`) lists their distinct settings and which ends when its last run
+whose `settings` parameter (`Parameter.CALLBACK_SETTINGS`) lists their distinct settings and which ends when its last run
 ends; outside one it records nothing.
 While a callback runs, `calling_activity()` is the tool activity that called it, and
 `note_used(reference, caller=True)` records a file on both, as ILAMB does for a cached file whose data the
@@ -251,7 +251,7 @@ Things the REF names are below `https://climate-ref.org/id/` (`ID_URI`), so one 
 | `hdl:`            | `https://hdl.handle.net/`                                   | CMIP6 and CMIP7 input files with a `tracking_id` handle, without `hdl:` |
 
 `execution_namespaces(run)` gives the three run namespaces; nothing depends on the deployment.
-The others are `SHARED_NAMESPACES`, which every document the REF writes declares, ILAMB's cache records included.
+The others are `Ns.SHARED`, which every document the REF writes declares, ILAMB's cache records included.
 These URIs do not resolve yet; the intent is for them to lead to pages about the execution on the dashboard.
 A chart read (`reader.provenance.for_values`) is `ref-query:activity/query-values`, labelled `ref/query-values`,
 whose digest covers the executions and the query; it uses each execution's files in that run's `ref-entity`
@@ -603,7 +603,7 @@ The documents built on workers stay offline: the handle is only added when a doc
   a replay derives the run UUID, builds `build-result`, and records no commit or environment.
 - `ref_environment.json` is a `MACHINE_SPECIFIC_FILES` entry, left out of the native set even if a glob matches it.
   Paths in `*.jsonl` are sanitised like other text outputs.
-- Files the document is built from belong in `reconstruction_inputs`, as ESMValTool lists `STEP_LOG`, PROV-XML and BibTeX.
+- Files the document is built from belong in `reconstruction_inputs`, as ESMValTool lists `OutputFile.STEP_LOG`, PROV-XML and BibTeX.
 
 ## Extending
 

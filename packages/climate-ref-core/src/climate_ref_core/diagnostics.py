@@ -17,10 +17,11 @@ from climate_ref_core.datasets import ExecutionDatasetCollection, FacetFilter, S
 from climate_ref_core.metric_values import SeriesMetricValue
 from climate_ref_core.metric_values.typing import FileDefinition, SeriesDefinition
 from climate_ref_core.provenance import (
-    FIGURE,
-    RUN_PROVIDER_STEP,
+    ActivityName,
     ActivityRecord,
     ExecutionProvenance,
+    Parameter,
+    Type,
     clear_step_log,
     execute_step,
     input_paths,
@@ -450,7 +451,7 @@ class ExecutionResult:
 def _add_figure_types(provenance: ExecutionProvenance, cmec_output: CMECOutput) -> None:
     """Add the figure type to the figures of the output bundle."""
     for filename in cmec_output.output_filenames((OutputCV.PLOTS.value,)):
-        provenance.add_types(filename, FIGURE)
+        provenance.add_types(filename, Type.FIGURE)
 
 
 def _write_provenance_artefacts(
@@ -911,7 +912,7 @@ class CommandLineDiagnostic(Diagnostic):
             The configuration to run the diagnostic on.
         """
         cmd = list(self.build_cmd(definition))
-        self._run_command(definition, cmd, step_name=RUN_PROVIDER_STEP, used=input_paths(definition))
+        self._run_command(definition, cmd, step_name=ActivityName.RUN_PROVIDER, used=input_paths(definition))
 
     def _run_command(
         self,
@@ -950,7 +951,7 @@ class CommandLineDiagnostic(Diagnostic):
             agent=provider_agent(self.provider),
             track_outputs=self.provenance_tracks_outputs and name is None,
         ) as step:
-            step.parameters["command"] = shlex.join(cmd)
+            step.parameters[Parameter.COMMAND] = shlex.join(cmd)
             step.generated = list(generated)
             if name is None:
                 step.used = list(used)

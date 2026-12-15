@@ -36,13 +36,13 @@ from climate_ref.results.values import select_value_execution_ids
 from climate_ref_core.citations import software_key
 from climate_ref_core.diagnostics import METRIC_BUNDLE_FILENAME, OUTPUT_BUNDLE_FILENAME, SERIES_FILENAME
 from climate_ref_core.provenance import (
-    DATASET_TYPE,
-    DCTERMS,
-    EXECUTION_PREFIX,
-    HANDLE,
-    ID_URI,
-    REF,
-    SOFTWARE,
+    QUERY_URI,
+    ActivityName,
+    Attribute,
+    NamespacePrefix,
+    Ns,
+    Resolver,
+    Type,
     encode_local_name,
     execution_namespaces,
     json_value,
@@ -61,24 +61,6 @@ __all__ = [
     "to_prov_xml",
 ]
 
-_QUERY_VALUES = "query-values"
-"""Name of the activity that reads the values of a chart."""
-
-_QUERY_URI = f"{ID_URI}query/"
-"""Base URI of the namespace of a chart read, which continues with ``<digest>/``."""
-
-_QUERY_PREFIX = "ref-query"
-"""Prefix of the namespace of a chart read."""
-
-_DCTERMS_IDENTIFIER = DCTERMS["identifier"]
-"""Attribute holding the DOIs and handles of input datasets and software agents, as resolvable URLs."""
-
-_DOI_RESOLVER = "https://doi.org/"
-"""Prefix of the DOIs in :data:`_DCTERMS_IDENTIFIER`."""
-
-_HANDLE_RESOLVER = HANDLE.uri
-"""Prefix of the handles in :data:`_DCTERMS_IDENTIFIER`."""
-
 
 def _query_namespace(digest: str) -> Namespace:
     """
@@ -89,7 +71,7 @@ def _query_namespace(digest: str) -> Namespace:
     digest
         The digest of the executions and the query
     """
-    return Namespace(_QUERY_PREFIX, f"{_QUERY_URI}{digest}/")
+    return Namespace(NamespacePrefix.QUERY, f"{QUERY_URI}{digest}/")
 
 
 def _execution_namespace(document: ProvDocument) -> Namespace | None:
@@ -110,7 +92,7 @@ def _execution_namespace(document: ProvDocument) -> Namespace | None:
         (
             ns
             for ns in document.namespaces
-            if ns.prefix == EXECUTION_PREFIX and run_of_namespace(ns.uri) is not None
+            if ns.prefix == NamespacePrefix.EXECUTION and run_of_namespace(ns.uri) is not None
         ),
         None,
     )
@@ -263,10 +245,10 @@ class ProvenanceReader:
         software: dict[str, list[ProvElement]] = {}
         for record in document.get_records(ProvElement):
             identifier = record.identifier
-            if isinstance(record, ProvEntity) and DATASET_TYPE in record.get_attribute(PROV_TYPE):
-                for slug in record.get_attribute(REF["slug"]):
+            if isinstance(record, ProvEntity) and Type.DATASET in record.get_attribute(PROV_TYPE):
+                for slug in record.get_attribute(Attribute.SLUG):
                     datasets.setdefault(str(slug), []).append(record)
-            elif isinstance(record, ProvAgent) and identifier.namespace.uri == SOFTWARE.uri:
+            elif isinstance(record, ProvAgent) and identifier.namespace.uri == Ns.SOFTWARE.uri:
                 software.setdefault(software_key(unquote(identifier.localpart)), []).append(record)
 
         found: list[tuple[list[ProvElement], str]] = []
@@ -277,21 +259,21 @@ class ProvenanceReader:
                 .join(Citation, Citation.id == dataset_citation.c.citation_id)
                 .where(Dataset.slug.in_(datasets), Citation.doi.is_not(None))
             ).all()
-            found += [(datasets[slug], f"{_DOI_RESOLVER}{doi}") for slug, doi in rows]
+            found += [(datasets[slug], f"{Resolver.DOI}{doi}") for slug, doi in rows]
             # An empty handle means looked up and none found
             rows = self.session.execute(
                 select(Dataset.slug, Dataset.handle).where(
                     Dataset.slug.in_(datasets), Dataset.handle.is_not(None), Dataset.handle != ""
                 )
             ).all()
-            found += [(datasets[slug], f"{_HANDLE_RESOLVER}{handle}") for slug, handle in rows]
+            found += [(datasets[slug], f"{Resolver.HANDLE}{handle}") for slug, handle in rows]
         if software:
             rows = self.session.execute(
                 select(Citation.key, Citation.doi).where(
                     Citation.key.in_(software), Citation.doi.is_not(None)
                 )
             ).all()
-            found += [(software[key], f"{_DOI_RESOLVER}{doi}") for key, doi in rows]
+            found += [(software[key], f"{Resolver.DOI}{doi}") for key, doi in rows]
         if not found:
             return document
 
@@ -299,9 +281,9 @@ class ProvenanceReader:
         for records, value in found:
             for record in records:
                 identifiers.setdefault(record.identifier, (record, set()))[1].add(value)
-        document.add_namespace(DCTERMS)
+        document.add_namespace(Ns.DCTERMS)
         for record, values in identifiers.values():
-            record.add_attributes([(_DCTERMS_IDENTIFIER, value) for value in sorted(values)])
+            record.add_attributes([(Attribute.IDENTIFIER, value) for value in sorted(values)])
         return document
 
     def for_execution(self, execution_id: int) -> ProvDocument | None:
@@ -385,8 +367,8 @@ class ProvenanceReader:
         slugs = {
             str(slug)
             for entity in document.get_records(ProvEntity)
-            if DATASET_TYPE in entity.get_attribute(PROV_TYPE)
-            for slug in entity.get_attribute(REF["slug"])
+            if Type.DATASET in entity.get_attribute(PROV_TYPE)
+            for slug in entity.get_attribute(Attribute.SLUG)
         }
         return tuple(sorted(slugs))
 
@@ -459,19 +441,19 @@ class ProvenanceReader:
 
         document = ProvDocument()
         query_ns = _query_namespace(digest)
-        for ns in (REF, SOFTWARE, query_ns):
+        for ns in (Ns.REF, Ns.SOFTWARE, query_ns):
             document.add_namespace(ns)
         retrieved_at = datetime.datetime.now(datetime.UTC).replace(microsecond=0)
         attributes: dict[QualifiedName, Any] = {
-            PROV_TYPE: REF["Query"],
-            PROV_LABEL: ref_label(_QUERY_VALUES),
-            REF["filter"]: _json(query["filter"]),
-            REF["value_type"]: value_type,
-            REF["diagnostic_versions"]: _json({k: sorted(v) for k, v in sorted(versions.items())}),
+            PROV_TYPE: Type.QUERY,
+            PROV_LABEL: ref_label(ActivityName.QUERY_VALUES),
+            Attribute.FILTER: _json(query["filter"]),
+            Attribute.VALUE_TYPE: value_type,
+            Attribute.DIAGNOSTIC_VERSIONS: _json({k: sorted(v) for k, v in sorted(versions.items())}),
         }
         if policy.enabled:
-            attributes[REF["outliers"]] = _json(query["outliers"])
-            attributes[REF["include_unverified"]] = include_unverified
+            attributes[Attribute.OUTLIERS] = _json(query["outliers"])
+            attributes[Attribute.INCLUDE_UNVERIFIED] = include_unverified
 
         unrecorded = []
         used = []
@@ -484,9 +466,11 @@ class ProvenanceReader:
             for filename in (execution.path or METRIC_BUNDLE_FILENAME, SERIES_FILENAME):
                 used.append(_execution_file(run, filename))
         if unrecorded:
-            attributes[REF["unrecorded_executions"]] = _json(unrecorded)
+            attributes[Attribute.UNRECORDED_EXECUTIONS] = _json(unrecorded)
 
-        activity = document.activity(query_ns[f"activity/{_QUERY_VALUES}"], retrieved_at, None, attributes)
+        activity = document.activity(
+            query_ns[f"activity/{ActivityName.QUERY_VALUES}"], retrieved_at, None, attributes
+        )
         software = ref_agent()
         agent = document.agent(software_identifier(software), software_attributes(software))
         document.wasAssociatedWith(activity, agent)

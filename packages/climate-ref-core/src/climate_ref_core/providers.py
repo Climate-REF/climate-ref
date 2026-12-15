@@ -41,12 +41,7 @@ from climate_ref_core.exceptions import (
     InvalidProviderException,
 )
 from climate_ref_core.logging import execution_log_only
-from climate_ref_core.provenance import (
-    CACHE_REFERENCE,
-    package_reference,
-    provider_agent,
-    registry_reference,
-)
+from climate_ref_core.provenance import ReferencePrefix, package_reference, provider_agent, registry_reference
 from climate_ref_core.software_environment import SoftwareEnvironment, conda_environment, python_environment
 
 
@@ -89,7 +84,7 @@ def data_roots() -> dict[str, str]:
     :
         Absolute directories, ending with ``/``, mapped to ``registry:<name>/`` and ``cache:`` references
     """
-    roots = {f"{_cache_root()}/": CACHE_REFERENCE}
+    roots: dict[str, str] = {f"{_cache_root()}/": ReferencePrefix.CACHE}
     for name in sorted(dataset_registry_manager.keys(), reverse=True):
         # Reversed, so that of registries sharing a directory the first name is kept
         directory = dataset_registry_manager[name].abspath  # type: ignore[attr-defined]

@@ -38,9 +38,9 @@ from climate_ref_core.citations import (
 )
 from climate_ref_core.datasets import ExecutionDatasetCollection, SourceDatasetType
 from climate_ref_core.provenance import (
-    HANDLE,
-    RUN_PROVIDER_STEP,
+    ActivityName,
     ExecutionProvenance,
+    Ns,
     copy_records,
     deduplicated,
     encode_local_name,
@@ -91,7 +91,7 @@ _MAIN_LOGS = ("run/main_log.txt", "run/main_log_debug.txt")
 
 _ESMVALTOOL_NAMESPACE = re.compile(r"^https?://(?:www\.)?esmvaltool\.org/(?P<kind>[^/#]+)/?$")
 
-_HANDLE_URIS = frozenset({HANDLE.uri, "http://hdl.handle.net/"})
+_HANDLE_URIS = frozenset({Ns.HANDLE.uri, "http://hdl.handle.net/"})
 """Namespace URIs of handles."""
 
 # Header of the block of package versions ESMValCore logs at the start of a run
@@ -172,9 +172,9 @@ def _global_identifier(identifier: QualifiedName) -> QualifiedName | None:
     """Return a handle identifier as ``hdl:<handle>``, or None if the identifier is not a handle."""
     local = _local(identifier)
     if identifier.namespace.uri in _HANDLE_URIS:
-        return HANDLE[encode_local_name(local)]
+        return Ns.HANDLE[encode_local_name(local)]
     if _esmvaltool_kind(identifier) == "file" and local.startswith("hdl:"):
-        return HANDLE[encode_local_name(local.removeprefix("hdl:"))]
+        return Ns.HANDLE[encode_local_name(local.removeprefix("hdl:"))]
     return None
 
 
@@ -514,7 +514,7 @@ def _esmvaltool_software(
     logged: dict[str, str] = {}
     commits: dict[str, str] = {}
     for step in read_step_log(provenance.output_directory):
-        if step.name != RUN_PROVIDER_STEP:
+        if step.name != ActivityName.RUN_PROVIDER:
             continue
         for record in step.activities:
             if record.name != ESMVALTOOL_RUN:
@@ -611,8 +611,8 @@ def import_esmvaltool_provenance(
         _add_label(provenance, run, ESMVALTOOL_RUN)
         for agent in agents.values():
             provenance.document.wasAssociatedWith(run, agent, provenance.plan)
-        if RUN_PROVIDER_STEP in provenance.steps:
-            provenance.document.wasStartedBy(run, starter=provenance.steps[RUN_PROVIDER_STEP])
+        if ActivityName.RUN_PROVIDER in provenance.steps:
+            provenance.document.wasStartedBy(run, starter=provenance.steps[ActivityName.RUN_PROVIDER])
 
 
 def _read_staged_links(output_directory: Path) -> dict[str, dict[str, str]]:

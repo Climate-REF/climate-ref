@@ -34,16 +34,7 @@ from climate_ref_core.output_files import (
     referenced_output_files,
 )
 from climate_ref_core.paths import safe_path
-from climate_ref_core.provenance import PROVENANCE_DOCUMENT, STEP_LOG, VERSION_PLACEHOLDER
-from climate_ref_core.provenance.vocabulary import (
-    _COMMIT_PLACEHOLDER,
-    _ENVIRONMENT_PLACEHOLDER,
-    _FRAGMENT_PLACEHOLDER,
-    _RUN_FRAGMENT,
-    _RUN_RECORD,
-    _TIME_PLACEHOLDER,
-    _UUID_PLACEHOLDER,
-)
+from climate_ref_core.provenance import OutputFile, Placeholder, RunRecordKey
 from climate_ref_core.software_environment import ENVIRONMENT_FILE
 
 from ._quantise import round_floats
@@ -91,7 +82,7 @@ _REDACTED_PROVENANCE_CONDA_FIELDS: dict[str, str] = {
     "Platform": "<CONDA_PLATFORM>",
 }
 
-DERIVED_OUTPUT_FILES: frozenset[str] = frozenset({PROVENANCE_DOCUMENT, CITATIONS_FILE})
+DERIVED_OUTPUT_FILES: frozenset[str] = frozenset({OutputFile.PROVENANCE_DOCUMENT, CITATIONS_FILE})
 """Files that building the result derives from other outputs, left out of the native set."""
 
 MACHINE_SPECIFIC_FILES: frozenset[str] = frozenset({ENVIRONMENT_FILE})
@@ -99,11 +90,11 @@ MACHINE_SPECIFIC_FILES: frozenset[str] = frozenset({ENVIRONMENT_FILE})
 
 # Step-log fields that change on every run, redacted in baselines
 _REDACTED_STEP_LOG_FIELDS: dict[str, str] = {
-    "started": _TIME_PLACEHOLDER,
-    "ended": _TIME_PLACEHOLDER,
-    "environment": _ENVIRONMENT_PLACEHOLDER,
-    _RUN_RECORD: _UUID_PLACEHOLDER,
-    _RUN_FRAGMENT: _FRAGMENT_PLACEHOLDER,
+    "started": Placeholder.TIME,
+    "ended": Placeholder.TIME,
+    "environment": Placeholder.ENVIRONMENT,
+    RunRecordKey.RUN: Placeholder.UUID,
+    RunRecordKey.OUTPUT_FRAGMENT: Placeholder.OUTPUT_FRAGMENT,
 }
 
 # The output bundle's provenance block, which holds the provenance artefact keys
@@ -193,14 +184,14 @@ def strip_provenance_artefact_keys(bundle: object) -> bool:
 def _redact_version(name_version: str) -> str:
     """Replace the version of a ``name==version`` string with a placeholder."""
     name, separator, _ = name_version.partition("==")
-    return f"{name}=={VERSION_PLACEHOLDER}" if separator else name_version
+    return f"{name}=={Placeholder.VERSION}" if separator else name_version
 
 
 def _redact_step_record(record: dict[str, object]) -> None:
     """Redact the run-specific fields of one step or tool activity of a step log, in place."""
     _redact_fields(record, _REDACTED_STEP_LOG_FIELDS)
     if "ref_version" in record:
-        record["ref_version"] = VERSION_PLACEHOLDER
+        record["ref_version"] = Placeholder.VERSION
     if isinstance(record.get("agent"), str):
         record["agent"] = _redact_version(str(record["agent"]))
     tools = record.get("tools")
@@ -208,7 +199,7 @@ def _redact_step_record(record: dict[str, object]) -> None:
         record["tools"] = [_redact_version(value) if isinstance(value, str) else value for value in tools]
     commits = record.get("commits")
     if isinstance(commits, dict):
-        record["commits"] = dict.fromkeys(commits, _COMMIT_PLACEHOLDER)
+        record["commits"] = dict.fromkeys(commits, Placeholder.COMMIT)
     activities = record.get("activities")
     if isinstance(activities, list):
         for activity in activities:
@@ -223,7 +214,7 @@ def redact_step_log(path: Path) -> None:
     Parameters
     ----------
     path
-        The step log ([STEP_LOG][climate_ref_core.provenance.STEP_LOG]).
+        The step log ([OutputFile.STEP_LOG][climate_ref_core.provenance.OutputFile.STEP_LOG]).
     """
     lines = []
     for line in path.read_text(encoding="utf-8").splitlines():
@@ -398,7 +389,7 @@ def copy_native_outputs(
     files = native_output_files(output_directory, result, reconstruction_inputs)
     for relpath in files:
         copy_output_file(output_directory, destination, ".", relpath)
-        if relpath.as_posix() == STEP_LOG:
+        if relpath.as_posix() == OutputFile.STEP_LOG:
             redact_step_log(destination / relpath)
     return files
 

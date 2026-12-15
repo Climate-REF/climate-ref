@@ -28,12 +28,9 @@ from prov.model import ProvDocument, ProvGeneration, ProvSpecialization, ProvUsa
 
 from climate_ref_core.datasets import DatasetCollection, ExecutionDatasetCollection, SourceDatasetType
 from climate_ref_core.provenance import (
-    ESGF,
-    HANDLE,
-    REF,
-    REGISTRY,
-    SOFTWARE,
+    Attribute,
     ExecutionProvenance,
+    Ns,
     encode_local_name,
     lineage,
     provenance_step,
@@ -216,9 +213,9 @@ def test_staged_files_are_renamed_to_the_input_files(metric_definition):
 
     document = provenance.document.unified()
     entities = {record.identifier for record in document.get_records() if record.identifier is not None}
-    cmip6 = HANDLE["21.14100/tas-1"]
-    obs4mips = ESGF["obs4MIPs.NASA-JPL.AIRS-2-1.mon.ta.gn.v20201110/ta_1.nc"]
-    reference = REGISTRY[
+    cmip6 = Ns.HANDLE["21.14100/tas-1"]
+    obs4mips = Ns.ESGF["obs4MIPs.NASA-JPL.AIRS-2-1.mon.ta.gn.v20201110/ta_1.nc"]
+    reference = Ns.REGISTRY[
         "esmvaltool-reference/esmvaltool-reference.OBS.CERES-EBAF.mon.rlut.Ed4.2/OBS_CERES-EBAF_rlut.nc"
     ]
     assert {cmip6, obs4mips, reference} <= entities
@@ -237,7 +234,7 @@ def test_staged_files_are_renamed_to_the_input_files(metric_definition):
     }
     assert record.get_attribute(PROV_TYPE) == set()
     explained = {record.identifier for record in lineage(document, provenance.id("out.nc")).get_records()}
-    assert {cmip6, ESGF[encode_local_name(frame["instance_id"].iloc[0])]} <= explained
+    assert {cmip6, Ns.ESGF[encode_local_name(frame["instance_id"].iloc[0])]} <= explained
 
 
 def test_rename_esmvaltool_identifiers(metric_definition):
@@ -325,7 +322,7 @@ def test_import_labels_activities_and_associates_the_run_with_the_plan(metric_de
     assert activity.get_attribute(PROV_LABEL) == {"esmvaltool/run"}
     associations = _associations(document)
     # ESMValTool names its run after ESMValCore's version, and ESMValTool's own is unknown
-    esmvalcore, esmvaltool = SOFTWARE["esmvalcore==2.15.0"], SOFTWARE["esmvaltool"]
+    esmvalcore, esmvaltool = Ns.SOFTWARE["esmvalcore==2.15.0"], Ns.SOFTWARE["esmvaltool"]
     assert {(run_id, esmvalcore, provenance.plan), (run_id, esmvaltool, provenance.plan)} <= associations
     assert provenance.credited == {"esmvalcore==2.15.0", "esmvaltool"}
     # Tasks keep ESMValTool's names as labels, and are associated without a plan
@@ -351,7 +348,7 @@ def test_import_labels_activities_and_associates_the_run_with_the_plan(metric_de
 
     # ESMValTool's namespaces whose identifiers are all renamed are not declared, so no prefix collides
     prefixes = json.loads((output / "provenance.json").read_text())["prefix"]
-    assert prefixes["software"] == SOFTWARE.uri
+    assert prefixes["software"] == Ns.SOFTWARE.uri
     assert not {"file", "task", "recipe"} & set(prefixes)
     assert not [prefix for prefix in prefixes if "_" in prefix]
     # Preprocessor settings are attributes named in ESMValTool's namespace
@@ -384,8 +381,8 @@ def test_import_credits_the_logged_tools_and_commits(metric_definition, tmp_path
     }
     document = provenance.document.unified()
     for name_version, commit in (("esmvaltool==2.16.0", "edddf5f"), ("esmvalcore==2.16.1", "3e9a372")):
-        (agent,) = document.get_record(SOFTWARE[name_version])
-        assert agent.get_attribute(REF["git_commit"]) == {commit}
+        (agent,) = document.get_record(Ns.SOFTWARE[name_version])
+        assert agent.get_attribute(Attribute.GIT_COMMIT) == {commit}
     run = provenance.activity_id(ESMVALTOOL_RUN)
     # The logged tool activity and ESMValTool's run are one activity
     assert not document.get_record(provenance.activity_id(f"{ESMVALTOOL_RUN}-2"))
@@ -432,7 +429,7 @@ def test_esmvaltool_kind():
         "https://www.esmvaltool.org/task",
     ):
         assert _esmvaltool_kind(Namespace("t", uri)["x"]) == "task"
-    assert _esmvaltool_kind(SOFTWARE["x"]) is None
+    assert _esmvaltool_kind(Ns.SOFTWARE["x"]) is None
     assert _esmvaltool_kind("file:x") is None
 
 
@@ -491,17 +488,17 @@ def test_future_formats_are_recognised(metric_definition):
     assert {
         run_id,
         task_id,
-        HANDLE["21.14100/in"],
-        HANDLE["21.14100/out"],
-        SOFTWARE["esmvalcore==3.0.0"],
-        SOFTWARE["esmvaltool==3.1.0"],
-        SOFTWARE["iris==3.12"],
+        Ns.HANDLE["21.14100/in"],
+        Ns.HANDLE["21.14100/out"],
+        Ns.SOFTWARE["esmvalcore==3.0.0"],
+        Ns.SOFTWARE["esmvaltool==3.1.0"],
+        Ns.SOFTWARE["iris==3.12"],
         other["0000-0001"],
     } <= identifiers
     assert uuid_ns["11111111-2222-4333-8444-555555555555"] not in identifiers
     associations = _associations(document)
-    assert (run_id, SOFTWARE["esmvaltool==3.1.0"], provenance.plan) in associations
-    assert (task_id, SOFTWARE["esmvalcore==3.0.0"], None) in associations
+    assert (run_id, Ns.SOFTWARE["esmvaltool==3.1.0"], provenance.plan) in associations
+    assert (task_id, Ns.SOFTWARE["esmvalcore==3.0.0"], None) in associations
     # ESMValTool's own labels are kept
     (task_record,) = document.get_record(task_id)
     assert task_record.get_attribute(PROV_LABEL) == {"d/s"}

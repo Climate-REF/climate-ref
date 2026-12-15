@@ -149,20 +149,19 @@ Building and reading documents, for a provider's `build_execution_result()` and 
 | `execution_namespaces`, `ExecutionNamespaces`                 | Function, Class (attrs) | The `ref-execution`, `-activity` and `-entity` namespaces of a run |
 | `run_of_namespace`                                            | Function      | The run UUID of a `ref-execution` namespace URI                      |
 
-Vocabulary and file names:
+Vocabulary and file names, grouped by what they name:
 
-| Symbol                                                                    | Kind      | Description                                                       |
-| ------------------------------------------------------------------------- | --------- | ----------------------------------------------------------------- |
-| `REF`, `PARAMETER`, `DCTERMS`, `SOFTWARE`, `ESGF`, `REGISTRY`, `HANDLE`, `DIAGNOSTIC`, `CACHE`, `PACKAGE` | Namespaces | Terms and identifiers that do not depend on the run |
-| `SHARED_NAMESPACES`                                                       | Constant  | Those namespaces, which every document the REF writes declares    |
-| `ID_URI`, `EXECUTION_PREFIX`                                              | Constants | Base URI of the REF's identifiers; prefix of the `ref-execution` namespace |
-| `FIGURE`                                                                  | Constant  | Type of the figures an output bundle registers                    |
-| `DATASET_TYPE`, `SOFTWARE_ENVIRONMENT`, `SETTINGS`, `CALLBACK`            | Constants | Types of datasets, environments, prepared settings and callbacks  |
-| `ENVIRONMENT_ROLE`, `CITATION_ATTRIBUTE`, `RDF_JSON`                      | Constants | Role of an environment; attribute holding BibTeX; datatype of JSON values |
-| `STEP_LOG`, `PROVENANCE_DOCUMENT`                                         | Constants | File names of the step log and the PROV document                  |
-| `RUN_PROVIDER_STEP`, `CALLBACK_SETTINGS`                                  | Constants | Name of the step that runs a command; parameter listing a callback's settings |
-| `EXECUTION_REFERENCE`, `CACHE_REFERENCE`                                  | Constants | Prefixes of `execution:` and `cache:` references in a step log    |
-| `VERSION_PLACEHOLDER`                                                     | Constant  | Version that regression capture writes over the versions in a step log |
+| Symbol                                   | Kind         | Description                                                                  |
+| ---------------------------------------- | ------------ | ---------------------------------------------------------------------------- |
+| `Ns`                                     | Class        | Namespaces that do not depend on the run, such as `Ns.REF`, and `Ns.SHARED`, which every document declares |
+| `Type`, `Role`, `Attribute`, `Datatype`  | Classes      | Every `ref:` and `dcterms:` term the REF writes, by its function: `Type.FIGURE`, `Role.ENVIRONMENT`, `Attribute.SLUG`, `Datatype.JSON` |
+| `Parameter`                              | StrEnum      | Names of the `ref-param:` parameters that `climate_ref_core` records itself  |
+| `ID_URI`, `EXECUTION_URI`, `QUERY_URI`, `NamespacePrefix` | Constants, StrEnum | Base URIs of the REF's identifiers and of the namespaces of a run or a chart read; prefixes of those namespaces |
+| `ReferencePrefix`                        | StrEnum      | Prefixes of portable references in a step log, such as `cache:` and `execution:` |
+| `Resolver`                               | StrEnum      | Prefixes of the DOI and handle URLs that `Attribute.IDENTIFIER` holds        |
+| `OutputFile`                             | StrEnum      | File names of the step log and the PROV document                             |
+| `ActivityName`, `RunRecordKey`           | StrEnums     | Names of the activities the REF performs itself, such as its steps; keys of the step log's run record |
+| `Placeholder`                            | StrEnum      | Values that regression capture writes over the run-specific values of a step log |
 
 `climate_ref_core.software_environment` (`SoftwareEnvironment`, `conda_environment`, `python_environment`,
 `distribution_commit`, `ENVIRONMENT_FILE`) describes the environments tools run in and the commits of installed software.

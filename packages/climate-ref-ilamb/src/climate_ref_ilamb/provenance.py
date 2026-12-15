@@ -34,17 +34,13 @@ from climate_ref_core.data import resolve_cache_dir
 from climate_ref_core.datasets import ExecutionDatasetCollection, SourceDatasetType
 from climate_ref_core.diagnostics import ExecutionDefinition
 from climate_ref_core.provenance import (
-    CACHE,
-    CACHE_REFERENCE,
-    CALLBACK_SETTINGS,
-    CITATION_ATTRIBUTE,
-    EXECUTION_REFERENCE,
-    PARAMETER,
-    REF,
-    SHARED_NAMESPACES,
+    Attribute,
     ExecutionProvenance,
+    Ns,
     ProvenanceStep,
+    ReferencePrefix,
     ToolActivity,
+    Type,
     attribute_value,
     build_provenance,
     cache_reference,
@@ -114,9 +110,6 @@ _CACHE_PROVENANCE_SUFFIX = ".prov.json"
 
 _REFERENCES_ATTRIBUTE = "references"
 """Global netCDF attribute holding the BibTeX of an ILAMB reference file."""
-
-_SETTINGS_PARAMETER = CALLBACK_SETTINGS
-"""Parameter of a transform's activity that lists the distinct settings it ran with."""
 
 
 @attrs.define
@@ -300,31 +293,31 @@ def write_cache_provenance(  # noqa: PLR0913
     """
     try:
         document = ProvDocument()
-        for namespace in SHARED_NAMESPACES:
+        for namespace in Ns.SHARED:
             document.add_namespace(namespace)
         reference = cache_reference(cache_name, cache_file.name)
         identifier = portable_identifier(reference)
         if identifier is None:  # pragma: no cover
             raise ValueError(f"{reference!r} is not a portable reference")
 
-        file_attributes: list[tuple[Any, Any]] = [(PROV_TYPE, REF["CachedFile"])]
+        file_attributes: list[tuple[Any, Any]] = [(PROV_TYPE, Type.CACHED_FILE)]
         file_attributes += [
-            (PARAMETER[encode_local_name(key)], attribute_value(value))
+            (Ns.PARAMETER[encode_local_name(key)], attribute_value(value))
             for key, value in sorted(attributes.items())
         ]
         source_identifiers = []
         for source in sorted(set(sources)):
             found = _source_identifier(source)
             if found is None:
-                file_attributes.append((REF["source_file"], Path(source).name))
+                file_attributes.append((Attribute.SOURCE_FILE, Path(source).name))
             else:
                 source_identifiers.append(found)
         entity = document.entity(identifier, file_attributes)
         activity = document.activity(
-            CACHE[encode_local_name(f"{cache_name}/{cache_file.name}/activity")],
+            Ns.CACHE[encode_local_name(f"{cache_name}/{cache_file.name}/activity")],
             started,
             utc_now(),
-            {PROV_LABEL: ref_label(transform), REF["transform"]: transform},
+            {PROV_LABEL: ref_label(transform), Attribute.TRANSFORM: transform},
         )
         document.wasGeneratedBy(entity, activity)
         for software in (_wrapper_version(), ilamb3_version()):
@@ -500,7 +493,7 @@ def _output_derivations(
         ``(generated, used)`` pairs for every generated file
     """
     used = _without_cached_sources(activity.used, cached_from or {})
-    files = [path for path in used if not path.startswith(EXECUTION_REFERENCE)]
+    files = [path for path in used if not path.startswith(ReferencePrefix.EXECUTION)]
     models = {path for paths in model_files.values() for path in paths}
     reference = [path for path in files if path not in models]
     # Longest first, so that a source whose name starts with another's is matched as itself
@@ -556,7 +549,7 @@ def _import_cache_provenance(provenance: ExecutionProvenance, reference: str) ->
     :
         Whether a document was imported
     """
-    cache_name, _, filename = reference.removeprefix(CACHE_REFERENCE).partition("/")
+    cache_name, _, filename = reference.removeprefix(ReferencePrefix.CACHE).partition("/")
     # Only plain names, so that a reference cannot point outside the cache
     if not cache_name or not filename or {cache_name, filename} & {".", ".."} or "/" in filename:
         return False
@@ -599,7 +592,7 @@ def _add_cached_files_and_references(
     """Add the provenance of the cached files the activities used, and the BibTeX of the reference files."""
     records = list(iter_activity_records(steps))
     cached = dict.fromkeys(
-        used for record in records for used in record.used if used.startswith(CACHE_REFERENCE)
+        used for record in records for used in record.used if used.startswith(ReferencePrefix.CACHE)
     )
     for reference in cached:
         _import_cache_provenance(provenance, reference)
@@ -613,7 +606,9 @@ def _add_cached_files_and_references(
                 continue
             bibtex = _read_references(used)
             if bibtex is not None:
-                provenance.document.entity(provenance.reference(used), {CITATION_ATTRIBUTE: bibtex})
+                provenance.document.entity(
+                    provenance.reference(used), {Attribute.BIBLIOGRAPHIC_CITATION: bibtex}
+                )
 
 
 def build_ilamb_provenance(definition: ExecutionDefinition) -> ExecutionProvenance | None:
@@ -655,7 +650,7 @@ def reference_citations(provenance: ExecutionProvenance | None) -> list[Citation
                 str(value)
                 for record in provenance.document.get_records()
                 for key, value in record.extra_attributes
-                if key == CITATION_ATTRIBUTE
+                if key == Attribute.BIBLIOGRAPHIC_CITATION
             }
         )
         return merge_citations(entry for text in texts for entry in parse_citations(text, REFERENCE_DATA))

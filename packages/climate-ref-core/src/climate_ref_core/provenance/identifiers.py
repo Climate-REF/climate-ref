@@ -18,25 +18,36 @@ from prov.identifier import Namespace, QualifiedName
 from prov.model import Literal
 
 from climate_ref_core.provenance.vocabulary import (
-    _ACTIVITY_PREFIX,
-    _ENTITY_PREFIX,
-    _ESGF_SOURCE_TYPES,
-    _EXECUTION_URI,
-    _HANDLE_SOURCE_TYPES,
-    _NAMESPACE_REFERENCES,
-    _REF_LABEL_PREFIX,
-    CACHE_REFERENCE,
-    DIAGNOSTIC,
-    EXECUTION_PREFIX,
-    HANDLE,
-    RDF_JSON,
-    REF,
-    SOFTWARE,
-    VERSION_PLACEHOLDER,
+    EXECUTION_URI,
+    Attribute,
+    Datatype,
+    NamespacePrefix,
+    Ns,
+    Placeholder,
+    ReferencePrefix,
 )
 
 if TYPE_CHECKING:
     from climate_ref_core.providers import DiagnosticProvider
+
+_ESGF_SOURCE_TYPES = frozenset({"cmip6", "cmip7", "obs4mips"})
+"""Source types whose datasets are published on ESGF."""
+
+_HANDLE_SOURCE_TYPES = frozenset({"cmip6", "cmip7"})
+"""Source types whose files are identified by their handle."""
+
+_REF_LABEL_PREFIX = "ref/"
+"""Prefix of the labels of the activities the REF performs, such as ``ref/run-provider``."""
+
+_NAMESPACE_REFERENCES: dict[ReferencePrefix, Namespace] = {
+    ReferencePrefix.REGISTRY: Ns.REGISTRY,
+    ReferencePrefix.ESGF: Ns.ESGF,
+    ReferencePrefix.HANDLE: Ns.HANDLE,
+    ReferencePrefix.SOFTWARE: Ns.SOFTWARE,
+    ReferencePrefix.CACHE: Ns.CACHE,
+    ReferencePrefix.PACKAGE: Ns.PACKAGE,
+}
+"""Prefixes of portable references, mapped to the namespaces of their identifiers."""
 
 __all__ = [
     "ExecutionNamespaces",
@@ -109,7 +120,7 @@ def software_identifier(name_version: str) -> QualifiedName:
     name_version
         The software, as ``name==version``
     """
-    return SOFTWARE[encode_local_name(name_version)]
+    return Ns.SOFTWARE[encode_local_name(name_version)]
 
 
 def software_attributes(name_version: str) -> list[tuple[QualifiedName, Any]]:
@@ -124,10 +135,10 @@ def software_attributes(name_version: str) -> list[tuple[QualifiedName, Any]]:
     name, _, version = name_version.partition("==")
     attributes: list[tuple[QualifiedName, Any]] = [
         (PROV_TYPE, PROV["SoftwareAgent"]),
-        (REF["software_name"], name),
+        (Attribute.SOFTWARE_NAME, name),
     ]
-    if version and version != VERSION_PLACEHOLDER:
-        attributes.append((REF["software_version"], version))
+    if version and version != Placeholder.VERSION:
+        attributes.append((Attribute.SOFTWARE_VERSION, version))
     return attributes
 
 
@@ -142,7 +153,7 @@ def json_value(value: Any, *, default: Callable[[Any], Any] = str) -> Literal:
     default
         Converts values JSON cannot hold, as in :func:`json.dumps`
     """
-    return Literal(json.dumps(value, sort_keys=True, default=default), RDF_JSON)
+    return Literal(json.dumps(value, sort_keys=True, default=default), Datatype.JSON)
 
 
 def attribute_value(value: Any) -> Any:
@@ -152,12 +163,12 @@ def attribute_value(value: Any) -> Any:
 
 def _diagnostic_identifier(provider: str, diagnostic: str, version: int | str) -> QualifiedName:
     """Return the identifier of a diagnostic version, ``ref-diagnostic:<provider>/<diagnostic>@<version>``."""
-    return DIAGNOSTIC[f"{encode_local_name(provider)}/{encode_local_name(diagnostic)}@{version}"]
+    return Ns.DIAGNOSTIC[f"{encode_local_name(provider)}/{encode_local_name(diagnostic)}@{version}"]
 
 
 def _derived_run_uuid(output_fragment: str) -> uuid.UUID:
     """Return a run UUID derived from the output fragment, for step logs without a run record."""
-    return uuid.uuid5(uuid.NAMESPACE_URL, f"{_EXECUTION_URI}{output_fragment}")
+    return uuid.uuid5(uuid.NAMESPACE_URL, f"{EXECUTION_URI}{output_fragment}")
 
 
 def _as_uuid(text: object) -> uuid.UUID | None:
@@ -191,19 +202,19 @@ def execution_namespaces(run: uuid.UUID | str) -> ExecutionNamespaces:
     run
         The run UUID
     """
-    base = f"{_EXECUTION_URI}{run}/"
+    base = f"{EXECUTION_URI}{run}/"
     return ExecutionNamespaces(
-        execution=Namespace(EXECUTION_PREFIX, base),
-        activity=Namespace(_ACTIVITY_PREFIX, f"{base}activity/"),
-        entity=Namespace(_ENTITY_PREFIX, f"{base}entity/"),
+        execution=Namespace(NamespacePrefix.EXECUTION, base),
+        activity=Namespace(NamespacePrefix.ACTIVITY, f"{base}activity/"),
+        entity=Namespace(NamespacePrefix.ENTITY, f"{base}entity/"),
     )
 
 
 def run_of_namespace(uri: str) -> str | None:
     """Return the run UUID of a ``ref-execution`` namespace URI, or None if it is not one."""
-    if not uri.startswith(_EXECUTION_URI):
+    if not uri.startswith(EXECUTION_URI):
         return None
-    local = uri.removeprefix(_EXECUTION_URI).rstrip("/")
+    local = uri.removeprefix(EXECUTION_URI).rstrip("/")
     run = _as_uuid(local) if "/" not in local else None
     return str(run) if run is not None else None
 
@@ -242,7 +253,7 @@ def _dataset_reference(source_type: str, slug: str, instance_id: str | None = No
     if (instance_id or slug).partition(".")[0] == "obs4REF":
         source_type = "obs4ref"
     if source_type in _ESGF_SOURCE_TYPES:
-        return f"esgf:{instance_id or slug}"
+        return f"{ReferencePrefix.ESGF}{instance_id or slug}"
     return registry_reference(source_type, slug)
 
 
@@ -257,7 +268,7 @@ def registry_reference(registry: str, key: str = "") -> str:
     key
         The file's key in the registry, or empty for the registry's root
     """
-    return f"registry:{registry}/{key}"
+    return f"{ReferencePrefix.REGISTRY}{registry}/{key}"
 
 
 def cache_reference(cache: str, file: str = "") -> str:
@@ -271,7 +282,7 @@ def cache_reference(cache: str, file: str = "") -> str:
     file
         The file's path in the cache, or empty for the cache's root
     """
-    return f"{CACHE_REFERENCE}{cache}/{file}"
+    return f"{ReferencePrefix.CACHE}{cache}/{file}"
 
 
 def package_reference(name_version: str, file: str = "") -> str:
@@ -285,7 +296,7 @@ def package_reference(name_version: str, file: str = "") -> str:
     file
         The file's path in the package, or empty for the package's root
     """
-    return f"package:{name_version}/{file}"
+    return f"{ReferencePrefix.PACKAGE}{name_version}/{file}"
 
 
 def portable_path(path: str, roots: Mapping[str, str]) -> str | None:
@@ -376,13 +387,13 @@ def _file_identifier(
         The file's ``tracking_id`` from its dataset row, which may be missing
     """
     handle = None
-    if source_type in _HANDLE_SOURCE_TYPES and reference.startswith("esgf:"):
+    if source_type in _HANDLE_SOURCE_TYPES and reference.startswith(ReferencePrefix.ESGF):
         if not isinstance(tracking_id, str) or not tracking_id.strip():
             # Only for rows without one, so that the file is opened only when needed
             tracking_id = _read_tracking_id(path)
         handle = _file_handle(tracking_id)
     if handle:
-        return HANDLE[encode_local_name(handle)]
+        return Ns.HANDLE[encode_local_name(handle)]
     return portable_identifier(f"{reference}/{Path(path).name}")
 
 

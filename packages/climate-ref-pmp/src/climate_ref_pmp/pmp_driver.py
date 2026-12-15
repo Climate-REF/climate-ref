@@ -13,9 +13,9 @@ from climate_ref_core.citations import METHOD, CitationEntry
 from climate_ref_core.datasets import SourceDatasetType
 from climate_ref_core.diagnostics import ExecutionDefinition
 from climate_ref_core.provenance import (
-    REF,
-    VERSION_PLACEHOLDER,
+    Attribute,
     ExecutionProvenance,
+    Placeholder,
     ProvenanceStep,
     build_provenance,
     json_value,
@@ -192,7 +192,7 @@ def _pmp_versions(pmp_provenance: Mapping[str, Any] | None) -> tuple[str | None,
 def _has_version(tools: Sequence[str]) -> bool:
     """Whether the tools name a version of PMP that is not redacted."""
     return any(
-        name == _PMP_SOFTWARE and version and version != VERSION_PLACEHOLDER
+        name == _PMP_SOFTWARE and version and version != Placeholder.VERSION
         for name, _, version in (tool.partition("==") for tool in tools)
     )
 
@@ -235,7 +235,7 @@ def build_pmp_provenance(
         for name_version in sorted(provenance.ran):
             if software_name(name_version) == _PMP_SOFTWARE:
                 provenance.document.agent(
-                    software_identifier(name_version), {REF["dependencies"]: json_value(dependencies)}
+                    software_identifier(name_version), {Attribute.DEPENDENCIES: json_value(dependencies)}
                 )
 
     return build_provenance(definition, prepare=credit_version, extend=extend)

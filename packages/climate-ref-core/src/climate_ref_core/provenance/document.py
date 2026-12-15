@@ -56,25 +56,15 @@ from climate_ref_core.provenance.steplog import (
     read_step_log,
 )
 from climate_ref_core.provenance.vocabulary import (
-    _BUILD_RESULT_STEP,
-    _COMMIT_PLACEHOLDER,
-    _ENVIRONMENT_PLACEHOLDER,
-    _FRAGMENT_PLACEHOLDER,
-    _REBUILD_RESULT_STEP,
-    _RUN_FRAGMENT,
-    _RUN_RECORD,
-    CALLBACK,
-    DATASET_TYPE,
-    DCTERMS,
-    ENVIRONMENT_ROLE,
-    EXECUTION_REFERENCE,
-    PACKAGE,
-    PARAMETER,
-    PROVENANCE_DOCUMENT,
-    REF,
-    SETTINGS,
-    SHARED_NAMESPACES,
-    SOFTWARE_ENVIRONMENT,
+    ActivityName,
+    Attribute,
+    Ns,
+    OutputFile,
+    Placeholder,
+    ReferencePrefix,
+    Role,
+    RunRecordKey,
+    Type,
 )
 from climate_ref_core.software_environment import _DIRTY_SUFFIX, _read_environments
 
@@ -119,13 +109,13 @@ class ExecutionProvenance:
         """The execution's output fragment."""
 
         run = _read_run_record(self.output_directory)
-        self.run_uuid: uuid.UUID = _as_uuid(run.get(_RUN_RECORD)) or _derived_run_uuid(self.fragment)
+        self.run_uuid: uuid.UUID = _as_uuid(run.get(RunRecordKey.RUN)) or _derived_run_uuid(self.fragment)
         """UUID of the run, which scopes the identifiers of the execution."""
 
-        logged = run.get(_RUN_FRAGMENT)
+        logged = run.get(RunRecordKey.OUTPUT_FRAGMENT)
         self.run_fragment: str = (
             logged
-            if isinstance(logged, str) and logged and logged != _FRAGMENT_PLACEHOLDER
+            if isinstance(logged, str) and logged and logged != Placeholder.OUTPUT_FRAGMENT
             else self.fragment
         )
         """The output fragment the run wrote to, which differs from :attr:`fragment` after a reingest."""
@@ -137,7 +127,7 @@ class ExecutionProvenance:
         """The document being built."""
         # Declared first, so that a provider's namespace with the same prefix is the one renamed
         for namespace in (
-            *SHARED_NAMESPACES,
+            *Ns.SHARED,
             self.namespaces.execution,
             self.namespaces.activity,
             self.namespaces.entity,
@@ -159,13 +149,13 @@ class ExecutionProvenance:
         self._environments: dict[str, dict[str, Any]] | None = None
 
         self.execution_attributes: dict[QualifiedName, Any] = {
-            REF["run"]: str(self.run_uuid),
-            REF["output_fragment"]: self.fragment,
-            REF["execution_group"]: definition.key,
-            REF["selectors"]: json_value(
+            Attribute.RUN: str(self.run_uuid),
+            Attribute.OUTPUT_FRAGMENT: self.fragment,
+            Attribute.EXECUTION_GROUP: definition.key,
+            Attribute.SELECTORS: json_value(
                 {source: dict(selector) for source, selector in definition.datasets.selectors.items()}
             ),
-            REF["dataset_hash"]: definition.datasets.hash,
+            Attribute.DATASET_HASH: definition.datasets.hash,
         }
         """Attributes of this execution that every step carries."""
 
@@ -181,7 +171,9 @@ class ExecutionProvenance:
     @property
     def build_step(self) -> str:
         """Name of the build step, ``rebuild-result`` if the run wrote to another output fragment."""
-        return _BUILD_RESULT_STEP if self.run_fragment == self.fragment else _REBUILD_RESULT_STEP
+        return (
+            ActivityName.BUILD_RESULT if self.run_fragment == self.fragment else ActivityName.REBUILD_RESULT
+        )
 
     def id(self, name: str) -> QualifiedName:
         """
@@ -252,8 +244,8 @@ class ExecutionProvenance:
         """
         if path in self.input_files:
             return self.input_files[path]
-        if path.startswith(EXECUTION_REFERENCE):
-            return self.execution_id(path.removeprefix(EXECUTION_REFERENCE))
+        if path.startswith(ReferencePrefix.EXECUTION):
+            return self.execution_id(path.removeprefix(ReferencePrefix.EXECUTION))
         path = self.relative(path)
         identifier = portable_identifier(path)
         return identifier if identifier is not None else self.id(path)
@@ -277,11 +269,11 @@ class ExecutionProvenance:
         if credit:
             self.credited.add(name_version)
         attributes = software_attributes(name_version)
-        if commit and commit != _COMMIT_PLACEHOLDER:
+        if commit and commit != Placeholder.COMMIT:
             dirty = commit.endswith(_DIRTY_SUFFIX)
-            attributes.append((REF["git_commit"], commit.removesuffix(_DIRTY_SUFFIX)))
+            attributes.append((Attribute.GIT_COMMIT, commit.removesuffix(_DIRTY_SUFFIX)))
             if dirty:
-                attributes.append((REF["git_dirty"], True))
+                attributes.append((Attribute.GIT_DIRTY, True))
         agent = self.document.agent(software_identifier(name_version), attributes)
         return agent.identifier
 
@@ -311,10 +303,10 @@ class ExecutionProvenance:
             {
                 PROV_TYPE: PROV["Plan"],
                 PROV_LABEL: f"{provider}/{diagnostic.slug}@{diagnostic.version}",
-                REF["provider"]: provider,
-                REF["diagnostic"]: diagnostic.slug,
-                REF["diagnostic_version"]: diagnostic.version,
-                DCTERMS["title"]: diagnostic.name,
+                Attribute.PROVIDER: provider,
+                Attribute.DIAGNOSTIC: diagnostic.slug,
+                Attribute.DIAGNOSTIC_VERSION: diagnostic.version,
+                Attribute.TITLE: diagnostic.name,
             },
         )
         self.plan = plan.identifier
@@ -325,9 +317,9 @@ class ExecutionProvenance:
             dataset = self.document.collection(
                 found.identifier,
                 [
-                    (PROV_TYPE, DATASET_TYPE),
-                    (REF["source_type"], found.source_type),
-                    (REF["slug"], found.slug),
+                    (PROV_TYPE, Type.DATASET),
+                    (Attribute.SOURCE_TYPE, found.source_type),
+                    (Attribute.SLUG, found.slug),
                 ],
             )
             for path, identifier in found.files.items():
@@ -339,7 +331,7 @@ class ExecutionProvenance:
 
     def add_types(self, path: str, *types: QualifiedName) -> QualifiedName:
         """
-        Add types to a file, such as :data:`FIGURE`.
+        Add types to a file, such as :data:`Type.FIGURE`.
 
         Parameters
         ----------
@@ -371,7 +363,7 @@ class ExecutionProvenance:
         files = [
             identifier
             for reference, identifier in zip(references, used)
-            if not reference.startswith(EXECUTION_REFERENCE) and identifier.namespace != PACKAGE
+            if not reference.startswith(ReferencePrefix.EXECUTION) and identifier.namespace != Ns.PACKAGE
         ]
         sources: dict[str, list[QualifiedName]] = {}
         for generated, source_path in record.derivations:
@@ -413,7 +405,7 @@ class ExecutionProvenance:
 
         for name, values in step.settings.items():
             setting = self.document.entity(
-                self.execution_id(name), [(PROV_TYPE, SETTINGS), *self._parameters(values).items()]
+                self.execution_id(name), [(PROV_TYPE, Type.SETTINGS), *self._parameters(values).items()]
             )
             self.document.wasGeneratedBy(setting, activity)
         self._add_usage(activity, step)
@@ -441,7 +433,7 @@ class ExecutionProvenance:
     def _parameters(self, parameters: Mapping[str, Any]) -> dict[QualifiedName, Any]:
         """Return parameters as ``ref-param:<name>`` attributes, with portable paths."""
         return {
-            PARAMETER[encode_local_name(name)]: attribute_value(_map_strings(value, self.relative))
+            Ns.PARAMETER[encode_local_name(name)]: attribute_value(_map_strings(value, self.relative))
             for name, value in parameters.items()
         }
 
@@ -460,27 +452,27 @@ class ExecutionProvenance:
             Identifier of the environment, or None if ``reference`` is empty, redacted or not portable
         """
         identifier = (
-            portable_identifier(reference) if reference and reference != _ENVIRONMENT_PLACEHOLDER else None
+            portable_identifier(reference) if reference and reference != Placeholder.ENVIRONMENT else None
         )
         if identifier is None:
             return None
         if self._environments is None:
             self._environments = _read_environments(self.output_directory)
         snapshot = self._environments.get(reference) or {}
-        attributes: list[tuple[Any, Any]] = [(PROV_TYPE, SOFTWARE_ENVIRONMENT)]
+        attributes: list[tuple[Any, Any]] = [(PROV_TYPE, Type.SOFTWARE_ENVIRONMENT)]
         found = snapshot.get("packages")
         packages: dict[str, Any] = found if isinstance(found, dict) else {}
         if snapshot:
             attributes += [
-                (REF["platform"], str(snapshot.get("platform", ""))),
-                (REF["python_version"], str(snapshot.get("python", ""))),
-                (REF["package_count"], len(packages)),
-                (REF["packages_sha256"], str(snapshot.get("packages_sha256", ""))),
+                (Attribute.PLATFORM, str(snapshot.get("platform", ""))),
+                (Attribute.PYTHON_VERSION, str(snapshot.get("python", ""))),
+                (Attribute.PACKAGE_COUNT, len(packages)),
+                (Attribute.PACKAGES_SHA256, str(snapshot.get("packages_sha256", ""))),
             ]
             names = snapshot.get("selected") or ()
             selected = {name: str(packages[name]) for name in names if name in packages}
             if selected:
-                attributes.append((REF["packages"], json_value(selected)))
+                attributes.append((Attribute.PACKAGES, json_value(selected)))
         self.document.entity(identifier, attributes)
         return identifier
 
@@ -506,7 +498,7 @@ class ExecutionProvenance:
         """
         attributes: dict[Any, Any] = {PROV_LABEL: record.name, **self._parameters(record.parameters)}
         if callback:
-            attributes[PROV_TYPE] = CALLBACK
+            attributes[PROV_TYPE] = Type.CALLBACK
         activity = self.document.activity(
             self.activity_id(self._unique_activity_name(record.name)),
             _time(record.started),
@@ -516,7 +508,7 @@ class ExecutionProvenance:
         self._associate(activity, record.tools, record.commits, credit=True, plan=self.plan)
         environment = self.environment(record.environment)
         if environment is not None:
-            self.document.used(activity, environment, other_attributes={PROV_ROLE: ENVIRONMENT_ROLE})
+            self.document.used(activity, environment, other_attributes={PROV_ROLE: Role.ENVIRONMENT})
         self._add_usage(activity, record)
         if starter is not None:
             self.document.wasStartedBy(activity, starter=starter)
@@ -527,7 +519,7 @@ class ExecutionProvenance:
 
     def add_logged_steps(self) -> list[ProvenanceStep]:
         """
-        Add every step in the output directory's :data:`STEP_LOG`.
+        Add every step in the output directory's :data:`OutputFile.STEP_LOG`.
 
         Returns
         -------
@@ -596,10 +588,10 @@ class ExecutionProvenance:
             Path of the document relative to the output directory
         """
         self.output_directory.mkdir(parents=True, exist_ok=True)
-        (self.output_directory / PROVENANCE_DOCUMENT).write_text(
+        (self.output_directory / OutputFile.PROVENANCE_DOCUMENT).write_text(
             deduplicated(self.document).serialize(format="json", indent=2), encoding="utf-8"
         )
-        return PROVENANCE_DOCUMENT
+        return OutputFile.PROVENANCE_DOCUMENT
 
 
 def build_provenance(
@@ -696,7 +688,7 @@ _ANCESTOR_EDGES: dict[type[ProvRelation], tuple[int, tuple[int, ...]]] = {
     ProvMembership: (1, (0,)),  # a member is explained by its collection, e.g. a file by its dataset
 }
 
-_CONTEXT_TYPES = frozenset({SOFTWARE_ENVIRONMENT, SETTINGS})
+_CONTEXT_TYPES = frozenset({Type.SOFTWARE_ENVIRONMENT, Type.SETTINGS})
 """Types of used entities that describe how an activity ran rather than what it read."""
 
 

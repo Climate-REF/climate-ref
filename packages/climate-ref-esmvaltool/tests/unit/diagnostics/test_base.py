@@ -27,12 +27,9 @@ from climate_ref_core.metric_values import SeriesMetricValue as SeriesMetricValu
 from climate_ref_core.metric_values.typing import SeriesDefinition
 from climate_ref_core.output_files import PlaceholderMap
 from climate_ref_core.provenance import (
-    ESGF,
-    HANDLE,
-    PROVENANCE_DOCUMENT,
-    SOFTWARE,
-    STEP_LOG,
     ExecutionProvenance,
+    Ns,
+    OutputFile,
     encode_local_name,
     lineage,
     read_step_log,
@@ -870,7 +867,8 @@ def _strings(value):
 
 def _lineage_identifiers(definition: ExecutionDefinition, filename: str) -> set[str]:
     document = ProvDocument.deserialize(
-        content=definition.to_output_path(PROVENANCE_DOCUMENT).read_text(encoding="utf-8"), format="json"
+        content=definition.to_output_path(OutputFile.PROVENANCE_DOCUMENT).read_text(encoding="utf-8"),
+        format="json",
     )
     target = ExecutionProvenance(definition).id(filename)
     return {str(record.identifier) for record in lineage(document, target).get_records() if record.identifier}
@@ -905,7 +903,7 @@ def test_provenance_document(mocker, tmp_path, metric_definition, series_diagnos
     result = series_diagnostic.build_execution_result(definition)
 
     output_bundle = json.loads(result.to_output_path(result.output_bundle_filename).read_text())
-    assert output_bundle[OutputCV.PROVENANCE.value]["prov_document"] == PROVENANCE_DOCUMENT
+    assert output_bundle[OutputCV.PROVENANCE.value]["prov_document"] == OutputFile.PROVENANCE_DOCUMENT
     assert output_bundle[OutputCV.PROVENANCE.value]["citations"] == CITATIONS_FILE
 
     # The citations credit what ran, the provider's paper and the diagnostic's references, but no ESGF data
@@ -942,7 +940,9 @@ def test_provenance_document(mocker, tmp_path, metric_definition, series_diagnos
     assert str(areacella_file) not in explained
     assert str(provenance.id(f"executions/{_SESSION}/plots/diag/script1/out.png")) not in explained
 
-    document = json.loads(definition.to_output_path(PROVENANCE_DOCUMENT).read_text(encoding="utf-8"))
+    document = json.loads(
+        definition.to_output_path(OutputFile.PROVENANCE_DOCUMENT).read_text(encoding="utf-8")
+    )
     # The versions and commits are those of the environment's snapshot
     agents = _assert_run_follows_the_plan(
         definition, document, esmvaltool=_ESMVALTOOL_VERSION, esmvalcore=_RECORDED_VERSION, commits=True
@@ -977,7 +977,7 @@ def test_provenance_document(mocker, tmp_path, metric_definition, series_diagnos
     _assert_staged_renamed(definition, document, paths["staged"], tas_file)
     plot = _lineage_identifiers(definition, f"executions/{_SESSION}/plots/diag/script1/out.png")
     assert str(tas_file) in plot
-    assert str(ESGF[encode_local_name(rows[rows["variable_id"] == "tas"].iloc[0]["instance_id"])]) in plot
+    assert str(Ns.ESGF[encode_local_name(rows[rows["variable_id"] == "tas"].iloc[0]["instance_id"])]) in plot
 
     # No absolute path of the machine leaks into the document
     roots = (str(tmp_path), str(Path.home()), str(definition.output_directory))
@@ -1020,7 +1020,7 @@ def _assert_identifiers_and_types(
     assert "wasInformedBy" not in document
     # No prefix of ESMValTool's renamed namespaces is declared, so none collides with the REF's
     assert not {"file", "task", "recipe"} & set(document["prefix"])
-    assert document["prefix"]["software"] == SOFTWARE.uri
+    assert document["prefix"]["software"] == Ns.SOFTWARE.uri
     assert not [prefix for prefix in document["prefix"] if prefix.startswith("software_")]
     # Only figures are typed: what a file was for follows from the relations, not from a role
     for path, types in (
@@ -1034,7 +1034,7 @@ def _assert_identifiers_and_types(
 
 
 def _step_log(definition: ExecutionDefinition) -> list[dict]:
-    log = definition.to_output_path(STEP_LOG).read_text(encoding="utf-8")
+    log = definition.to_output_path(OutputFile.STEP_LOG).read_text(encoding="utf-8")
     return [json.loads(line) for line in log.splitlines()]
 
 
@@ -1071,8 +1071,8 @@ def _assert_run_follows_the_plan(
     """
     provenance = ExecutionProvenance(definition)
     agents = {
-        ESMVALTOOL: str(SOFTWARE[f"esmvaltool=={esmvaltool}" if esmvaltool else "esmvaltool"]),
-        ESMVALCORE: str(SOFTWARE[f"esmvalcore=={esmvalcore}"]),
+        ESMVALTOOL: str(Ns.SOFTWARE[f"esmvaltool=={esmvaltool}" if esmvaltool else "esmvaltool"]),
+        ESMVALCORE: str(Ns.SOFTWARE[f"esmvalcore=={esmvalcore}"]),
     }
     records = {name: document["agent"][agent] for name, agent in agents.items()}
     for name, record in records.items():
@@ -1119,7 +1119,9 @@ def test_provenance_document_without_a_step_log(metric_definition, series_diagno
     explained = _lineage_identifiers(definition, "series.json")
     assert str(tas_file) in explained
 
-    document = json.loads(definition.to_output_path(PROVENANCE_DOCUMENT).read_text(encoding="utf-8"))
+    document = json.loads(
+        definition.to_output_path(OutputFile.PROVENANCE_DOCUMENT).read_text(encoding="utf-8")
+    )
     _assert_staged_renamed(definition, document, paths["staged"], tas_file)
     # Without logged commits none is claimed, and the versions are those the run's log states
     _assert_run_follows_the_plan(
@@ -1137,7 +1139,9 @@ def test_provenance_document_without_logged_versions(metric_definition, series_d
 
     series_diagnostic.build_execution_result(definition)
 
-    document = json.loads(definition.to_output_path(PROVENANCE_DOCUMENT).read_text(encoding="utf-8"))
+    document = json.loads(
+        definition.to_output_path(OutputFile.PROVENANCE_DOCUMENT).read_text(encoding="utf-8")
+    )
     _assert_run_follows_the_plan(definition, document, esmvaltool=None, esmvalcore=_RECORDED_VERSION)
     assert not [agent for agent in document["agent"] if agent.startswith("software:esmvaltool==")]
     citations = {entry.key: entry for entry in read_citations(definition.to_output_path(CITATIONS_FILE))}
@@ -1172,7 +1176,7 @@ def test_provenance_document_from_a_future_esmvaltool(mocker, tmp_path, metric_d
 
     provenance = ExecutionProvenance(definition)
     tas_file = provenance.input_files[frame[frame["variable_id"] == "tas"].iloc[0]["path"]]
-    assert tas_file == HANDLE[_TAS_HANDLE]
+    assert tas_file == Ns.HANDLE[_TAS_HANDLE]
     explained = _lineage_identifiers(definition, "series.json")
     # The run is the REF's tool activity; tasks keep ESMValTool's UUIDs
     run_id = str(provenance.activity_id(ESMVALTOOL_RUN))
@@ -1181,7 +1185,9 @@ def test_provenance_document_from_a_future_esmvaltool(mocker, tmp_path, metric_d
         assert str(expected) in explained
     assert tasks["diag/script1"] in explained
 
-    document = json.loads(definition.to_output_path(PROVENANCE_DOCUMENT).read_text(encoding="utf-8"))
+    document = json.loads(
+        definition.to_output_path(OutputFile.PROVENANCE_DOCUMENT).read_text(encoding="utf-8")
+    )
     # The versions are those ESMValTool's software agents state;
     # without a snapshot of the environment the run logged no commits, so none are claimed
     _assert_run_follows_the_plan(
@@ -1201,14 +1207,15 @@ def test_provenance_document_from_a_future_esmvaltool(mocker, tmp_path, metric_d
     assert author["prov:type"]["$"] == "prov:Person"
     # No ESMValTool software, file or task identifier is left, and the new namespace is kept
     assert not {"file", "task", "recipe"} & set(document["prefix"])
-    assert document["prefix"]["software"] == SOFTWARE.uri
+    assert document["prefix"]["software"] == Ns.SOFTWARE.uri
     assert document["prefix"]["schema"] == "https://schema.org/"
     assert document["entity"][str(provenance.id("recipe.yml"))]["schema:license"] == "Apache-2.0"
     # No absolute path leaks, and the document is valid RDF
     roots = (str(tmp_path), str(Path.home()))
     assert not [text for text in _strings(document) for root in roots if root in text]
     rdf = ProvDocument.deserialize(
-        content=definition.to_output_path(PROVENANCE_DOCUMENT).read_text(encoding="utf-8"), format="json"
+        content=definition.to_output_path(OutputFile.PROVENANCE_DOCUMENT).read_text(encoding="utf-8"),
+        format="json",
     ).serialize(format="rdf", rdf_format="turtle")
     assert provenance.activity_id(ESMVALTOOL_RUN).uri in rdf
 
@@ -1235,7 +1242,9 @@ def test_provenance_document_staged_where_staging_no_longer_links(metric_definit
     tas_file = provenance.input_files[tas_path]
     explained = _lineage_identifiers(definition, "series.json")
     assert str(tas_file) in explained
-    document = json.loads(definition.to_output_path(PROVENANCE_DOCUMENT).read_text(encoding="utf-8"))
+    document = json.loads(
+        definition.to_output_path(OutputFile.PROVENANCE_DOCUMENT).read_text(encoding="utf-8")
+    )
     _assert_staged_renamed(definition, document, paths["staged"], tas_file)
 
 
@@ -1251,8 +1260,10 @@ def test_provenance_document_with_a_broken_esmvaltool_document(metric_definition
     (failure,) = [r for r in caplog.records if "Could not build the ESMValTool provenance" in r.getMessage()]
     assert failure.levelname == "WARNING"
     output_bundle = json.loads(result.to_output_path(result.output_bundle_filename).read_text())
-    assert output_bundle[OutputCV.PROVENANCE.value]["prov_document"] == PROVENANCE_DOCUMENT
-    document = json.loads(definition.to_output_path(PROVENANCE_DOCUMENT).read_text(encoding="utf-8"))
+    assert output_bundle[OutputCV.PROVENANCE.value]["prov_document"] == OutputFile.PROVENANCE_DOCUMENT
+    document = json.loads(
+        definition.to_output_path(OutputFile.PROVENANCE_DOCUMENT).read_text(encoding="utf-8")
+    )
     provenance = ExecutionProvenance(definition)
     assert str(provenance.activity_id("ref/build-result")) in document["activity"]
     assert str(provenance.activity_id(ESMVALTOOL_RUN)) not in document["activity"]
@@ -1262,7 +1273,7 @@ def test_reconstruction_inputs_keep_the_provenance(metric_definition, series_dia
     """The regression native set keeps ESMValTool's PROV documents and the step log, but not the document."""
     definition = _definition_with_two_activities(metric_definition)
     _write_esmvaltool_run(definition)
-    definition.to_output_path(STEP_LOG).write_text("", encoding="utf-8")
+    definition.to_output_path(OutputFile.STEP_LOG).write_text("", encoding="utf-8")
     series_diagnostic._stabilise_execution_dir(definition)
     result = series_diagnostic.build_execution_result(definition)
 
@@ -1277,8 +1288,8 @@ def test_reconstruction_inputs_keep_the_provenance(metric_definition, series_dia
     assert "executions/recipe/plots/diag/script1/out_provenance.xml" in copied
     assert "executions/recipe/work/diag/script1/out_citation.bibtex" in copied
     assert CITATIONS_FILE not in copied
-    assert STEP_LOG in copied
-    assert PROVENANCE_DOCUMENT not in copied
+    assert OutputFile.STEP_LOG in copied
+    assert OutputFile.PROVENANCE_DOCUMENT not in copied
     # The session name in ESMValTool's documents follows the renamed directory
     xml = (definition.output_directory / "executions/recipe/work/diag/script1/out_provenance.xml").read_text()
     assert _SESSION not in xml

@@ -19,14 +19,11 @@ from climate_ref_core.citations import SOFTWARE as SOFTWARE_KIND
 from climate_ref_core.dataset_registry import dataset_registry_manager
 from climate_ref_core.datasets import SourceDatasetType
 from climate_ref_core.provenance import (
-    PACKAGE,
-    PARAMETER,
-    PROVENANCE_DOCUMENT,
-    REF,
-    REGISTRY,
-    SOFTWARE,
-    STEP_LOG,
+    Attribute,
     ExecutionProvenance,
+    Ns,
+    OutputFile,
+    Parameter,
     ProvenanceStep,
     ToolActivity,
 )
@@ -82,7 +79,7 @@ def _assert_portable(document, *roots):
 
 
 def _logged_steps(definition):
-    lines = definition.to_output_path(STEP_LOG).read_text(encoding="utf-8").splitlines()
+    lines = definition.to_output_path(OutputFile.STEP_LOG).read_text(encoding="utf-8").splitlines()
     records = [json.loads(line) for line in lines]
     return {
         step.name: step
@@ -222,13 +219,15 @@ def test_annual_cycle_metrics_read_data_not_figures(annual_cycle_run):
     climatology = annual_cycle_run["climatology"]
     provenance = annual_cycle_run["provenance"]
     document = json.loads(
-        annual_cycle_run["definition"].to_output_path(PROVENANCE_DOCUMENT).read_text(encoding="utf-8")
+        annual_cycle_run["definition"]
+        .to_output_path(OutputFile.PROVENANCE_DOCUMENT)
+        .read_text(encoding="utf-8")
     )
     metrics_run = _activity(document, "pmp/mean_climate_driver")
     used_by_metrics = {
         usage["prov:entity"] for usage in document["used"].values() if usage["prov:activity"] == metrics_run
     }
-    parameters = str(PACKAGE[f"{AGENT}/params/pmp_param_annualcycle_2-metrics.py"])
+    parameters = str(Ns.PACKAGE[f"{AGENT}/params/pmp_param_annualcycle_2-metrics.py"])
 
     # The driver read the climatology, not the figure PMP drew of it
     assert str(provenance.id(climatology)) in used_by_metrics
@@ -250,7 +249,9 @@ def test_annual_cycle_document(annual_cycle_run, tmp_path):
     reference_files = [
         str(path) for path in definition.datasets[SourceDatasetType.PMPClimatology].datasets["path"]
     ]
-    document = json.loads(definition.to_output_path(PROVENANCE_DOCUMENT).read_text(encoding="utf-8"))
+    document = json.loads(
+        definition.to_output_path(OutputFile.PROVENANCE_DOCUMENT).read_text(encoding="utf-8")
+    )
     provenance = annual_cycle_run["provenance"]
     assert isinstance(provenance, ExecutionProvenance)
     climatology_id = str(provenance.id(climatology))
@@ -277,28 +278,28 @@ def test_annual_cycle_document(annual_cycle_run, tmp_path):
     assert climatology_id in used_by_metrics
     assert str(provenance.id("obs_dict.json")) in used_by_metrics
     # Both drivers ran in the conda environment
-    environment = str(SOFTWARE["conda/pmp-0123abcd"])
+    environment = str(Ns.SOFTWARE["conda/pmp-0123abcd"])
     assert environment in used_by_metrics
     assert json.loads(document["entity"][environment]["ref:packages"]["$"])["pcmdi_metrics"] == "4.2.1"
-    assert str(PACKAGE[f"{AGENT}/params/pmp_param_annualcycle_2-metrics.py"]) in used_by_metrics
+    assert str(Ns.PACKAGE[f"{AGENT}/params/pmp_param_annualcycle_2-metrics.py"]) in used_by_metrics
     for path in reference_files:
         assert str(provenance.reference(path)) in used_by_metrics
         # The climatology of the reference is a dataset of the REF's registry, not ESGF
-        assert provenance.reference(path).namespace == REGISTRY
+        assert provenance.reference(path).namespace == Ns.REGISTRY
         assert _types(document, str(provenance.reference(path))) == set()
     # The climatology PMP computed on the way to the metrics is not typed by its role:
     # that one driver generated it and the other used it says it
     assert _types(document, climatology_id) == set()
 
     # PMP is credited on its driver runs, with the versions of its libraries, and the REF on its steps
-    pmp = str(SOFTWARE["pcmdi_metrics==4.2.1"])
+    pmp = str(Ns.SOFTWARE["pcmdi_metrics==4.2.1"])
     assert _associated(document, metrics_run) == _associated(document, climatology_run) == {pmp}
     assert pmp not in _associated(document, climatology_step) | _associated(document, metrics_step)
     assert "pcmdi_metrics==4.2.1" in provenance.credited
     agent = document["agent"][pmp]
     assert agent["ref:software_name"] == "pcmdi_metrics"
     assert agent["ref:software_version"] == "4.2.1"
-    dependencies = agent[str(REF["dependencies"])]
+    dependencies = agent[str(Attribute.DEPENDENCIES)]
     assert dependencies["type"] == "rdf:JSON"
     assert json.loads(dependencies["$"]) == {"numpy": "2.5.3", "xarray": "2026.7.0"}
 
@@ -385,7 +386,9 @@ def test_annual_cycle_provenance_failure_falls_back(mocker, solved_definition_fa
 
     assert result.successful
     # The default document, without PMP's version
-    document = json.loads(definition.to_output_path(PROVENANCE_DOCUMENT).read_text(encoding="utf-8"))
+    document = json.loads(
+        definition.to_output_path(OutputFile.PROVENANCE_DOCUMENT).read_text(encoding="utf-8")
+    )
     assert "pcmdi_metrics" not in json.dumps(document)
     _activity(document, "ref/build-result")
 
@@ -405,10 +408,12 @@ def test_variability_modes_command_is_portable(
     result = diagnostic.run(definition)
     assert result.successful
 
-    document = json.loads(definition.to_output_path(PROVENANCE_DOCUMENT).read_text(encoding="utf-8"))
+    document = json.loads(
+        definition.to_output_path(OutputFile.PROVENANCE_DOCUMENT).read_text(encoding="utf-8")
+    )
     run = document["activity"][_activity(document, "ref/run-provider")]
     _activity(document, "pmp/variability_modes_driver")
-    command = run[str(PARAMETER["command"])]
+    command = run[str(Ns.PARAMETER[Parameter.COMMAND])]
     assert f"-p package:{AGENT}/params/pmp_param_MoV-ts.py" in command
     assert "--results_dir . " in command
     assert "--modpath esgf:CMIP6." in command
@@ -431,8 +436,12 @@ def test_enso_command_is_portable(mocker, solved_definition_factory, tmp_path):
     provenance = ExecutionProvenance(definition)
     provenance.add_logged_steps()
     provenance.write()
-    document = json.loads(definition.to_output_path(PROVENANCE_DOCUMENT).read_text(encoding="utf-8"))
-    command = document["activity"][str(provenance.steps["run-provider"])][str(PARAMETER["command"])]
+    document = json.loads(
+        definition.to_output_path(OutputFile.PROVENANCE_DOCUMENT).read_text(encoding="utf-8")
+    )
+    command = document["activity"][str(provenance.steps["run-provider"])][
+        str(Ns.PARAMETER[Parameter.COMMAND])
+    ]
     assert command.startswith(f"python package:{AGENT}/drivers/enso_driver.py ")
     assert provenance.document.get_record(provenance.activity_id("pmp/enso_driver"))
     assert command.endswith("--output_directory .")
@@ -490,7 +499,7 @@ def test_pmp_version_falls_back_to_its_own_record(solved_definition_factory, log
         activities=[ToolActivity(name="pmp/mean_climate_driver", tools=logged)],
     )
     definition.output_directory.mkdir(parents=True, exist_ok=True)
-    definition.to_output_path(STEP_LOG).write_text(json.dumps(attrs.asdict(step)) + "\n")
+    definition.to_output_path(OutputFile.STEP_LOG).write_text(json.dumps(attrs.asdict(step)) + "\n")
     cmec_output = CMECOutput.create_template()
     cmec_output["provenance"] = {**cmec_output["provenance"], **PMP_PROVENANCE}
 
@@ -499,6 +508,6 @@ def test_pmp_version_falls_back_to_its_own_record(solved_definition_factory, log
     assert provenance is not None
     version = "3.9.2" if logged == ["pcmdi_metrics==3.9.2"] else "4.2.1"
     assert provenance.credited >= {f"pcmdi_metrics=={version}"}
-    (agent,) = provenance.document.unified().get_record(SOFTWARE[f"pcmdi_metrics=={version}"])
-    (dependencies,) = agent.get_attribute(REF["dependencies"])
+    (agent,) = provenance.document.unified().get_record(Ns.SOFTWARE[f"pcmdi_metrics=={version}"])
+    (dependencies,) = agent.get_attribute(Attribute.DEPENDENCIES)
     assert json.loads(dependencies.value)["numpy"] == "2.5.3"

@@ -37,14 +37,9 @@ from climate_ref_core.dataset_registry import dataset_registry_manager
 from climate_ref_core.datasets import DatasetCollection, ExecutionDatasetCollection, SourceDatasetType
 from climate_ref_core.diagnostics import ExecutionDefinition
 from climate_ref_core.provenance import (
-    CACHE,
-    CITATION_ATTRIBUTE,
-    PARAMETER,
-    PROVENANCE_DOCUMENT,
-    REF,
-    REGISTRY,
-    SOFTWARE,
-    STEP_LOG,
+    Attribute,
+    Ns,
+    OutputFile,
     ProvenanceStep,
     ToolActivity,
     current_step,
@@ -173,7 +168,7 @@ class TestCoarsenSpatialProvenance:
             provenance = build_ilamb_provenance(definition)
             assert provenance is not None
             provenance.write()
-            text = definition.to_output_path(PROVENANCE_DOCUMENT).read_text(encoding="utf-8")
+            text = definition.to_output_path(OutputFile.PROVENANCE_DOCUMENT).read_text(encoding="utf-8")
             _assert_portable(text, tmp_path, Path.home())
             documents[name] = (json.loads(text), provenance, reference)
 
@@ -182,20 +177,20 @@ class TestCoarsenSpatialProvenance:
             cached = str(provenance.reference(reference))
             # The cached file outlives the execution, so the activity that made it is named after the file
             (cache_file,) = cache_dir.glob("*.nc")
-            coarsen = str(CACHE[f"ilamb-coarsened/{cache_file.name}/activity"])
+            coarsen = str(Ns.CACHE[f"ilamb-coarsened/{cache_file.name}/activity"])
             assert document["activity"][coarsen]["prov:label"] == "ref/climate_ref_coarsen_spatial"
-            assert document["activity"][coarsen][str(REF["transform"])] == "climate_ref_coarsen_spatial"
+            assert document["activity"][coarsen][str(Attribute.TRANSFORM)] == "climate_ref_coarsen_spatial"
             coarsenings.add(coarsen)
             # obs4REF data is served from the REF's registry, not ESGF
-            source = str(REGISTRY[f"obs4ref/{OBS_SLUG}/{fine_reference.name}"])
+            source = str(Ns.REGISTRY[f"obs4ref/{OBS_SLUG}/{fine_reference.name}"])
             # It is a cached file, not typed by its role in this execution
             assert document["entity"][cached]["prov:type"]["$"] == "ref:CachedFile"
             # Settings are typed as an execution's parameters are: numbers are JSON
-            resolution = document["entity"][cached][str(PARAMETER["resolution"])]
+            resolution = document["entity"][cached][str(Ns.PARAMETER["resolution"])]
             assert resolution == {"$": "0.5", "type": "rdf:JSON"}
-            assert document["entity"][cached][str(PARAMETER["variable_id"])] == "lai"
+            assert document["entity"][cached][str(Ns.PARAMETER["variable_id"])] == "lai"
             assert (
-                int(document["entity"][cached][str(PARAMETER["cache_version"])]["$"])
+                int(document["entity"][cached][str(Ns.PARAMETER["cache_version"])]["$"])
                 == _CoarsenSpatial._CACHE_VERSION
             )
             # The activity that made it says who wrote it, so it needs no attribution
@@ -226,14 +221,14 @@ class TestCoarsenSpatialProvenance:
             assert {"prov:informed": analysis, "prov:informant": transform} in list(
                 document["wasInformedBy"].values()
             )
-            assert str(SOFTWARE[WRAPPER]) in {
+            assert str(Ns.SOFTWARE[WRAPPER]) in {
                 association["prov:agent"]
                 for association in document["wasAssociatedWith"].values()
                 if association["prov:activity"] == transform
             }
             # The BibTeX of the reference file the analysis used is on its entity
-            assert document["entity"][source][str(CITATION_ATTRIBUTE)] == BIBTEX
-            assert str(SOFTWARE[ILAMB3]) in {
+            assert document["entity"][source][str(Attribute.BIBLIOGRAPHIC_CITATION)] == BIBTEX
+            assert str(Ns.SOFTWARE[ILAMB3]) in {
                 association["prov:agent"]
                 for association in document["wasAssociatedWith"].values()
                 if association["prov:activity"] == coarsen
@@ -273,7 +268,7 @@ class TestCoarsenSpatialProvenance:
         # The transform still ran in the call, but how the cached file was made is unknown
         activities = {record.identifier for record in provenance.document.get_records(ProvActivity)}
         assert provenance.activity_id("ref/climate_ref_coarsen_spatial") in activities
-        assert not any(identifier.namespace == CACHE for identifier in activities)
+        assert not any(identifier.namespace == Ns.CACHE for identifier in activities)
 
     def test_disabled_cache_records_the_transform_only(self, tmp_path, monkeypatch, fine_reference):
         monkeypatch.setenv("REF_DATASET_CACHE_DIR", str(tmp_path / "cache"))
@@ -444,7 +439,7 @@ class TestPreparationAndCall:
 
         with pytest.raises(RuntimeError):
             self._diagnostic().execute(self._definition(tmp_path))
-        assert not (tmp_path / STEP_LOG).exists()
+        assert not (tmp_path / OutputFile.STEP_LOG).exists()
 
 
 class TestResolveReferenceFiles:
@@ -492,13 +487,15 @@ class TestReferenceCitations:
     def test_bibtex_of_the_reference_files(self, tmp_path, fine_reference):
         definition = _definition(tmp_path, "citations", fine_reference)
         provenance = build_ilamb_provenance(definition)
-        provenance.document.entity(provenance.reference("registry:ilamb/a.nc"), {CITATION_ATTRIBUTE: BIBTEX})
         provenance.document.entity(
-            provenance.reference("registry:ilamb/b.nc"), {CITATION_ATTRIBUTE: self.BIBTEX}
+            provenance.reference("registry:ilamb/a.nc"), {Attribute.BIBLIOGRAPHIC_CITATION: BIBTEX}
+        )
+        provenance.document.entity(
+            provenance.reference("registry:ilamb/b.nc"), {Attribute.BIBLIOGRAPHIC_CITATION: self.BIBTEX}
         )
         # The same reference in two files is cited once
         provenance.document.entity(
-            provenance.reference("registry:ilamb/c.nc"), {CITATION_ATTRIBUTE: self.BIBTEX}
+            provenance.reference("registry:ilamb/c.nc"), {Attribute.BIBLIOGRAPHIC_CITATION: self.BIBTEX}
         )
 
         entries = reference_citations(provenance)
@@ -559,7 +556,7 @@ def test_standard_site_document(cmip6_data_catalog, definition_factory, tmp_path
     result = diagnostic.run(definition)
 
     assert result.successful
-    text = definition.to_output_path(PROVENANCE_DOCUMENT).read_text(encoding="utf-8")
+    text = definition.to_output_path(OutputFile.PROVENANCE_DOCUMENT).read_text(encoding="utf-8")
     _assert_portable(text, tmp_path, Path.home(), definition.output_directory)
     document = json.loads(text)
     (analysis,) = [
@@ -574,7 +571,7 @@ def test_standard_site_document(cmip6_data_catalog, definition_factory, tmp_path
     ]
     assert "wasInformedBy" not in document
     used = {usage["prov:entity"] for usage in document["used"].values() if usage["prov:activity"] == analysis}
-    assert str(REGISTRY["ilamb-test/ilamb/test/Site/tas.nc"]) in used
+    assert str(Ns.REGISTRY["ilamb-test/ilamb/test/Site/tas.nc"]) in used
     # The settings the preparation generated, and the REF's environment, in which ilamb3 ran
     assert "ref-execution:ilamb/setup" in used
     assert document["entity"]["ref-execution:ilamb/setup"]["prov:type"]["$"] == "ref:Settings"
@@ -587,7 +584,7 @@ def test_standard_site_document(cmip6_data_catalog, definition_factory, tmp_path
     packages = document["entity"][environment]["ref:packages"]
     assert packages["type"] == "rdf:JSON"
     assert json.loads(packages["$"])["ilamb3"] == ILAMB3.partition("==")[2]
-    assert str(SOFTWARE[ILAMB3]) in {
+    assert str(Ns.SOFTWARE[ILAMB3]) in {
         association["prov:agent"]
         for association in document["wasAssociatedWith"].values()
         if association["prov:activity"] == analysis
@@ -609,7 +606,7 @@ def test_standard_site_document(cmip6_data_catalog, definition_factory, tmp_path
         (association["prov:agent"], association.get("prov:plan"))
         for association in document["wasAssociatedWith"].values()
         if association["prov:activity"] == analysis and "prov:role" not in association
-    } == {(str(SOFTWARE[ILAMB3]), plan)}
+    } == {(str(Ns.SOFTWARE[ILAMB3]), plan)}
 
     citations = {
         entry.index_key: (entry.kind, entry.software_doi)

@@ -15,7 +15,7 @@ from climate_ref.models.dataset import CMIP6Dataset, DatasetFile, Obs4MIPsDatase
 from climate_ref.provider_registry import ProviderRegistry
 from climate_ref.solver import ExecutionSolver
 from climate_ref_core.datasets import SourceDatasetType
-from climate_ref_core.provenance import HANDLE, input_file_identifiers
+from climate_ref_core.provenance import Ns, input_file_identifiers
 from climate_ref_core.serialisation import from_wire, to_wire
 
 CMIP6_DIR = Path("CMIP6") / "ScenarioMIP" / "CSIRO" / "ACCESS-ESM1-5" / "ssp126" / "r1i1p1f1"
@@ -178,4 +178,4 @@ def test_definition_carries_it_to_the_worker(config, db_seeded, tmp_path):
     assert frame["tracking_id"].str.startswith("hdl:").all()
     identifiers = input_file_identifiers(definition.datasets)
     for path, tracking_id in zip(frame["path"], frame["tracking_id"]):
-        assert identifiers[path] == HANDLE[tracking_id.removeprefix("hdl:")]
+        assert identifiers[path] == Ns.HANDLE[tracking_id.removeprefix("hdl:")]

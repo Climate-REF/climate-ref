@@ -26,8 +26,8 @@ from climate_ref_core.diagnostics import (
 )
 from climate_ref_core.metric_values.typing import MetricValueKind, SeriesMetricValue
 from climate_ref_core.provenance import (
-    STEP_LOG,
     ExecutionProvenance,
+    OutputFile,
     ProvenanceStep,
     build_provenance,
     log_provenance_failure,
@@ -163,7 +163,7 @@ class ESMValToolDiagnostic(CommandLineDiagnostic):
         f"executions/{_STABLE_SESSION_NAME}/{_PROVENANCE_GLOB}",
         *(f"executions/{_STABLE_SESSION_NAME}/{glob}" for glob in PROVENANCE_GLOBS),
         *(f"executions/{_STABLE_SESSION_NAME}/{glob}" for glob in CITATION_GLOBS),
-        STEP_LOG,
+        OutputFile.STEP_LOG,
     )
     """Raw provenance that :meth:`build_execution_result` re-scans to rebuild the run's bundles.
 

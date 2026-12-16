@@ -48,6 +48,11 @@ from climate_ref_core.output_files import copy_output_file
 from climate_ref_core.providers import DiagnosticProvider
 from climate_ref_core.solver import Match, NoGroups, Rejection, discover
 
+# Deprecated re-export for providers using the original dataset-selection guide.
+from climate_ref_core.solver import (
+    extract_covered_datasets as extract_covered_datasets,  # noqa: PLC0414
+)
+
 
 @frozen
 class DiagnosticExecution:

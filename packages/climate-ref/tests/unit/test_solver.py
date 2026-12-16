@@ -23,6 +23,7 @@ from climate_ref.solver import (
     SolveFilterOptions,
     apply_dataset_filters,
     check_provider_health,
+    extract_covered_datasets,
     matches_filter,
     solve_executions,
     solve_required_executions,
@@ -38,7 +39,6 @@ from climate_ref_core.datasets import SourceDatasetType
 from climate_ref_core.diagnostics import DataRequirement, FacetFilter
 from climate_ref_core.exceptions import InvalidDiagnosticException, InvalidExecutorException
 from climate_ref_core.matching import catalog_for_requirement, union_with_fallbacks
-from climate_ref_core.solver import extract_covered_datasets
 
 
 @pytest.fixture

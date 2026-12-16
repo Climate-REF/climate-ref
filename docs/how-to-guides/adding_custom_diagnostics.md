@@ -332,43 +332,59 @@ ref providers setup --validate-only
 
 ## 6. Write basic tests
 
-Add unit tests under `packages/climate-ref-myprovider/tests/` to verify the data requirements and execution logic of your diagnostics.
-
-An example test to check that the data requirements are correct might look like this:
+You can check which datasets a diagnostic would use with just `climate-ref-core`.
+Build a small catalog in memory or load a saved catalog with `Catalog.load(path)`.
+This test checks that the diagnostic defined above selects temperature and skips precipitation.
 
 ```python
 import pandas as pd
 from climate_ref_myprovider import GlobalMeanTimeseries
-from climate_ref_myprovider import provider as myprovider_provider
 
-from climate_ref.solver import solve_executions
-from climate_ref_core.datasets import SourceDatasetType
+from climate_ref_core.catalog import Catalog
+from climate_ref_core.solver import Match, collect
 
 
-def test_expected_executions():
-    diagnostic = GlobalMeanTimeseries()
-    data_catalog = {
-        SourceDatasetType.CMIP6: pd.DataFrame(
-            [
-                ["ts", "ACCESS-ESM1-5", "historical", "r1i1p1f1", "mon", "gn"],
-                ["ts", "ACCESS-ESM1-5", "ssp119", "r1i1p1f1", "mon", "gn"],
-                ["ts", "ACCESS-ESM1-5", "historical", "r2i1p1f1", "mon", "gn"],
-                ["pr", "ACCESS-ESM1-5", "historical", "r1i1p1f1", "mon", "gn"],
-            ],
-            columns=("variable_id", "source_id", "experiment_id", "member_id", "frequency", "grid_label"),
-        ),
-    }
-    executions = list(solve_executions(data_catalog, diagnostic, provider=myprovider_provider))
-    assert len(executions) == 3
-
-    # ts
-    assert executions[0].datasets[SourceDatasetType.CMIP6].selector == (
-        ("experiment_id", "historical"),
-        ("member_id", "r1i1p1f1"),
-        ("source_id", "ACCESS-ESM1-5"),
-        ("variable_id", "ts"),
+def test_expected_groups():
+    rows = pd.DataFrame(
+        {
+            "instance_id": ["tas.v1", "pr.v1"],
+            "variable_id": ["tas", "pr"],
+            "source_id": "ACCESS-ESM1-5",
+            "experiment_id": "historical",
+            "variant_label": "r1i1p1f1",
+            "grid_label": "gn",
+            "start_time": pd.Timestamp("2000-01-01"),
+            "end_time": pd.Timestamp("2000-12-31"),
+        }
     )
+    catalog = Catalog.from_frames({"cmip6": rows})
+    (match,) = collect(catalog, GlobalMeanTimeseries())
+    assert isinstance(match, Match)
+    assert match.datasets["cmip6"].selector_dict()["variable_id"] == "tas"
 ```
+
+For larger catalogs, iterate over `discover(catalog, diagnostic)`.
+It yields the same results as `collect` in the same order.
+Each alternative in the diagnostic's requirements is numbered from zero.
+
+- A `Match` contains the selected catalog for one possible execution.
+- A `NoGroups` result identifies a missing source, empty catalog, filter with no matches,
+  or rows with no usable grouping keys.
+- A `Rejection` identifies the group, constraint and reason. Check `remaining` to see how
+  many rows survived that constraint. For example, `RequireFacets` can reject one ensemble
+  member and still produce a match for the others.
+
+Only the groups reached by the iterator have been checked.
+Discovery does not run the diagnostic or check execution history.
+
+### Adding explanations to a constraint
+
+Existing constraints can keep their `apply(group, data_catalog)` method.
+If it returns an empty frame, discovery reports `constraint_not_satisfied`.
+To add detail, inherit from `ExplainingConstraint` and move the operation to
+`apply_with_reasons(group, data_catalog)`. Return a `ConstraintResult` with the surviving
+frame and a tuple of `ConstraintFailure` objects. The inherited `apply` method returns
+the frame for existing callers. See `RequireFacets` for an example.
 
 We also recommend pinning each diagnostic to a **regression baseline** so that an
 unintended change in its output is caught in CI.

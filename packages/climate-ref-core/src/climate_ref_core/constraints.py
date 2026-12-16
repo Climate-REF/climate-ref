@@ -3,6 +3,7 @@ Dataset selection constraints
 """
 
 import re
+from abc import ABC, abstractmethod
 from collections import defaultdict
 from collections.abc import Mapping
 from functools import total_ordering
@@ -14,6 +15,7 @@ from attrs import field, frozen
 from loguru import logger
 
 from climate_ref_core.datasets import SourceDatasetType, select_latest_version
+from climate_ref_core.source_types import Selector
 
 
 @runtime_checkable
@@ -39,7 +41,7 @@ class GroupConstraint(Protocol):
         A new group of datasets should be returned if modifications are required,
         and the input group should not be modified. If no modifications are required,
         return the input group unchanged.
-        If this operation fails, a ConstraintNotSatisfied exception should be raised.
+        Return an empty frame when no rows satisfy the constraint.
 
         Parameters
         ----------
@@ -48,17 +50,44 @@ class GroupConstraint(Protocol):
         data_catalog
             The data catalog of datasets
 
-        Raises
-        ------
-        ConstraintNotSatisfied
-            The operation was not successful
-
         Returns
         -------
         :
             The updated group of datasets
         """
         ...
+
+
+@frozen
+class ConstraintFailure:
+    """Evidence for one rejected subgroup, relative to the original group selector."""
+
+    code: str
+    selector: Selector = ()
+    details: dict[str, object] = field(factory=dict)
+
+
+@frozen
+class ConstraintResult:
+    """Rows to pass to the next constraint and reasons for any rejections."""
+
+    remaining: pd.DataFrame
+    reasons: tuple[ConstraintFailure, ...] = ()
+
+
+class ExplainingConstraint(ABC):
+    """Implement one operation for discovery and callers that only need a frame."""
+
+    __slots__ = ()
+
+    @abstractmethod
+    def apply_with_reasons(self, group: pd.DataFrame, data_catalog: pd.DataFrame) -> ConstraintResult:
+        """Return surviving rows and any failures without mutating the input."""
+        ...
+
+    def apply(self, group: pd.DataFrame, data_catalog: pd.DataFrame) -> pd.DataFrame:
+        """Keep the original GroupConstraint interface for direct callers."""
+        return self.apply_with_reasons(group, data_catalog).remaining
 
 
 def apply_constraint(
@@ -114,7 +143,7 @@ def _to_tuple_dict(value: dict[str, str | tuple[str, ...]]) -> dict[str, tuple[s
 
 
 @frozen
-class RequireFacets:
+class RequireFacets(ExplainingConstraint):
     """
     A constraint that requires datasets to have certain facet values.
     """
@@ -140,33 +169,29 @@ class RequireFacets:
     provide all required variables.
     """
 
-    def apply(self, group: pd.DataFrame, data_catalog: pd.DataFrame) -> pd.DataFrame:
-        """
-        Filter out groups of datasets that do not provide the required facets
-        """
-        op = all if self.operator == "all" else any
-        select = pd.Series(True, index=group.index)
-        groups = [group] if not self.group_by else (g[1] for g in group.groupby(list(self.group_by)))
-        for subgroup in groups:
-            if not op(value in subgroup[self.dimension].values for value in self.required_facets):
-                if self.operator == "all":
-                    missing_values = [
-                        f"'{value}'"
-                        for value in self.required_facets
-                        if value not in subgroup[self.dimension].values
-                    ]
-                    logger.debug(
-                        f"Constraint {self} not satisfied because required facet values "
-                        f"{', '.join(missing_values)} not found for group "
-                        f"{', '.join(sorted(subgroup['path']))}"
-                    )
-                else:
-                    logger.debug(
-                        f"Constraint {self} not satisfied because none of the required facet values "
-                        f"were found for group {', '.join(sorted(subgroup['path']))}"
-                    )
-                select.loc[subgroup.index] = False
-        return group[select]
+    def apply_with_reasons(self, group: pd.DataFrame, data_catalog: pd.DataFrame) -> ConstraintResult:
+        """Report missing facet values even when other subgroups survive."""
+        # A subgroup can share row labels with another after a constraint adds files.
+        rows = group if group.index.is_unique else group.reset_index(drop=True)
+        select = pd.Series(True, index=rows.index)
+        reasons = []
+        groups = rows.groupby(list(self.group_by), observed=True) if self.group_by else [((), rows)]
+        for key, subgroup in groups:
+            available = subgroup[self.dimension].values
+            missing = tuple(value for value in self.required_facets if value not in available)
+            satisfied = not missing if self.operator == "all" else len(missing) < len(self.required_facets)
+            if satisfied:
+                continue
+            selector = tuple(zip(self.group_by or (), map(str, key), strict=True))
+            reasons.append(
+                ConstraintFailure(
+                    "missing_facets",
+                    selector,
+                    {"dimension": self.dimension, "operator": self.operator, "missing": missing},
+                )
+            )
+            select.loc[subgroup.index] = False
+        return ConstraintResult(group.iloc[select.to_numpy()] if reasons else group, tuple(reasons))
 
 
 @frozen

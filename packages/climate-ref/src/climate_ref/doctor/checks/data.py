@@ -21,15 +21,12 @@ from climate_ref.doctor.context import DoctorContext
 from climate_ref.doctor.findings import Finding, Severity
 from climate_ref.doctor.registry import check
 from climate_ref.solver import (
-    as_frame,
-    catalog_for_requirement,
-    extract_covered_datasets,
     solve_executions,
-    union_with_fallbacks,
 )
 from climate_ref.text import pluralise
 from climate_ref_core.diagnostics import Diagnostic
 from climate_ref_core.exceptions import InvalidDiagnosticException
+from climate_ref_core.matching import as_frame, catalog_for_requirement, union_with_fallbacks
 from climate_ref_core.providers import DiagnosticProvider
 from climate_ref_core.reference_data import (
     ESGF_OBS4MIPS,
@@ -37,6 +34,7 @@ from climate_ref_core.reference_data import (
     collect_required_reference_data,
     source_ids_by_registry,
 )
+from climate_ref_core.solver import extract_covered_datasets
 from climate_ref_core.source_types import SourceDatasetType
 from climate_ref_core.summary import normalize_requirement_sets, summarize_provider
 

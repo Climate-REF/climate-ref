@@ -21,15 +21,11 @@ from climate_ref.solver import (
     DiagnosticExecution,
     ExecutionSolver,
     SolveFilterOptions,
-    _solve_from_data_requirements,
     apply_dataset_filters,
-    catalog_for_requirement,
     check_provider_health,
-    extract_covered_datasets,
     matches_filter,
     solve_executions,
     solve_required_executions,
-    union_with_fallbacks,
 )
 from climate_ref_core.constraints import (
     AddParentDataset,
@@ -41,6 +37,8 @@ from climate_ref_core.constraints import (
 from climate_ref_core.datasets import SourceDatasetType
 from climate_ref_core.diagnostics import DataRequirement, FacetFilter
 from climate_ref_core.exceptions import InvalidDiagnosticException, InvalidExecutorException
+from climate_ref_core.matching import catalog_for_requirement, union_with_fallbacks
+from climate_ref_core.solver import extract_covered_datasets
 
 
 @pytest.fixture
@@ -2070,9 +2068,8 @@ class TestObs4REFFallback:
         merged = union_with_fallbacks(obs4mips, [obs4ref], SourceDatasetType.obs4MIPs)
 
         # A reload would go back to the obs4MIPs adapter alone and drop B.
-        assert isinstance(merged, DataCatalog)
-        assert merged.adapter is None
-        assert merged.to_frame()["source_id"].tolist() == ["A", "B"]
+        assert isinstance(merged, pd.DataFrame)
+        assert merged["source_id"].tolist() == ["A", "B"]
 
     def test_added_rows_group_as_obs4mips(self):
         # pmp/enso groups its reference data by activity_id, so a second value splits it in two.
@@ -2182,11 +2179,8 @@ class TestDeclaredFallbacks:
         # An ordinary registry-only deployment ingests nothing under the primary type.
         catalogs = {self.FALLBACK: self._frame("pmp-climatology", ["A", "B"])}
 
-        executions = list(
-            _solve_from_data_requirements(
-                catalogs, mock_diagnostic, [self._requirement((self.FALLBACK,))], provider
-            )
-        )
+        mock_diagnostic.data_requirements = (self._requirement((self.FALLBACK,)),)
+        executions = list(solve_executions(catalogs, mock_diagnostic, provider))
 
         # The data is delivered under the primary type whichever collection supplied it.
         assert len(executions) == 1

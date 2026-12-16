@@ -173,7 +173,7 @@ class RequireFacets(ExplainingConstraint):
         """Report missing facet values even when other subgroups survive."""
         # A subgroup can share row labels with another after a constraint adds files.
         rows = group if group.index.is_unique else group.reset_index(drop=True)
-        select = pd.Series(True, index=rows.index)
+        select = None
         reasons = []
         groups = rows.groupby(list(self.group_by), observed=True) if self.group_by else [((), rows)]
         for key, subgroup in groups:
@@ -190,8 +190,10 @@ class RequireFacets(ExplainingConstraint):
                     {"dimension": self.dimension, "operator": self.operator, "missing": missing},
                 )
             )
+            if select is None:
+                select = pd.Series(True, index=rows.index)
             select.loc[subgroup.index] = False
-        return ConstraintResult(group.iloc[select.to_numpy()] if reasons else group, tuple(reasons))
+        return ConstraintResult(group if select is None else group.iloc[select.to_numpy()], tuple(reasons))
 
 
 @frozen

@@ -101,8 +101,12 @@ def _validate_requirement_columns(
 def _evaluate(constraint: GroupConstraint, group: pd.DataFrame, frame: pd.DataFrame) -> ConstraintResult:
     """Use an explanation when offered, otherwise run the original operation exactly once."""
     if isinstance(constraint, ExplainingConstraint):
-        return constraint.apply_with_reasons(group, frame)
-    return ConstraintResult(constraint.apply(group, frame))
+        result = constraint.apply_with_reasons(group, frame)
+    else:
+        result = ConstraintResult(constraint.apply(group, frame))
+    if result.remaining.empty and not result.reasons:
+        return ConstraintResult(result.remaining, (ConstraintFailure("constraint_not_satisfied"),))
+    return result
 
 
 def _groups(source: Source, requirement: DataRequirement, alternative: int) -> Iterator[_GroupEvent]:
@@ -134,10 +138,7 @@ def _groups(source: Source, requirement: DataRequirement, alternative: int) -> I
         for constraint in requirement.constraints or ():
             result = _evaluate(constraint, group, frame)
             group = result.remaining
-            reasons = result.reasons
-            if group.empty and not reasons:
-                reasons = (ConstraintFailure("constraint_not_satisfied"),)
-            for reason in reasons:
+            for reason in result.reasons:
                 yield Rejection(alternative, kind, selector, type(constraint).__name__, reason, len(group))
             if group.empty:
                 break
@@ -154,7 +155,7 @@ def extract_covered_datasets(
     data_catalog: Source, requirement: DataRequirement
 ) -> dict[Selector, pd.DataFrame]:
     """Return the passing groups for a single requirement."""
-    return {group[0]: group[1] for group in _groups(data_catalog, requirement, 0) if isinstance(group, tuple)}
+    return dict(event for event in _groups(data_catalog, requirement, 0) if isinstance(event, tuple))
 
 
 @frozen

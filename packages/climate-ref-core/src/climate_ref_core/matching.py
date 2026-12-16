@@ -153,10 +153,9 @@ def catalog_for_requirement(
         for source_type in requirement.fallback_source_types
         if source_type in data_catalog
     ]
-    if requirement.source_type not in data_catalog and not fallbacks:
-        return None
-
-    primary = data_catalog.get(requirement.source_type, pd.DataFrame())
+    primary = data_catalog.get(requirement.source_type)
     if not fallbacks:
         return primary
+    if primary is None:
+        primary = pd.DataFrame()
     return union_with_fallbacks(primary, fallbacks, requirement.source_type)

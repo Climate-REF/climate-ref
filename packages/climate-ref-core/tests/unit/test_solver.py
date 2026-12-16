@@ -199,3 +199,51 @@ def test_facet_evidence_with_duplicate_labels_preserves_the_valid_member():
     result = facets.apply_with_reasons(rows, rows)
     pd.testing.assert_frame_equal(result.remaining, rows.iloc[:1])
     assert result.reasons[0].selector == (("member", "2"),)
+
+
+@pytest.mark.parametrize(
+    ("filters", "group_by", "error"),
+    [
+        ((FacetFilter({"calendar": "standard"}),), None, "filters on columns"),
+        ((), ("calendar",), "groups by columns"),
+    ],
+)
+def test_pending_columns_cannot_define_groups(filters, group_by, error):
+    class Pending:
+        columns_requiring_finalisation = frozenset({"calendar"})
+
+        def to_frame(self):
+            pytest.fail("invalid requirements must fail before loading metadata")
+
+    diag = diagnostic(requirement(filters=filters, group_by=group_by))
+    with pytest.raises(ValueError, match=error):
+        collect(Catalog({CMIP6: Pending()}), diag)
+
+
+def test_standalone_fallback_retains_provenance_and_uses_primary_selector():
+    rows = frame("A").assign(activity_id="obs4REF", instance_id="obs4REF.obs4REF.INST.A.mon.ts.gn.v1")
+    catalog = Catalog.from_frames({SourceDatasetType.obs4REF: rows})
+    req = DataRequirement(
+        source_type=OBS,
+        filters=(),
+        group_by=("activity_id",),
+        fallback_source_types=(SourceDatasetType.obs4REF,),
+    )
+    (match,) = collect(catalog, diagnostic(req))
+    assert match.datasets[OBS].selector_dict() == {"activity_id": "obs4MIPs"}
+    assert match.datasets[OBS].datasets.instance_id.tolist() == rows.instance_id.tolist()
+    assert catalog[SourceDatasetType.obs4REF].datasets.activity_id.tolist() == ["obs4REF"]
+
+
+@pytest.mark.parametrize(
+    ("requirements", "error"),
+    [
+        ((), ValueError),
+        ((None,), TypeError),
+        ((requirement(), (requirement(),)), TypeError),
+        (((requirement(),), requirement()), TypeError),
+    ],
+)
+def test_malformed_diagnostic_is_not_a_missing_group(requirements, error):
+    with pytest.raises(error):
+        collect(Catalog.from_frames({CMIP6: frame("A")}), diagnostic(*requirements))

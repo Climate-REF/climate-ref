@@ -365,6 +365,8 @@ The steps required are the following:
    A valid "bump_rule" will need to be specified.
    By default the workflow waits until CI, the integration tests and packaging have passed
    on the current HEAD of main, so it can be triggered straight after the last merge.
+   The bump starts the integration suite if this commit has no scheduled or manual run.
+   If the latest integration run failed or was cancelled, rerun it before retrying the bump.
    If another commit is pushed to main while it waits, the bump is aborted and must be triggered again.
    Tick "skip_ci_gate" to bump immediately without waiting.
    The bump then triggers a draft release.

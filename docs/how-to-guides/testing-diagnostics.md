@@ -408,6 +408,10 @@ uv run pytest --slow \
 
 ### Diagnosing integration test failures
 
+The full integration suite runs weekly on Saturday at 15:02 UTC.
+To test a branch between scheduled runs, dispatch **CI Integration Tests** from GitHub Actions.
+The version bump also requests a run if the release commit has none.
+
 The integration workflow runs one xdist worker per job.
 The pytest controller samples memory once a second and at test boundaries.
 It logs progress every minute and warns when the runner reaches 85% of its memory limit.
@@ -421,6 +425,15 @@ and its descendants, which can count shared pages more than once.
 Both include memory already in use when the test started and can miss short spikes.
 An increase in `events.oom_kill` means the kernel killed a process in the cgroup during that interval.
 It does not identify the victim. A worker crash alone is insufficient evidence of an OOM.
+
+`written_bytes` measures block writes across the runner cgroup during a test.
+It is null when the runner does not expose usable cgroup v2 I/O counters.
+Delayed writeback can shift writes into a later test. NFS traffic does not count as local disk writes.
+
+The ESMValTool test-case job uses one 20 GiB Dask worker on a 40 GiB runner.
+It sets `DASK_TEMPORARY_DIRECTORY` to a private directory on the runner's NFS share
+and removes it when the test step exits. Only Dask scratch moves there.
+Pytest keeps failed outputs in the workspace for artifact upload.
 
 To reproduce the CI settings on Linux, run
 

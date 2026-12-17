@@ -22,9 +22,9 @@ jobs:
         run: |
           set -euo pipefail
           sha=$(gh api "repos/$GH_REPO/commits/main" --jq .sha)
-          run=$(gh run list --workflow ci-integration.yaml --branch main --commit "$sha" \
-            --limit 1 --json conclusion --jq '.[0] // empty')
-          if [[ -z "$run" || $(jq -r .conclusion <<<"$run") == cancelled ]]; then
+          result=$(gh run list --workflow ci-integration.yaml --branch main --commit "$sha" \
+            --limit 1 --json conclusion --jq 'if length == 0 then "missing" else .[0].conclusion // "pending" end')
+          if [[ "$result" == missing || "$result" == cancelled ]]; then
             gh workflow run ci-integration.yaml --ref main -f nightly=true
           else
             echo "Integration tests already requested for $sha."

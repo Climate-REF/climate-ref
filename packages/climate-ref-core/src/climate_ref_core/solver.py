@@ -143,11 +143,14 @@ def _iter_groups(source: Source, requirement: DataRequirement, alternative: int)
         for constraint in requirement.constraints or ():
             result = _evaluate(constraint, group, frame)
             group = result.remaining
-            for reason in result.reasons:
-                yield Rejection(alternative, kind, selector, type(constraint).__name__, reason, len(group))
-            # An expanding constraint can introduce files with pending metadata.
+            reasons = result.reasons
+            # A related file may leave the catalog scope once its metadata is known.
             if adapter is not None and not group.empty:
                 group = adapter.finalise(group)
+                if group.empty:
+                    reasons = (*reasons, ConstraintFailure("filtered_out"))
+            for reason in reasons:
+                yield Rejection(alternative, kind, selector, type(constraint).__name__, reason, len(group))
             if group.empty:
                 break
         else:

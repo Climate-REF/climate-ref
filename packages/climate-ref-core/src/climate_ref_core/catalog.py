@@ -40,7 +40,7 @@ def finalise_selection(
     """Keep parsed metadata while aligning the selected files with a reloaded catalog."""
     selected = source.finalise(subset)
     refreshed = source.to_frame()
-    if refreshed is frame:
+    if refreshed is frame or selected.empty:
         return refreshed, selected
 
     # Updating a dataset can change the database sort order. Parent and supplementary

@@ -6,7 +6,7 @@ from typing import Literal
 import pandas as pd
 from attrs import frozen
 
-from climate_ref_core.catalog import Catalog, CatalogSource, DatasetCollection
+from climate_ref_core.catalog import Catalog, CatalogSource, DatasetCollection, finalise_selection
 from climate_ref_core.constraints import (
     ConstraintFailure,
     ConstraintResult,
@@ -131,8 +131,7 @@ def _iter_groups(source: Source, requirement: DataRequirement, alternative: int)
 
     # Keep the scoped source available for parent and supplementary lookups.
     if adapter is not None:
-        subset = adapter.finalise(subset)
-        frame = adapter.to_frame()
+        frame, subset = finalise_selection(adapter, frame, subset)
 
     keys = requirement.group_by or ()
     groups = subset.groupby(list(keys), observed=True) if requirement.group_by is not None else [((), subset)]

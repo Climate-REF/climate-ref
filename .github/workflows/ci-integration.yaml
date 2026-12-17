@@ -16,6 +16,11 @@ name: CI Integration Tests
 on:
   # Manual runs and version bumps can request this suite between weekly runs.
   workflow_dispatch:
+    inputs:
+      nightly:
+        description: Report failures from the nightly check
+        type: boolean
+        default: false
   # Saturday at 15:02 UTC. Scheduled failures open an issue.
   schedule:
     - cron: '2 15 * * 6'
@@ -193,7 +198,7 @@ jobs:
   # Open an issue when the scheduled run fails, or comment on the existing one if it is still open.
   report-failure:
     needs: [populate-cache, tests-slow, test-cases]
-    if: failure() && github.event_name == 'schedule' && github.repository == 'Climate-REF/climate-ref'
+    if: failure() && (github.event_name == 'schedule' || inputs.nightly) && github.repository == 'Climate-REF/climate-ref'
     runs-on: ubuntu-latest
     permissions:
       issues: write

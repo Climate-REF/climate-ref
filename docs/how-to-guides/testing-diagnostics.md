@@ -408,7 +408,9 @@ uv run pytest --slow \
 
 ### Diagnosing integration test failures
 
-The full integration suite runs weekly on Saturday at 15:02 UTC.
+At 15:02 UTC each day, CI runs the full integration suite if the current commit on `main`
+has no integration run or its latest run was cancelled. Multiple merges share one run.
+Saturday's run always goes ahead to catch changes in external datasets and services.
 To test a branch between scheduled runs, dispatch **CI Integration Tests** from GitHub Actions.
 The version bump also requests a run if the release commit has none.
 

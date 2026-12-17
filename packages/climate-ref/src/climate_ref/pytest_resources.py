@@ -35,6 +35,17 @@ def _events(group: Path | None) -> dict[str, int]:
     return counters
 
 
+def _written_bytes(group: Path | None) -> int | None:
+    """Sum cgroup v2 block writes across devices when IO accounting is enabled."""
+    if group is None:
+        return None
+    text = resources._read_cgroup_text(group / "io.stat") or ""
+    values = [field.removeprefix("wbytes=") for field in text.split() if field.startswith("wbytes=")]
+    if not values or not all(value.isdecimal() for value in values):
+        return None
+    return sum(map(int, values))
+
+
 @dataclass
 class _Result:
     nodeid: str
@@ -43,6 +54,7 @@ class _Result:
     seconds: float = 0
     cgroup_peak_bytes: int | None = None
     tree_peak_bytes: int | None = None
+    written_bytes: int | None = None
     events: dict[str, int] = field(default_factory=dict)
 
     def memory(self) -> str:
@@ -64,13 +76,16 @@ class _Worker:
 
     def pytest_runtest_logstart(self) -> None:
         self.before = _events(self.group)
+        self.writes_before = _written_bytes(self.group)
 
     @pytest.hookimpl(tryfirst=True)
     def pytest_runtest_logreport(self, report: pytest.TestReport) -> None:
         if report.when == "setup":
             vars(report)["ref_memory_before"] = self.before
+            vars(report)["ref_writes_before"] = self.writes_before
         elif report.when == "teardown":
             vars(report)["ref_memory_after"] = _events(self.group)
+            vars(report)["ref_writes_after"] = _written_bytes(self.group)
 
 
 class _Monitor:
@@ -129,6 +144,8 @@ class _Monitor:
             self.next_progress = _PROGRESS_SECONDS
             self.warned = False
             self.after = None
+            self.writes_before = _written_bytes(self.group)
+            self.writes_after: int | None = None
             self.active = _Result(nodeid, self.limit)
             self._sample(self.active)
 
@@ -137,8 +154,10 @@ class _Monitor:
             return
         self.duration += report.duration
         if report.when == "setup":
+            self.writes_before = vars(report).get("ref_writes_before")
             self.before = vars(report).get("ref_memory_before", self.before)
         elif report.when == "teardown":
+            self.writes_after = vars(report).get("ref_writes_after")
             self.after = vars(report).get("ref_memory_after")
         if self.active.outcome != "failed" and (report.when == "call" or not report.passed):
             self.active.outcome = report.outcome
@@ -168,6 +187,9 @@ class _Monitor:
             # the shared cgroup before xdist launches the replacement.
             after = self.after if self.after is not None else _events(self.group)
             result.events = {k: after[k] - v for k, v in self.before.items() if k in after and after[k] >= v}
+            writes = self.writes_after if self.after is not None else _written_bytes(self.group)
+            if self.writes_before is not None and writes is not None and writes >= self.writes_before:
+                result.written_bytes = writes - self.writes_before
             self.before = after
         self.results.append(result)
         with self.output.open("a") as stream:
@@ -183,14 +205,14 @@ class _Monitor:
         self._finish()
         if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
             with Path(summary).open("a") as stream:
-                print("### Test memory\n", file=stream)
+                print("### Test resources\n", file=stream)
                 print(
                     "Up to 20 tests, OOM kills and failures first, then highest sampled runner memory. "
-                    "Peaks include other processes in the container.\n",
+                    "Block writes cover the container and may lag test boundaries.\n",
                     file=stream,
                 )
-                print("| Test | Outcome | Seconds | Runner peak / limit | OOM kills |", file=stream)
-                print("|---|---|---:|---:|---:|", file=stream)
+                print("| Test | Outcome | Seconds | Runner peak / limit | Writes | OOM kills |", file=stream)
+                print("|---|---|---:|---:|---:|---:|", file=stream)
                 ranked = sorted(
                     self.results,
                     key=lambda r: (
@@ -201,10 +223,11 @@ class _Monitor:
                     reverse=True,
                 )
                 for row in ranked[:20]:
+                    written = "—" if row.written_bytes is None else f"{row.written_bytes / _GIB:.2f} GiB"
                     name = escape(row.nodeid).replace("|", "&#124;").replace("\n", " ")
                     print(
                         f"| <code>{name}</code> | {row.outcome} | {row.seconds:.1f} "
-                        f"| {row.memory()} | {row.events.get('oom_kill', '—')} |",
+                        f"| {row.memory()} | {written} | {row.events.get('oom_kill', '—')} |",
                         file=stream,
                     )
 

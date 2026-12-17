@@ -37,6 +37,7 @@ from climate_ref.models import Provider as ProviderModel
 from climate_ref.models.diagnostic import recompute_promoted_version
 from climate_ref.models.execution import Execution, ExecutionFailureReason
 from climate_ref.provider_registry import ProviderRegistry
+from climate_ref_core.catalog import finalise_selection
 from climate_ref_core.constraints import apply_constraint
 from climate_ref_core.datasets import (
     DatasetCollection,
@@ -205,10 +206,7 @@ def extract_covered_datasets(
 
     # Finalise all unfinalised datasets in the filtered subset upfront,
     if data_catalog_source is not None:
-        subset = data_catalog_source.finalise(subset)
-        # Refresh catalog_df so constraints that reference the full catalog
-        # (e.g. AddParentDataset, AddSupplementaryDataset) see finalised data.
-        catalog_df = data_catalog_source.to_frame()
+        catalog_df, subset = finalise_selection(data_catalog_source, catalog_df, subset)
 
     if requirement.group_by is None:
         # Use a single group

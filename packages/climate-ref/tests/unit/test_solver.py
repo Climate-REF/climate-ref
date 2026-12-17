@@ -223,6 +223,38 @@ class TestExtractCoveredDatasetsWithDataCatalog:
         # to_frame() should be called twice: once for initial load, once after finalise
         assert mock_catalog.to_frame.call_count == 2
 
+    def test_parent_lookup_after_reload_uses_the_refreshed_row_labels(self):
+        rows = pd.DataFrame(
+            {
+                "instance_id": ["unrelated", "parent", "child"],
+                "experiment_id": ["historical", "piControl", "abrupt-4xCO2"],
+                "parent_experiment_id": [None, None, None],
+                "version": ["v1"] * 3,
+                "path": ["other.nc", "parent.nc", "child.nc"],
+                "finalised": [True, True, False],
+            }
+        )
+        # Updating the child moves it to the front of the database's updated_at ordering.
+        refreshed = rows.iloc[[2, 1, 0]].reset_index(drop=True)
+        refreshed.loc[0, "parent_experiment_id"] = "piControl"
+        refreshed.loc[0, "finalised"] = True
+        catalog = mock.MagicMock(spec=DataCatalog)
+        catalog.columns_requiring_finalisation = frozenset({"parent_experiment_id"})
+        catalog.to_frame.side_effect = [rows, refreshed]
+        catalog.finalise.side_effect = lambda group: (
+            group.assign(finalised=True, parent_experiment_id="piControl")
+            if not group.finalised.all()
+            else group
+        )
+        requirement = DataRequirement(
+            source_type=SourceDatasetType.CMIP6,
+            filters=(FacetFilter({"experiment_id": "abrupt-4xCO2"}),),
+            group_by=None,
+            constraints=(AddParentDataset({"experiment_id": "parent_experiment_id"}),),
+        )
+        result = extract_covered_datasets(catalog, requirement)
+        assert set(result[()]["instance_id"]) == {"child", "parent"}
+
     def test_finalise_not_called_for_raw_dataframe(self):
         """When a raw DataFrame is passed, no finalisation is attempted."""
         catalog_df = pd.DataFrame(

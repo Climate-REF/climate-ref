@@ -477,9 +477,12 @@ def _check_timeranges(
     # Labels can repeat after adding supplementary files. Keep the caller's original labels.
     rows = group if group.index.is_unique else group.reset_index(drop=True)
     dated = rows.dropna(subset=["start_time", "end_time"])
+    columns = ["start_time", "end_time"]
+    if "calendar" in dated:
+        columns.append("calendar")
     select = None
     reasons = []
-    for key, series in dated.groupby(list(group_by), observed=True):
+    for key, series in dated.groupby(list(group_by), observed=True)[columns]:
         selector = tuple(zip(group_by, map(str, key), strict=True))
         failures = _time_failures(series, selector, start, end)
         if failures:
@@ -496,7 +499,7 @@ def _time_failures(
     series: pd.DataFrame, selector: Selector, start: PartialDateTime | None, end: PartialDateTime | None
 ) -> list[ConstraintFailure]:
     # Incompatible cftime dates cannot safely be ordered, even to check bounds.
-    if "calendar" in series:
+    if len(series) > 1 and "calendar" in series:
         calendars = series["calendar"].dropna().unique()
         if len(calendars) > 1:
             return [ConstraintFailure("mixed_calendars", selector, {"calendars": tuple(sorted(calendars))})]

@@ -97,6 +97,26 @@ def test_finalisation_can_filter_out_an_ungrouped_selection():
     assert event == NoGroups(0, CMIP6, "filtered_out")
 
 
+def test_related_files_outside_the_finalised_scope_explain_the_rejection():
+    rows = frame("A", "B")
+
+    class Related:
+        def apply(self, group, data_catalog):
+            return data_catalog.iloc[1:]
+
+    source = SimpleNamespace(
+        columns_requiring_finalisation=frozenset(),
+        to_frame=lambda: rows,
+        finalise=lambda subset: subset.loc[subset.source_id == "A"],
+    )
+    req = requirement(CMIP6, Related(), filters=(FacetFilter({"source_id": "A"}),))
+    (event,) = collect(Catalog({CMIP6: source}), diagnostic(req))
+    assert isinstance(event, Rejection)
+    assert event.reason.code == "filtered_out"
+    assert event.remaining == 0
+    assert event.selector == (("source_id", "A"),)
+
+
 def test_product_streams_first_match_replays_inner_groups_and_reports_failures_once():
     outer, inner, last = Legacy(), Legacy(reject="Y"), Legacy()
     diag = diagnostic(

@@ -319,3 +319,18 @@ def test_finalisation_refuses_to_guess_file_labels(rows, positions, error):
 
     with pytest.raises(ValueError, match=error):
         finalise_selection(Source(), original, original.iloc[:1])
+
+
+@pytest.mark.parametrize("reload", [True, False])
+def test_metadata_only_source_keeps_its_own_labels_after_finalisation(reload):
+    original = pd.DataFrame({"instance_id": ["a", "b"]}, index=[12, 4])
+
+    class Source:
+        def finalise(self, subset):
+            return subset.assign(calendar="standard")
+
+        def to_frame(self):
+            return original.copy() if reload else original
+
+    _, selected = finalise_selection(Source(), original, original.loc[[4]])
+    pd.testing.assert_frame_equal(selected, original.loc[[4]].assign(calendar="standard"))

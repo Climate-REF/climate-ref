@@ -53,16 +53,26 @@ adapter
 
 # %% [markdown]
 # ## Data Catalog
-# Below is an example of a data catalog of the CMIP6 datasets that have already been ingested.
+# A catalog lists the files available for each data source.
+# Each row describes one file, so a dataset split across several years can have several rows.
+# You can select files by fields such as the model (`source_id`) and variable (`variable_id`).
 #
-# This data catalog contains information about the datasets that are available for use in the diagnostics.
-# The data catalog is a pandas DataFrame that contains information about the datasets,
-# such as the `variable`, `source_id`, and other metadata.
+# To look up CMIP6 temperature files in the REF database, use the catalog directly.
 #
-# Each row represents an individual NetCDF file,
-# with the rows containing the metadata associated with that file.
-# Each file has many metadata **facets** (see `adapter.dataset_specific_metadata` for the full list).
-# Each of these facets can be used to refine the datasets that are needed for a given diagnostic execution.
+# ```python
+# from climate_ref.data_catalog import catalog_from_database
+#
+# available = catalog_from_database(config, db)
+# temperature = available.select("cmip6").filter(variable_id="tas")
+# files = temperature.to_pandas()
+# ```
+#
+# REF waits until you request the rows to query the database.
+# For CMIP6, fields such as `calendar` may require opening the files.
+# The database catalog rejects filters on these fields.
+# Once you have a table with the completed metadata, you can filter on them in pandas.
+#
+# The examples below use the adapter to get the full CMIP6 table as a pandas DataFrame.
 
 # %%
 data_catalog = adapter.load_catalog(db)

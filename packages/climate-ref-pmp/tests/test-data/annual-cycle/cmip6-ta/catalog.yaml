@@ -1,4 +1,5 @@
 _metadata:
+  format_version: 1
   hash: a9cce7f2ad0e55b185e8960d56ea4f454149f57a
 pmp-climatology:
   slug_column: instance_id

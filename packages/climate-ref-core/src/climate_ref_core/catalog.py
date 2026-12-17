@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, ItemsView, Iterable, Iterator, Mapping, Sequence, ValuesView
 from pathlib import Path
 from typing import Any, Protocol, Self
 
@@ -11,6 +11,8 @@ import pandas as pd
 from attrs import evolve, field, frozen
 
 from climate_ref_core.source_types import Selector, SourceDatasetType
+
+__all__ = ["Catalog", "DatasetCollection"]
 
 
 class CatalogSource(Protocol):
@@ -135,13 +137,34 @@ def _validate_filename(name: object) -> str:
     return name
 
 
-class Catalog:
-    """Available or selected datasets, grouped by source type.
+def _file_identities(source: SourceDatasetType, part: DatasetCollection) -> pd.DataFrame:
+    """Identify files by their original source, dataset slug and portable filename."""
+    frame = part.datasets
+    keys = [part.slug_column, "filename"]
+    if not set(keys).issubset(frame) or frame[keys].isna().any().any():
+        raise ValueError(f"Missing file identity for {source.value}")
+    origins = pd.Series(source.value, index=frame.index)
+    if source == SourceDatasetType.obs4MIPs:
+        # Older fixtures recorded the requested source but only the slug identifies a fallback.
+        origins.loc[frame[part.slug_column].str.startswith("obs4REF.")] = SourceDatasetType.obs4REF.value
+    if "origin_source" in frame:
+        origins = frame["origin_source"].fillna(origins)
+    identities = frame[keys].assign(origin_source=origins)
+    if identities.duplicated().any():
+        raise ValueError(f"Ambiguous file identity for {source.value}")
+    return identities
 
-    A filtered catalog is another catalog. Source indexing retains the single-source
-    DatasetCollection view used by existing diagnostics. Use to_pandas for a copy.
-    Materialization detaches the selection from its loaders. Saving additionally
-    separates machine-specific locations from the portable metadata.
+
+class Catalog:
+    """File metadata grouped by data source, with one row per file.
+
+    A catalog can list all available files or just the files selected for one run.
+    For example, ``definition.datasets.to_pandas("cmip6")`` returns a copy of the
+    CMIP6 file metadata for the current run. A dataset that spans several files
+    has several rows with the same ``instance_id``.
+
+    Use ``materialize()`` to keep the selected rows independently of a database.
+    Use ``save()`` to share the filenames and metadata without local paths.
     """
 
     def __init__[K: SourceDatasetType | str](self, collection: Mapping[K, DatasetCollection | CatalogSource]):
@@ -175,15 +198,17 @@ class Catalog:
         """Source types, without loading data."""
         return self._collection.keys()
 
-    def values(self) -> Iterator[DatasetCollection]:
-        """Yield single-source views in input order."""
-        for source in self:
-            yield self[source]
+    def __len__(self) -> int:
+        """Count sources without loading their metadata."""
+        return len(self._collection)
 
-    def items(self) -> Iterator[tuple[SourceDatasetType, DatasetCollection]]:
-        """Yield source types and their views in input order."""
-        for source in self:
-            yield source, self[source]
+    def values(self) -> ValuesView[DatasetCollection]:
+        """Load each source as the view is iterated."""
+        return ValuesView(self)
+
+    def items(self) -> ItemsView[SourceDatasetType, DatasetCollection]:
+        """Pair each source type with its metadata as the view is iterated."""
+        return ItemsView(self)
 
     def sources(self) -> dict[SourceDatasetType, pd.DataFrame | CatalogSource]:
         """Provide discovery with the original lazy adapters or selected frames."""
@@ -199,12 +224,12 @@ class Catalog:
 
     def filter(self, **facets: str | Sequence[str]) -> Catalog:
         """Match all requested facets, ignoring columns absent from a source."""
+        if not facets:
+            return Catalog(self._collection)
         filters = _clean_facets(facets)
         selected: dict[SourceDatasetType | str, DatasetCollection | CatalogSource] = {}
         for key, part in self._collection.items():
-            if not filters:
-                selected[key] = part
-            elif isinstance(part, DatasetCollection):
+            if isinstance(part, DatasetCollection):
                 selected[key] = evolve(part, datasets=filter_frame(part.datasets, filters.items()))
             else:
                 pending = part.columns_requiring_finalisation.intersection(filters)
@@ -268,20 +293,7 @@ class Catalog:
             if frame.empty:
                 bound[source] = part
                 continue
-            keys = [part.slug_column, "filename"]
-            if not set(keys).issubset(frame) or frame[keys].isna().any().any():
-                raise ValueError(f"Missing file identity for {source.value}")
-            origins = pd.Series(source.value, index=frame.index)
-            if source == SourceDatasetType.obs4MIPs:
-                # Older fixtures recorded the requested source but only the slug identifies a fallback.
-                origins.loc[frame[part.slug_column].str.startswith("obs4REF.")] = (
-                    SourceDatasetType.obs4REF.value
-                )
-            if "origin_source" in frame:
-                origins = frame["origin_source"].fillna(origins)
-            identities = frame[keys].assign(origin_source=origins)
-            if identities.duplicated().any():
-                raise ValueError(f"Ambiguous file identity for {source.value}")
+            identities = _file_identities(source, part)
             paths: list[str] = []
             for slug, name, origin in identities.itertuples(index=False, name=None):
                 if not isinstance(slug, str) or not slug:

@@ -148,7 +148,7 @@ def test_json_offline_calendar_and_relocation(tmp_path, rows):
     path = tmp_path / "inputs.json"
     cat.save(path)
     data = json.loads(path.read_text())
-    assert data["_metadata"]["hash"] == cat.hash
+    assert data["_metadata"] == {"format_version": 1, "hash": cat.hash}
     assert "/old/" not in path.read_text()
     restored = Catalog.load(path)
     assert restored.hash == cat.hash
@@ -272,6 +272,51 @@ def test_snapshot_with_missing_metadata_is_reusable(tmp_path, ext):
     }
     restored.save(path)
     assert Catalog.load(path).hash == catalog.hash
+
+
+@pytest.mark.parametrize("version", [0, 2, "1", True, None])
+def test_unknown_format_version_is_rejected(tmp_path, rows, version):
+    path = tmp_path / "inputs.json"
+    Catalog.from_frames({CMIP6: rows}).save(path)
+    data = json.loads(path.read_text())
+    data["_metadata"]["format_version"] = version
+    path.write_text(json.dumps(data))
+    with pytest.raises(ValueError, match="Unsupported catalog format version"):
+        Catalog.load(path)
+
+
+def test_catalog_without_format_version_is_read_as_legacy(tmp_path, rows):
+    path = tmp_path / "inputs.json"
+    cat = Catalog.from_frames({CMIP6: rows})
+    cat.save(path)
+    data = json.loads(path.read_text())
+    del data["_metadata"]["format_version"]
+    path.write_text(json.dumps(data))
+    assert Catalog.load(path).hash == cat.hash
+
+
+def test_values_and_items_can_be_iterated_twice(rows):
+    catalog = Catalog.from_frames({CMIP6: rows})
+    values, items = catalog.values(), catalog.items()
+    assert list(values) == list(values) == [catalog[CMIP6]]
+    assert list(items) == list(items) == [(CMIP6, catalog[CMIP6])]
+
+
+def test_catalog_views_load_only_the_sources_visited(rows, mocker):
+    first, unused = mocker.Mock(), mocker.Mock()
+    first.to_frame.return_value = rows
+    catalog = Catalog({CMIP6: first, OBS: unused})
+
+    items, values = catalog.items(), catalog.values()
+    assert len(items) == len(values) == 2
+    first.to_frame.assert_not_called()
+    unused.to_frame.assert_not_called()
+
+    source, part = next(iter(items))
+    assert source == CMIP6
+    assert part.datasets is rows
+    assert next(iter(values)).datasets is rows
+    unused.to_frame.assert_not_called()
 
 
 @pytest.mark.parametrize("year", [-1, 10000])

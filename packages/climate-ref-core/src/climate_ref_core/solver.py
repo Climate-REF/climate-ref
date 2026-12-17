@@ -6,7 +6,7 @@ from typing import Literal
 import pandas as pd
 from attrs import frozen
 
-from climate_ref_core.catalog import Catalog, CatalogSource, DatasetCollection
+from climate_ref_core.catalog import Catalog, CatalogSource, DatasetCollection, finalise_selection
 from climate_ref_core.constraints import (
     ConstraintFailure,
     ConstraintResult,
@@ -110,10 +110,16 @@ def _evaluate(constraint: GroupConstraint, group: pd.DataFrame, frame: pd.DataFr
 
 
 def _groups(source: Source, requirement: DataRequirement, alternative: int) -> Iterator[_GroupEvent]:
+    # Validate before constructing the lazy product. An empty earlier source
+    # must not hide an invalid filter or grouping on a later requirement.
+    if not isinstance(source, pd.DataFrame):
+        _validate_requirement_columns(requirement, source.columns_requiring_finalisation)
+    return _iter_groups(source, requirement, alternative)
+
+
+def _iter_groups(source: Source, requirement: DataRequirement, alternative: int) -> Iterator[_GroupEvent]:
     kind = requirement.source_type
     adapter = None if isinstance(source, pd.DataFrame) else source
-    if adapter is not None:
-        _validate_requirement_columns(requirement, adapter.columns_requiring_finalisation)
     frame = as_frame(source)
     if not len(frame):
         yield NoGroups(alternative, kind, "empty_catalog")
@@ -125,8 +131,7 @@ def _groups(source: Source, requirement: DataRequirement, alternative: int) -> I
 
     # Keep the scoped source available for parent and supplementary lookups.
     if adapter is not None:
-        subset = adapter.finalise(subset)
-        frame = adapter.to_frame()
+        frame, subset = finalise_selection(adapter, frame, subset)
 
     keys = requirement.group_by or ()
     groups = subset.groupby(list(keys), observed=True) if requirement.group_by is not None else [((), subset)]

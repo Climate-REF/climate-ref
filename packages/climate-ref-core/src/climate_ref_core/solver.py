@@ -125,13 +125,13 @@ def _iter_groups(source: Source, requirement: DataRequirement, alternative: int)
         yield NoGroups(alternative, kind, "empty_catalog")
         return
     subset = requirement.apply_filters(frame)
+    # Keep the scoped source available for parent and supplementary lookups.
+    if adapter is not None and len(subset):
+        frame, subset = finalise_selection(adapter, frame, subset)
+
     if not len(subset):
         yield NoGroups(alternative, kind, "filtered_out")
         return
-
-    # Keep the scoped source available for parent and supplementary lookups.
-    if adapter is not None:
-        frame, subset = finalise_selection(adapter, frame, subset)
 
     keys = requirement.group_by or ()
     groups = subset.groupby(list(keys), observed=True) if requirement.group_by is not None else [((), subset)]
@@ -145,11 +145,11 @@ def _iter_groups(source: Source, requirement: DataRequirement, alternative: int)
             group = result.remaining
             for reason in result.reasons:
                 yield Rejection(alternative, kind, selector, type(constraint).__name__, reason, len(group))
+            # An expanding constraint can introduce files with pending metadata.
+            if adapter is not None and not group.empty:
+                group = adapter.finalise(group)
             if group.empty:
                 break
-            # An expanding constraint can introduce files with pending metadata.
-            if adapter is not None:
-                group = adapter.finalise(group)
         else:
             yield selector, group
     if not found:

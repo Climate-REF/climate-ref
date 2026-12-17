@@ -87,6 +87,16 @@ def test_no_groups_belongs_to_the_alternative_that_failed(frames, code):
     assert match.datasets[CMIP7].selector == ()
 
 
+def test_finalisation_can_filter_out_an_ungrouped_selection():
+    source = SimpleNamespace(
+        columns_requiring_finalisation=frozenset(),
+        to_frame=lambda: frame("A"),
+        finalise=lambda subset: subset.iloc[:0],
+    )
+    (event,) = collect(Catalog({CMIP6: source}), diagnostic(requirement(group_by=None)))
+    assert event == NoGroups(0, CMIP6, "filtered_out")
+
+
 def test_product_streams_first_match_replays_inner_groups_and_reports_failures_once():
     outer, inner, last = Legacy(), Legacy(reject="Y"), Legacy()
     diag = diagnostic(

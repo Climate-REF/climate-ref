@@ -5,6 +5,9 @@ import os
 import subprocess
 import sys
 import textwrap
+from types import SimpleNamespace
+
+from climate_ref import pytest_resources
 
 
 def test_worker_failure_report(tmp_path):
@@ -98,9 +101,31 @@ def test_worker_failure_report(tmp_path):
 
 
 def test_block_writes_unavailable(tmp_path):
-    from climate_ref.pytest_resources import _written_bytes  # noqa: PLC0415
-
-    assert _written_bytes(None) is None
-    assert _written_bytes(tmp_path) is None
+    assert pytest_resources._written_bytes(None) is None
+    assert pytest_resources._written_bytes(tmp_path) is None
     (tmp_path / "io.stat").write_text("8:0 rbytes=0 wbytes=unknown")
-    assert _written_bytes(tmp_path) is None
+    assert pytest_resources._written_bytes(tmp_path) is None
+
+
+def test_worker_write_boundaries(tmp_path, monkeypatch, pytestconfig):
+    """Use worker snapshots even if the controller receives the reports after more I/O."""
+    monkeypatch.setattr(pytest_resources.resources, "_cgroup_directory", lambda: tmp_path)
+    worker = pytest_resources._Worker()
+    monitor = pytest_resources._Monitor(pytestconfig, tmp_path / "resources.jsonl")
+    counters = tmp_path / "io.stat"
+
+    for after, expected in [(42, 32), (2, None)]:
+        counters.write_text("8:0 wbytes=10")
+        worker.pytest_runtest_logstart()
+        setup = SimpleNamespace(when="setup", outcome="passed", passed=True, duration=0)
+        worker.pytest_runtest_logreport(setup)
+        counters.write_text(f"8:0 wbytes={after}")
+        teardown = SimpleNamespace(when="teardown", outcome="passed", passed=True, duration=0)
+        worker.pytest_runtest_logreport(teardown)
+
+        counters.write_text("8:0 wbytes=1000")
+        monitor.pytest_runtest_logstart("test_sample")
+        monitor.pytest_runtest_logreport(setup)
+        monitor.pytest_runtest_logreport(teardown)
+        monitor.pytest_runtest_logfinish()
+        assert monitor.results[-1].written_bytes == expected

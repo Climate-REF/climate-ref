@@ -247,3 +247,12 @@ def test_standalone_fallback_retains_provenance_and_uses_primary_selector():
 def test_malformed_diagnostic_is_not_a_missing_group(requirements, error):
     with pytest.raises(error):
         collect(Catalog.from_frames({CMIP6: frame("A")}), diagnostic(*requirements))
+
+
+def test_later_requirement_is_validated_even_when_the_first_has_no_matches():
+    pending = SimpleNamespace(columns_requiring_finalisation=frozenset({"calendar"}))
+    catalog = Catalog({CMIP6: DatasetCollection(frame("A"), "instance_id"), CMIP7: pending})
+    first = requirement(filters=(FacetFilter({"source_id": "B"}),))
+    later = requirement(CMIP7, filters=(FacetFilter({"calendar": "standard"}),))
+    with pytest.raises(ValueError, match="filters on columns"):
+        collect(catalog, diagnostic(first, later))

@@ -110,10 +110,16 @@ def _evaluate(constraint: GroupConstraint, group: pd.DataFrame, frame: pd.DataFr
 
 
 def _groups(source: Source, requirement: DataRequirement, alternative: int) -> Iterator[_GroupEvent]:
+    # Validate before constructing the lazy product. An empty earlier source
+    # must not hide an invalid filter or grouping on a later requirement.
+    if not isinstance(source, pd.DataFrame):
+        _validate_requirement_columns(requirement, source.columns_requiring_finalisation)
+    return _iter_groups(source, requirement, alternative)
+
+
+def _iter_groups(source: Source, requirement: DataRequirement, alternative: int) -> Iterator[_GroupEvent]:
     kind = requirement.source_type
     adapter = None if isinstance(source, pd.DataFrame) else source
-    if adapter is not None:
-        _validate_requirement_columns(requirement, adapter.columns_requiring_finalisation)
     frame = as_frame(source)
     if not len(frame):
         yield NoGroups(alternative, kind, "empty_catalog")

@@ -474,9 +474,8 @@ pytest -m "not requires_esgf_data"
 To test a branch before merging, open [CI Integration Tests](https://github.com/Climate-REF/climate-ref/actions/workflows/ci-integration.yaml),
 choose **Run workflow** and select the branch.
 
-CI batches merges into one run at 15:02 UTC. It tests the latest commit on `main` if it has
-no run or the last run was cancelled. On Saturdays the suite runs even if nothing changed,
-so it can catch problems with external data and services.
+An integration test is run nightly (at 15:02 UTC) if any commits to `main` have been made that day.
+On Saturdays the suite runs even if nothing changed to catch problems with external data and services.
 
 ## Regression baselines
 

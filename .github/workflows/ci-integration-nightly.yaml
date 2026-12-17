@@ -1,5 +1,5 @@
-# Keep skipped nights out of the suite's run history. The release gate needs
-# a real integration result for the exact commit it is about to tag.
+# Keep skipped nights out of the suite's run history.
+# The release gate needs a real integration result for the exact commit it is about to tag.
 name: Check for nightly integration tests
 on:
   schedule:

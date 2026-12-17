@@ -61,8 +61,7 @@ jobs:
           uv run ref datasets fetch-data --registry ilamb-test
           uv run ref datasets fetch-data --registry obs4ref
           uv run ref providers setup
-      # Warm the shared intake-esgf cache (~/.esgf) here, as the single writer, so the
-      # downstream test jobs only ever read from it.
+      # Warm the shared intake-esgf cache (~/.esgf) for dowstream actions.
       # Complete the fetch loop, then fail if any required case could not be resolved.
       - name: Prefetch test-case data from ESGF
         timeout-minutes: 90
@@ -162,9 +161,9 @@ jobs:
         run: |
           uv sync
           if [[ "${{ matrix.provider }}" == esmvaltool ]]; then
-            # Regional trend preprocessing spills large arrays. Give this job its
-            # own NFS directory so Dask cleanup cannot touch another runner.
             export ESMVALTOOL_CONFIG_DIR="$GITHUB_WORKSPACE/.github/actions/setup/esmvaltool-integration"
+            # ESMValTool spills preprocessed data to a cache dir over NFS.
+            # Runners don't have enterprise NVMe and this was causing execessive wear.
             spill=$(mktemp -d /data/cache/ref-dask.XXXXXXXX)
             trap 'rm -rf -- "$spill"' EXIT
             export DASK_TEMPORARY_DIRECTORY="$spill"

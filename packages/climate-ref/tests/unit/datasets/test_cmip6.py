@@ -13,6 +13,10 @@ class TestCMIP6Adapter:
 
         adapter = CMIP6DatasetAdapter(config=config)
         df = adapter.load_catalog(db_seeded)
+        assert df.index.equals(pd.RangeIndex(len(df)))
+        datasets = adapter.load_catalog(db_seeded, include_files=False)
+        assert datasets.index.equals(pd.RangeIndex(len(datasets)))
+        assert set(df[adapter.slug_column]) == set(datasets[adapter.slug_column])
 
         for k in adapter.dataset_specific_metadata + adapter.file_specific_metadata:
             assert k in df.columns

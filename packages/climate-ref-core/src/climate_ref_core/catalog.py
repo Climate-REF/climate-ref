@@ -36,6 +36,31 @@ class CatalogSource(Protocol):
         ...
 
 
+def finalise_selection(
+    source: CatalogSource, frame: pd.DataFrame, subset: pd.DataFrame
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Keep parsed metadata while aligning the selected files with a reloaded catalog."""
+    selected = source.finalise(subset)
+    refreshed = source.to_frame()
+    if refreshed is frame or selected.empty:
+        return refreshed, selected
+
+    # Updating a dataset can change the database sort order. Parent and supplementary
+    # lookups use row labels within the refreshed frame, never across separate loads.
+    keys = ["instance_id", "path"]
+    if set(keys).issubset(selected.columns):
+        # Limit the lookup to candidate files instead of indexing the whole archive.
+        candidates = refreshed.loc[refreshed["path"].isin(selected["path"]), keys]
+        files = pd.MultiIndex.from_frame(candidates)
+        if not files.is_unique or not refreshed.index.is_unique:
+            raise ValueError("Ambiguous file identity after catalog finalisation")
+        positions = files.get_indexer(pd.MultiIndex.from_frame(selected[keys]))
+        if (positions < 0).any():
+            raise ValueError("Selected file disappeared during catalog finalisation")
+        selected = selected.set_axis(candidates.index.take(positions))
+    return refreshed, selected
+
+
 def sort_selector(inp: Selector) -> Selector:
     """
     Sort the selector by key

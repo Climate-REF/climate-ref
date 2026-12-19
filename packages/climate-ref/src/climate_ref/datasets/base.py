@@ -168,7 +168,7 @@ class DatasetAdapter(Protocol):
         Generate a data catalog from the specified file or directory
 
         This data catalog should contain all the metadata needed by the database.
-        The index of the data catalog should be the dataset slug.
+        The slug column identifies each dataset. Row labels are ignored.
         Files selected by ``skip`` are left out, so the catalog may be empty.
         """
         ...
@@ -490,7 +490,6 @@ class DatasetAdapter(Protocol):
                 for dataset in datasets
                 for file in dataset.files
             ],
-            index=[dataset.id for dataset in datasets for _file in dataset.files],
         )
 
     def _get_datasets(self, db: Database, limit: int | None = None) -> pd.DataFrame:
@@ -501,7 +500,6 @@ class DatasetAdapter(Protocol):
 
         return pd.DataFrame(
             [{k: getattr(dataset, k) for k in self.dataset_specific_metadata} for dataset in result_datasets],
-            index=[dataset.id for dataset in result_datasets],
         )
 
     def load_catalog(
@@ -516,8 +514,8 @@ class DatasetAdapter(Protocol):
         Only the latest version of each dataset is returned.
         Deduplication happens in SQL (``_dataset_query``), not in pandas.
 
-        The index of the data catalog is the primary key of the dataset.
-        This should be maintained during any processing.
+        Use the slug column to identify a dataset and its path column to identify a file
+        within that dataset. Row labels have no persistent meaning.
 
         ``limit`` (when given) bounds the returned rows after deduplicating to the latest version,
         so up to ``limit`` datasets are returned when ``include_files=False`` (the limit is pushed

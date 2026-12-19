@@ -33,7 +33,13 @@ from climate_ref.solver import (
     solve_required_executions,
     union_with_fallbacks,
 )
-from climate_ref_core.constraints import AddParentDataset, AddSupplementaryDataset, RequireFacets
+from climate_ref_core.constraints import (
+    AddParentDataset,
+    AddSupplementaryDataset,
+    PartialDateTime,
+    RequireFacets,
+    RequireTimerange,
+)
 from climate_ref_core.datasets import SourceDatasetType
 from climate_ref_core.diagnostics import DataRequirement, FacetFilter
 from climate_ref_core.exceptions import InvalidDiagnosticException, InvalidExecutorException
@@ -218,6 +224,38 @@ class TestExtractCoveredDatasetsWithDataCatalog:
 
         # to_frame() should be called twice: once for initial load, once after finalise
         assert mock_catalog.to_frame.call_count == 2
+
+    def test_parent_lookup_after_reload_uses_the_refreshed_row_labels(self):
+        rows = pd.DataFrame(
+            {
+                "instance_id": ["unrelated", "parent", "child"],
+                "experiment_id": ["historical", "piControl", "abrupt-4xCO2"],
+                "parent_experiment_id": [None, None, None],
+                "version": ["v1"] * 3,
+                "path": ["other.nc", "parent.nc", "child.nc"],
+                "finalised": [True, True, False],
+            }
+        )
+        # Updating the child moves it to the front of the database's updated_at ordering.
+        refreshed = rows.iloc[[2, 1, 0]].reset_index(drop=True)
+        refreshed.loc[0, "parent_experiment_id"] = "piControl"
+        refreshed.loc[0, "finalised"] = True
+        catalog = mock.MagicMock(spec=DataCatalog)
+        catalog.columns_requiring_finalisation = frozenset({"parent_experiment_id"})
+        catalog.to_frame.side_effect = [rows, refreshed]
+        catalog.finalise.side_effect = lambda group: (
+            group.assign(finalised=True, parent_experiment_id="piControl")
+            if not group.finalised.all()
+            else group
+        )
+        requirement = DataRequirement(
+            source_type=SourceDatasetType.CMIP6,
+            filters=(FacetFilter({"experiment_id": "abrupt-4xCO2"}),),
+            group_by=None,
+            constraints=(AddParentDataset({"experiment_id": "parent_experiment_id"}),),
+        )
+        result = extract_covered_datasets(catalog, requirement)
+        assert set(result[()]["instance_id"]) == {"child", "parent"}
 
     def test_finalise_not_called_for_raw_dataframe(self):
         """When a raw DataFrame is passed, no finalisation is attempted."""
@@ -2036,10 +2074,22 @@ class TestObs4REFFallback:
 
         merged = union_with_fallbacks(obs4mips, [obs4ref], SourceDatasetType.obs4MIPs)
 
-        # A is taken from obs4MIPs only, B comes from obs4REF and keeps its dataset id.
+        # A is taken from obs4MIPs only, B comes from obs4REF and keeps its instance_id.
         assert merged["source_id"].tolist() == ["A", "B"]
-        assert merged.index.tolist() == [0, 11]
+        assert merged.index.is_unique
         assert merged["instance_id"].iloc[1].startswith("obs4REF.")
+
+    def test_rejecting_fallback_preserves_primary_with_same_row_label(self):
+        primary = self._frame("obs4MIPs", ["A"]).assign(
+            path="/primary.nc", start_time=pd.Timestamp("1999-01-01"), end_time=pd.Timestamp("2010-01-01")
+        )
+        fallback = self._frame("obs4REF", ["B"]).assign(
+            path="/fallback.nc", start_time=pd.Timestamp("2001-01-01"), end_time=pd.Timestamp("2010-01-01")
+        )
+        merged = union_with_fallbacks(primary, [fallback], SourceDatasetType.obs4MIPs)
+        constraint = RequireTimerange(group_by=("source_id",), start=PartialDateTime(year=2000))
+
+        assert constraint.apply(merged, merged)["path"].tolist() == ["/primary.nc"]
 
     def test_the_merged_catalog_cannot_reload_away_the_obs4ref_rows(self):
         obs4mips = DataCatalog(
@@ -2078,7 +2128,6 @@ class TestObs4REFFallback:
         merged = union_with_fallbacks(obs4mips, [obs4ref], SourceDatasetType.obs4MIPs)
 
         assert merged["source_id"].tolist() == ["B", "A"]
-        assert merged.index.tolist() == [1, 10]
         assert merged["instance_id"].tolist() == [
             "obs4MIPs.obs4MIPs.INST.B.mon.ts.gn.v20240101",
             "obs4REF.obs4REF.INST.A.mon.ts.gn.v20250101",
@@ -2107,7 +2156,6 @@ class TestObs4REFFallback:
 
         merged = union_with_fallbacks(pd.DataFrame(), [obs4ref], SourceDatasetType.obs4MIPs)
 
-        assert merged.index.tolist() == [10]
         assert merged["activity_id"].tolist() == ["obs4MIPs"]
         assert merged["instance_id"].tolist() == obs4ref["instance_id"].tolist()
 
@@ -2149,7 +2197,6 @@ class TestDeclaredFallbacks:
 
         assert catalog["source_id"].tolist() == ["A", "B"]
         assert catalog["activity_id"].tolist() == ["obs4MIPs", "obs4MIPs"]
-        assert catalog.index.tolist() == [0, 10]
 
     def test_an_undeclared_collection_is_left_out(self):
         catalogs = {
@@ -2198,7 +2245,6 @@ class TestDeclaredFallbacks:
         assert twice is once
         pd.testing.assert_frame_equal(once, twice)
         assert once["source_id"].tolist() == ["A", "B"]
-        assert once.index.tolist() == [0, 11]
 
 
 class TestProviderHealth:

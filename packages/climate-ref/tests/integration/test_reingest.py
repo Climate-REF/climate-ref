@@ -2,27 +2,45 @@
 Integration tests for reingest functionality
 """
 
+import pandas as pd
 import pytest
+from sqlalchemy import select
 
 from climate_ref.executor.reingest import (
     reconstruct_execution_definition,
     reingest_execution,
 )
 from climate_ref.models import ScalarMetricValue, SeriesMetricValue
-from climate_ref.models.dataset import CMIP6Dataset
+from climate_ref.models.dataset import CMIP6Dataset, DatasetFile
 from climate_ref.models.diagnostic import Diagnostic as DiagnosticModel
 from climate_ref.models.execution import Execution, ExecutionGroup, ExecutionOutput, execution_datasets
 from climate_ref.models.metric_value import MetricValue
 from climate_ref.provider_registry import ProviderRegistry
 from climate_ref.solver import solve_required_executions
+from climate_ref_core.catalog import Catalog, DatasetCollection
 from climate_ref_core.datasets import SourceDatasetType
+
+
+@pytest.mark.parametrize(
+    ("row", "message"),
+    [
+        ({"instance_id": "versioned"}, "requires columns"),
+        ({"instance_id": None, "path": "/file.nc"}, "Invalid dataset slug"),
+        ({"instance_id": "versioned", "path": pd.NA}, "Invalid dataset slug"),
+    ],
+)
+def test_registration_requires_local_files(db, row, message):
+    with pytest.raises(ValueError, match=message):
+        Execution().register_datasets(db, Catalog.from_frames({"cmip6": pd.DataFrame([row])}))
 
 
 def test_definition_round_trip(config, db_seeded, provider):
     with db_seeded.session.begin():
-        datasets = db_seeded.session.query(CMIP6Dataset).limit(2).all()
-        assert len(datasets) >= 1
-
+        first, second, unselected = db_seeded.session.query(CMIP6Dataset).limit(3).all()
+        datasets = [first, second]
+        # Exercise more than one lookup batch. A path alone must not select a third dataset.
+        first.files.extend(DatasetFile(path=f"/another/{i}.nc") for i in range(501))
+        unselected.files.append(DatasetFile(path="/another/0.nc"))
         selector = (("source_id", datasets[0].source_id),)
 
         diag = db_seeded.session.query(DiagnosticModel).first()
@@ -43,13 +61,26 @@ def test_definition_round_trip(config, db_seeded, provider):
         db_seeded.session.add(ex)
         db_seeded.session.flush()
 
-        for dataset in datasets:
-            db_seeded.session.execute(
-                execution_datasets.insert().values(
-                    execution_id=ex.id,
-                    dataset_id=dataset.id,
-                )
-            )
+        rows = pd.DataFrame(
+            [
+                {"instance_id": dataset.slug, "path": file.path}
+                for dataset in datasets
+                for file in dataset.files
+            ]
+        )
+        original_hash = Catalog.from_frames({"cmip6": rows}).hash
+        rows = rows.iloc[::-1].reset_index(drop=True)
+        rows.index = [42] * len(rows)
+        catalog = Catalog({"cmip6": DatasetCollection(rows, "instance_id", selector)})
+        assert catalog.hash == original_hash
+        links = select(execution_datasets.c.dataset_id).where(execution_datasets.c.execution_id == ex.id)
+        wrong = rows.copy()
+        wrong.loc[wrong["instance_id"] == second.slug, "path"] = "/another/0.nc"
+        with pytest.raises(ValueError, match="not registered"):
+            ex.register_datasets(db_seeded, Catalog.from_frames({"cmip6": wrong}))
+        assert not db_seeded.session.scalars(links).all()
+        ex.register_datasets(db_seeded, catalog)
+        assert sorted(db_seeded.session.scalars(links)) == sorted(d.id for d in datasets)
 
     diagnostic = provider.get("mock")
     definition = reconstruct_execution_definition(config, ex, diagnostic)
@@ -60,10 +91,8 @@ def test_definition_round_trip(config, db_seeded, provider):
 
     collection = definition.datasets[SourceDatasetType.CMIP6]
 
-    # Dataset IDs should match what was linked
-    expected_ids = sorted(d.id for d in datasets)
-    actual_ids = sorted(collection.datasets.index.unique())
-    assert expected_ids == actual_ids, f"Dataset IDs: expected {expected_ids}, got {actual_ids}"
+    assert sorted(collection.datasets[collection.slug_column].unique()) == sorted(d.slug for d in datasets)
+    assert collection.datasets.index.equals(pd.RangeIndex(len(collection.datasets)))
 
     # File paths should be present for all linked datasets
     expected_paths = sorted(f.path for d in datasets for f in d.files)

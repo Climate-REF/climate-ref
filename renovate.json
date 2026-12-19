@@ -67,7 +67,6 @@
         "ipywidgets",
         "seaborn",
         "pymdown-extensions",
-        "beautifulsoup4",
         "prettyprinter",
         "pandas-indexing"
       ],
@@ -112,8 +111,7 @@
         "pyarrow",
         "intake-esgf",
         "cartopy",
-        "matplotlib",
-        "fastprogress"
+        "matplotlib"
       ],
       "matchUpdateTypes": ["minor", "patch"],
       "groupName": "scientific stack"

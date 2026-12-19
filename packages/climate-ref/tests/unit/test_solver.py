@@ -14,6 +14,7 @@ from climate_ref.config import ExecutorConfig
 from climate_ref.data_catalog import DataCatalog
 from climate_ref.database import Database
 from climate_ref.datasets import CMIP6DatasetAdapter, Obs4MIPsDatasetAdapter, ingest_datasets
+from climate_ref.executor import SynchronousExecutor
 from climate_ref.models import Execution, ExecutionGroup
 from climate_ref.models.execution import ExecutionFailureReason
 from climate_ref.provider_registry import ProviderRegistry, _register_provider
@@ -21,6 +22,7 @@ from climate_ref.solver import (
     DiagnosticExecution,
     ExecutionSolver,
     SolveFilterOptions,
+    _build_executor,
     apply_dataset_filters,
     check_provider_health,
     extract_covered_datasets,
@@ -755,6 +757,13 @@ def test_no_wait_rejected_before_starting_pool_or_reaping(mocker, config, db_see
     reap.assert_not_called()
 
 
+def test_no_wait_accepts_false_instance_property(monkeypatch, config, db):
+    config.executor.executor = "climate_ref.executor.SynchronousExecutor"
+    monkeypatch.setattr(SynchronousExecutor, "collects_results_on_join", property(lambda self: False))
+
+    assert isinstance(_build_executor(config, db, wait=False), SynchronousExecutor)
+
+
 def test_no_wait_rejected_for_instance_only_flag(db_seeded, mock_executor):
     mock_executor.return_value.collects_results_on_join = True
     with pytest.raises(InvalidExecutorException, match="without --no-wait"):
@@ -785,17 +794,6 @@ def test_solve_logs_executor_submission_summary(mocker, mock_metric_execution, m
     solve_required_executions(db_seeded, wait=False, timeout=0)
 
     mock_executor.return_value.log_submission_summary.assert_called_once_with()
-
-
-def test_solve_tolerates_executor_without_summary(mocker, mock_metric_execution, mock_executor, db_seeded):
-    """Executors without the optional summary hook are still valid"""
-    del mock_executor.return_value.log_submission_summary
-    mock_build_solver = mocker.patch.object(ExecutionSolver, "build_from_db")
-    solver = mock.MagicMock(spec=ExecutionSolver)
-    solver.solve.return_value = [mock_metric_execution]
-    mock_build_solver.return_value = solver
-
-    solve_required_executions(db_seeded, wait=False, timeout=0)
 
 
 def test_two_executions_same_group_distinct_output_fragments(

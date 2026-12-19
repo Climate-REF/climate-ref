@@ -2,7 +2,7 @@
 Test infrastructure for diagnostic testing.
 
 Define test scenarios with TestCase and TestDataSpecification.
-For catalog snapshots and local path sidecars, use climate_ref_core.catalog_yaml.
+
 """
 
 from __future__ import annotations
@@ -33,7 +33,8 @@ if TYPE_CHECKING:
     from climate_ref_core.providers import DiagnosticProvider
 
 
-# Deprecated re-exports. Import from climate_ref_core.catalog_yaml instead.
+# Deprecated re-exports. Use Catalog.save and Catalog.load for portable snapshots.
+# Import the sidecar helpers from climate_ref_core.catalog_yaml until these aliases are removed.
 load_datasets_from_yaml = catalog_yaml.load_datasets_from_yaml
 save_datasets_to_yaml = catalog_yaml.save_datasets_to_yaml
 
@@ -354,8 +355,7 @@ def load_catalog_datasets(path: Path) -> dict[str, tuple[dict[str, Any], ...]]:
         several files is returned once. Source types without any recorded datasets are
         left out.
     """
-    with open(path) as f:
-        data = yaml.safe_load(f) or {}
+    data = catalog_yaml.read_catalog_data(path) or {}
 
     datasets: dict[str, tuple[dict[str, Any], ...]] = {}
     for source_type_str, source_data in data.items():
@@ -420,7 +420,7 @@ def validate_catalog_paths(path: Path, paths_file: Path) -> Catalog:
         for _, dataset in collection.datasets.iterrows():
             instance_id = dataset.get(collection.slug_column)
             filename = dataset.get("filename")
-            key = f"{instance_id}::{filename}" if instance_id and filename else instance_id
+            key = catalog_yaml.paths_key(instance_id, filename) if instance_id and filename else instance_id
             resolved_path = dataset.get("path")
             label = f"{source_type.value}:{key or '<unknown dataset>'}"
             if not isinstance(resolved_path, (str, Path)) or not str(resolved_path):

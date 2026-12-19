@@ -85,7 +85,8 @@ class ExecutionDefinition:
 
     datasets: Catalog
     """
-    Collection of datasets required for the diagnostic execution
+    Files REF selected for this run, grouped by data source.
+    For example, ``definition.datasets.to_pandas("cmip6")["path"]`` lists the local CMIP6 file paths.
     """
 
     output_directory: pathlib.Path

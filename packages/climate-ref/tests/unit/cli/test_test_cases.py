@@ -3044,13 +3044,18 @@ class TestCIGateCommand:
         assert "skip" in result.output
 
     def test_core_change_replays(self, invoke_cli, mocker, tmp_path):
-        repo, _, digests = self._setup(mocker, tmp_path, current_version=1)
-        self._set_base(repo, 1, digests)
-        repo.git.diff.return_value = "packages/climate-ref-core/src/climate_ref_core/regression/compare.py"
+        from climate_ref_core.regression.manifest import NativeEntry
 
-        result = invoke_cli(["test-cases", "ci-gate"])
-        assert result.exit_code == 0
-        assert "replay" in result.output
+        native = {"data.nc": NativeEntry("a" * 64, 10)}
+        repo, _, digests = self._setup(mocker, tmp_path, current_version=1, native=native)
+        self._set_base(repo, 1, digests, native=native)
+        # Core extraction roots must be inside the same fake repository as the manifest.
+        core = "packages/climate-ref-core/src/climate_ref_core"
+        mocker.patch("climate_ref_core.__file__", str(tmp_path / core / "__init__.py"))
+        repo.git.diff.return_value = f"{core}/regression/compare.py"
+
+        result = invoke_cli(["test-cases", "ci-gate", "--json"])
+        assert json.loads(result.stdout)[0]["action"] == "replay"
 
     def test_native_change_replays(self, invoke_cli, mocker, tmp_path):
         from climate_ref_core.regression.manifest import NativeEntry

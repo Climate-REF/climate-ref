@@ -9,6 +9,7 @@ import typer
 from alembic.script import ScriptDirectory
 from rich.table import Table
 
+from climate_ref.cli import access as database
 from climate_ref.config import Config
 from climate_ref.database import (
     Database,
@@ -27,6 +28,7 @@ def _get_script_directory(db: Database, config: Config) -> ScriptDirectory:
 
 
 @app.command()
+@database.maintenance
 def migrate(ctx: typer.Context) -> None:
     """
     Run database migrations to bring the schema up to date.
@@ -34,7 +36,7 @@ def migrate(ctx: typer.Context) -> None:
     This applies any pending Alembic migrations. A backup is created
     before migrating (SQLite only).
     """
-    db = ctx.obj.database_unmigrated
+    db = ctx.obj.database
     config = ctx.obj.config
     console = ctx.obj.console
 
@@ -56,6 +58,7 @@ def migrate(ctx: typer.Context) -> None:
 
 
 @app.command()
+@database.maintenance
 def status(ctx: typer.Context) -> None:
     """
     Check if the database schema is up to date.
@@ -63,7 +66,7 @@ def status(ctx: typer.Context) -> None:
     Shows the current revision, the latest available revision,
     and whether any migrations are pending.
     """
-    db = ctx.obj.database_unmigrated
+    db = ctx.obj.database
     config = ctx.obj.config
     console = ctx.obj.console
 
@@ -92,11 +95,12 @@ def status(ctx: typer.Context) -> None:
 
 
 @app.command()
+@database.maintenance
 def heads(ctx: typer.Context) -> None:
     """
     Show the latest migration revision(s).
     """
-    db = ctx.obj.database_unmigrated
+    db = ctx.obj.database
     config = ctx.obj.config
     console = ctx.obj.console
 
@@ -109,6 +113,7 @@ def heads(ctx: typer.Context) -> None:
 
 
 @app.command()
+@database.maintenance
 def history(
     ctx: typer.Context,
     last: Annotated[
@@ -119,7 +124,7 @@ def history(
     """
     Show the migration history.
     """
-    db = ctx.obj.database_unmigrated
+    db = ctx.obj.database
     config = ctx.obj.config
     console = ctx.obj.console
 
@@ -150,6 +155,7 @@ def history(
 
 
 @app.command()
+@database.maintenance
 def backup(ctx: typer.Context) -> None:
     """
     Create a manual backup of the database (SQLite only).
@@ -171,6 +177,7 @@ def backup(ctx: typer.Context) -> None:
 
 
 @app.command()
+@database.read_only
 def sql(
     ctx: typer.Context,
     query: Annotated[
@@ -181,17 +188,22 @@ def sql(
         int,
         typer.Option("--limit", "-l", help="Maximum number of rows to display"),
     ] = 100,
+    read_write: Annotated[
+        bool, typer.Option("--read-write/--read-only", help="Allow writes and apply the backup policy.")
+    ] = False,
 ) -> None:
     """
-    Execute an arbitrary SQL query against the database.
+    Execute SQL in read-only mode unless --read-write is supplied.
 
     SELECT queries display results as a table (default limit: 100 rows).
     Other statements report the number of rows affected.
     """
-    db = ctx.obj.database_unmigrated
+    if read_write:
+        ctx.obj.access = database.Access.READ_WRITE
+    db = ctx.obj.database
     console = ctx.obj.console
 
-    with db._engine.connect() as connection:
+    with db._engine.begin() as connection:
         result = connection.execute(sqlalchemy.text(query))
 
         if result.returns_rows:
@@ -214,16 +226,16 @@ def sql(
                     f"[yellow]{total_remaining} additional rows not shown. Use --limit to adjust.[/yellow]"
                 )
         else:
-            connection.commit()
             console.print(f"[green]Query executed successfully. Rows affected: {result.rowcount}[/green]")
 
 
 @app.command()
+@database.maintenance
 def tables(ctx: typer.Context) -> None:
     """
     List all tables in the database.
     """
-    db = ctx.obj.database_unmigrated
+    db = ctx.obj.database
     console = ctx.obj.console
 
     with db._engine.connect() as connection:

@@ -1,6 +1,7 @@
-"""Portable REF catalog metadata and optional machine-local file bindings."""
+"""Read and write REF catalogs, with an optional separate file for local paths."""
 
 import json
+from collections.abc import Mapping
 from datetime import MAXYEAR
 from pathlib import Path
 from typing import Any
@@ -15,18 +16,49 @@ from climate_ref_core.catalog_times import coerce_catalog_times
 from climate_ref_core.serialisation import TAG, from_wire, to_wire
 from climate_ref_core.source_types import Selector, SourceDatasetType
 
+FORMAT_VERSION = 1
+"""Version written to ``_metadata.format_version``. A file without one is a legacy catalog."""
+
+
+def check_format_version(data: Mapping[str, Any]) -> None:
+    """Reject a catalog written in a format this reader does not know."""
+    metadata = data.get("_metadata") or {}
+    if "format_version" not in metadata:
+        return
+    version = metadata["format_version"]
+    if isinstance(version, bool) or not isinstance(version, int) or not 1 <= version <= FORMAT_VERSION:
+        raise ValueError(
+            f"Unsupported catalog format version {version!r}. This reader supports up to {FORMAT_VERSION}"
+        )
+
 
 def _read_yaml(file: Any) -> Any:
     return yaml.load(file, Loader=getattr(yaml, "CSafeLoader", yaml.SafeLoader))  # noqa: S506
 
 
+def read_catalog_data(path: Path) -> Any:
+    """Parse a catalog file by its suffix and reject a format this reader does not know."""
+    with open(path) as f:
+        data = json.load(f) if path.suffix == ".json" else _read_yaml(f)
+    check_format_version(data or {})
+    return data
+
+
+def paths_key(slug: str, filename: str) -> str:
+    """Key of one file in the local-paths sidecar."""
+    return f"{slug}::{filename}"
+
+
 def load_datasets_from_yaml(path: Path, paths_file: Path | None = None) -> Catalog:
     """
-    Load Catalog from a YAML file.
+    Load a catalog from YAML or JSON.
 
-    The YAML file structure:
+    A YAML catalog can contain one or more sources.
+    The format is described in ``docs/background/catalog-format.md``.
 
     ```yaml
+    _metadata:
+      format_version: 1
     cmip6:
       slug_column: instance_id
       selector:
@@ -45,13 +77,12 @@ def load_datasets_from_yaml(path: Path, paths_file: Path | None = None) -> Catal
     Parameters
     ----------
     path
-        Path to the catalog YAML file
+        Path to the YAML or JSON catalog
     paths_file
         Path to the local-paths sidecar (see :attr:`TestCasePaths.catalog_paths`).
         If it does not exist, the loaded datasets carry no ``path`` column.
     """
-    with open(path) as f:
-        data = json.load(f) if path.suffix == ".json" else _read_yaml(f)
+    data = read_catalog_data(path)
 
     paths_map: dict[str, str] = {}
     if paths_file is not None and paths_file.exists():
@@ -64,8 +95,7 @@ def load_datasets_from_yaml(path: Path, paths_file: Path | None = None) -> Catal
         if source_type_str == "_metadata":
             continue  # Skip metadata section
         source_type = SourceDatasetType(source_type_str)
-        selector_dict = source_data.get("selector", {})
-        selector: Selector = tuple(sorted(selector_dict.items()))
+        selector: Selector = tuple(source_data.get("selector", {}).items())
         datasets_list = source_data.get("datasets", [])
         slug_column = source_data.get("slug_column", "instance_id")
 
@@ -74,11 +104,13 @@ def load_datasets_from_yaml(path: Path, paths_file: Path | None = None) -> Catal
             for key, value in dataset.items():
                 if isinstance(value, dict) and value.get(TAG) == "cftime":
                     dataset[key] = from_wire(value)
+            if not paths_map:
+                continue
             instance_id = dataset.get(slug_column)
             filename = dataset.get("filename")
             if not instance_id:
                 continue
-            composite_key = f"{instance_id}::{filename}"
+            composite_key = paths_key(instance_id, filename)
             if filename and composite_key in paths_map:
                 dataset["path"] = paths_map[composite_key]
             elif instance_id in paths_map:
@@ -100,15 +132,16 @@ def load_datasets_from_yaml(path: Path, paths_file: Path | None = None) -> Catal
     return Catalog(collections)
 
 
-def _sanitize_for_yaml(value: Any) -> Any:
-    """Convert non-YAML-safe values to plain Python types."""
+def _snapshot_value(value: Any, tag_dates: bool) -> Any:
+    """Encode a scalar for JSON or YAML, preserving dates the fixture format cannot express."""
     if value is None or value is pd.NA or value is pd.NaT:
         return None
     if isinstance(value, (str, int, bool)):
         return value
     if isinstance(value, float):
         return None if pd.isna(value) else value
-    # Convert datetime-like objects (cftime, datetime, pd.Timestamp) to strings
+    if isinstance(value, cftime.datetime) and (tag_dates or not 0 <= value.year <= MAXYEAR):
+        return to_wire(value)
     if hasattr(value, "strftime"):
         return str(value)
     return value
@@ -129,7 +162,7 @@ def _serialise_datasets(
     cache) respectively.
     """
     data: dict[str, Any] = {
-        "_metadata": {"hash": datasets.hash},
+        "_metadata": {"format_version": FORMAT_VERSION, "hash": datasets.hash},
     }
     paths_map: dict[str, str] = {}
 
@@ -155,18 +188,16 @@ def _serialise_datasets(
                 )
             record["filename"] = _validate_filename(filename)
             if include_paths:
-                key = f"{instance_id}::{filename}"
+                key = paths_key(instance_id, filename)
                 if key in paths_map and paths_map[key] != str(file_path):
                     raise ValueError(f"Ambiguous file identity: {key}")
                 paths_map[key] = str(file_path)
             # Replace each row as we go so we only retain one list of records.
             tag_dates = not include_paths or not isinstance(record.get("calendar"), str)
-            datasets_records[i] = {
-                k: to_wire(v)
-                if isinstance(v, cftime.datetime) and (tag_dates or not 0 <= v.year <= MAXYEAR)
-                else _sanitize_for_yaml(v)
-                for k, v in sorted(record.items())
-            }
+            if i == 0:
+                # DataFrame records share the same fields after path extraction.
+                fields = [key for key, _ in sorted(record.items())]
+            datasets_records[i] = {key: _snapshot_value(record[key], tag_dates) for key in fields}
 
         # Sort records by instance_id, then by filename for stability
         if include_paths:
@@ -205,7 +236,7 @@ def save_datasets_to_yaml(
     force: bool = False,
 ) -> bool:
     """
-    Save Catalog to a YAML file.
+    Save a catalog as JSON for a `.json` path or YAML otherwise.
 
     Paths are saved to a separate sidecar file to allow the main catalog to be
     version-controlled while paths remain machine-specific.
@@ -215,19 +246,19 @@ def save_datasets_to_yaml(
     multiple files per dataset.
 
     By default, the catalog is only written if its content would change -- which covers
-    the datasets selected and the metadata recorded for them. Use `force=True` to always
-    write.
+    the datasets selected and the metadata recorded for them.
+    Use `force=True` to always write.
 
-    The paths sidecar is regenerated on every save, even when the catalog content is
-    unchanged. Local cache contents can change independently of the version-controlled
-    catalog, so retaining an existing sidecar can leave missing or stale paths behind.
+    The paths sidecar is regenerated on every save, even when the catalog content is unchanged.
+    Local cache contents can change independently of the version-controlled catalog,
+    so retaining an existing sidecar can leave missing or stale paths behind.
 
     Parameters
     ----------
     datasets
         The datasets to save
     path
-        Path to write the YAML file
+        Path to write the YAML or JSON catalog
     paths_file
         Path to write the local-paths sidecar (see :attr:`TestCasePaths.catalog_paths`)
     force
@@ -255,8 +286,8 @@ def save_datasets_to_yaml(
     # would leave a catalog whose datasets are unchanged but whose recorded metadata is
     # stale. The hash is part of the content, so a different selection still writes.
     if not force and path.exists() and path.read_text() == content:
-        # Keep the tracked catalog byte-identical, but always refresh its machine-local
-        # paths. An existing sidecar may be partial or point at an old cache location.
+        # Keep the tracked catalog byte-identical, but always refresh its machine-local paths.
+        # An existing sidecar may be partial or point at an old cache location.
         _write_paths_file(paths_file, paths_map)
         if paths_file is not None:
             logger.info(f"Catalog unchanged, refreshed paths file: {paths_file}")

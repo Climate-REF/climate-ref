@@ -13,7 +13,7 @@ from climate_ref_core.catalog import Catalog, DatasetCollection, _clean_facets, 
 # Import and re-export from source_types for backward compatibility
 from climate_ref_core.source_types import Selector, SourceDatasetType
 
-# Keep existing diagnostic imports and wire hooks working during the transition.
+# Keep existing diagnostic imports and hooks working during the transition.
 ExecutionDatasetCollection = Catalog
 
 __all__ = [

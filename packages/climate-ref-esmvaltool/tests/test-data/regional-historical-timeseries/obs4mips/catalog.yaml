@@ -1,4 +1,5 @@
 _metadata:
+  format_version: 1
   hash: ede85a9bd29a5cf78527e47bb65af9621f462f0d
 obs4mips:
   slug_column: instance_id

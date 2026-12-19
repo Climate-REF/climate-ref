@@ -80,7 +80,7 @@ ref config validate
 ```
 
 Check that the example provider was discovered.
-It is registered automatically because `climate-ref-example` is installed:
+REF discovers installed providers without opening a database.
 
 ```bash
 ref providers list

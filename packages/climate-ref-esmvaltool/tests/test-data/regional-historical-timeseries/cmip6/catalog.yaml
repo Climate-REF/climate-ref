@@ -1,4 +1,5 @@
 _metadata:
+  format_version: 1
   hash: 8b4ffd35dd419a3007d4c4a5ceb4c8276fda8359
 cmip6:
   slug_column: instance_id

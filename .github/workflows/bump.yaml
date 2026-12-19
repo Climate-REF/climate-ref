@@ -4,7 +4,7 @@
 #
 # By default the bump is gated on CI: the `wait-for-ci` job waits until the latest run of each
 # workflow in REQUIRED_WORKFLOWS for the dispatched commit has completed, and only bumps if all succeeded.
-# The integration tests are slow, so the bump can be dispatched straight after a merge and will run once they finish.
+# Request the weekly integration suite if the release commit has no run yet.
 # If another commit lands on the branch while waiting, the bump is aborted and must be dispatched again.
 # Set `skip_ci_gate` to bump immediately without waiting.
 
@@ -32,7 +32,7 @@ concurrency:
   group: ${{ github.workflow }}
   cancel-in-progress: false
 
-# The bump is pushed with the PAT, so GITHUB_TOKEN only needs read access
+# The bump is pushed with the PAT. Only the gate needs to dispatch workflows.
 permissions:
   contents: read
 
@@ -44,7 +44,7 @@ jobs:
     # GitHub-hosted jobs are capped at 6 hours
     timeout-minutes: 350
     permissions:
-      actions: read
+      actions: write  # Dispatch ci-integration.yaml when this commit has no run.
       contents: read
     env:
       GH_TOKEN: ${{ github.token }}
@@ -62,6 +62,7 @@ jobs:
           set -euo pipefail
           echo "Waiting for CI on $BRANCH@$SHA: $REQUIRED_WORKFLOWS"
           start=$(date +%s)
+          integration_requested=0
 
           while true; do
             head=$(gh api "repos/$GH_REPO/commits/$BRANCH" --jq .sha)
@@ -72,11 +73,16 @@ jobs:
 
             all_done=1
             for wf in $REQUIRED_WORKFLOWS; do
-              # Latest run for this commit, from any event (a scheduled run may have superseded the push run)
+              # Reuse the latest run for this commit, including scheduled and manual runs.
               run=$(gh run list --workflow "$wf" --commit "$SHA" --limit 1 \
                 --json status,conclusion,url --jq '.[0] // empty')
 
               if [ -z "$run" ]; then
+                # Dispatch only once, even if the new run takes several polls to appear.
+                if [[ "$wf" == ci-integration.yaml && "$integration_requested" == 0 ]]; then
+                  gh workflow run "$wf" --ref "$BRANCH"
+                  integration_requested=1
+                fi
                 if [ $(( $(date +%s) - start )) -gt "$RUN_START_TIMEOUT_SECONDS" ]; then
                   echo "::error::No run of $wf was found for $SHA after ${RUN_START_TIMEOUT_SECONDS}s."
                   exit 1

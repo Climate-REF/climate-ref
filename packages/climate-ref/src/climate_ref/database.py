@@ -11,6 +11,7 @@ It provides a session object that can be used to interact with the database and 
 import enum
 import importlib.resources
 import os
+import re
 import sqlite3
 import tempfile
 from collections.abc import Iterator
@@ -20,6 +21,7 @@ from pathlib import Path
 from types import TracebackType
 from typing import TYPE_CHECKING, Any
 from urllib import parse as urlparse
+from uuid import uuid4
 
 import alembic.command
 import pandas as pd
@@ -80,6 +82,10 @@ def _get_sqlite_path(database_url: str) -> Path | None:
     return Path(path)
 
 
+def _begin_read_only(connection: sqlalchemy.Connection) -> None:
+    connection.exec_driver_sql("SET TRANSACTION READ ONLY")
+
+
 def _make_readonly_sqlite_url(database_url: str) -> tuple[str, dict[str, Any]]:
     """
     Rewrite a file-based SQLite URL to read-only URI form.
@@ -90,7 +96,6 @@ def _make_readonly_sqlite_url(database_url: str) -> tuple[str, dict[str, Any]]:
     """
     split_url = urlparse.urlsplit(database_url)
     if split_url.scheme != "sqlite":
-        logger.warning("Read-only mode is only supported for SQLite databases; ignoring read-only flag")
         return database_url, {}
 
     # Preserve the original URL encoding — the rewritten URL also needs to be
@@ -101,8 +106,9 @@ def _make_readonly_sqlite_url(database_url: str) -> tuple[str, dict[str, Any]]:
         return database_url, {}
 
     if encoded_path.startswith("file:"):
-        # Already URI form, so the caller is responsible for any read-only flags.
-        return database_url, {"uri": True}
+        query = dict(urlparse.parse_qsl(split_url.query))
+        query.update(mode="ro", uri="true")
+        return f"sqlite:///{encoded_path}?{urlparse.urlencode(query)}", {"uri": True}
 
     return f"sqlite:///file:{encoded_path}?mode=ro&uri=true", {"uri": True}
 
@@ -136,8 +142,19 @@ def _create_backup(db_path: Path, max_backups: int) -> Path:
     backup_dir = db_path.parent / "backups"
     backup_dir.mkdir(exist_ok=True)
 
-    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    backup_path = backup_dir / f"{db_path.stem}_{timestamp}{db_path.suffix}"
+    import fcntl  # noqa: PLC0415 - only local SQLite backups require POSIX locking
+
+    # Serialise capture as well as rotation. A slow older copy must never replace a
+    # newer snapshot. Closing the file releases the lock even when copying fails.
+    with (backup_dir / f".{db_path.name}.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        return _copy_and_rotate(db_path, backup_dir, max_backups)
+
+
+def _copy_and_rotate(db_path: Path, backup_dir: Path, max_backups: int) -> Path:
+    """Copy and publish a SQLite snapshot while holding the database's backup lock."""
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+    backup_path = backup_dir / f"{db_path.stem}_{timestamp}_{uuid4().hex}{db_path.suffix}"
 
     logger.info(f"Creating backup of database at {backup_path}")
     # A partial file must never look like a backup to the rotation below.
@@ -156,11 +173,17 @@ def _create_backup(db_path: Path, max_backups: int) -> Path:
         partial_path.unlink(missing_ok=True)
         raise
 
-    # Clean up old backups
-    backups = sorted(backup_dir.glob(f"{db_path.stem}_*{db_path.suffix}"), reverse=True)
-    for old_backup in backups[max_backups:]:
+    # Include legacy timestamped snapshots but exclude other databases sharing the prefix.
+    pattern = re.compile(
+        rf"{re.escape(db_path.stem)}_\d{{8}}_\d{{6}}(?:_\d{{6}}_[0-9a-f]{{32}})?{re.escape(db_path.suffix)}"
+    )
+    previous = sorted(
+        (p for p in backup_dir.iterdir() if p != backup_path and pattern.fullmatch(p.name) and p.is_file()),
+        reverse=True,
+    )
+    for old_backup in [backup_path, *previous][max_backups:]:
         logger.info(f"Removing old backup {old_backup}")
-        old_backup.unlink()
+        old_backup.unlink(missing_ok=True)
 
     return backup_path
 
@@ -249,6 +272,10 @@ class ModelState(enum.Enum):
     CREATED = "created"
     UPDATED = "updated"
     DELETED = "deleted"
+
+
+class SchemaError(ValueError):
+    """A managed command needs an existing, current schema."""
 
 
 class MigrationState(enum.Enum):
@@ -409,6 +436,29 @@ class Database:
 
         return alembic_config
 
+    def require_current_schema(self, config: "Config") -> None:
+        """Refuse missing or incompatible schemas without attempting a migration."""
+        path = _get_sqlite_path(config.db.database_url)
+        if path is not None and not path.exists():
+            raise SchemaError("Database does not exist. Run 'ref db migrate' before retrying.")
+        state = self.migration_status(config)["state"]
+        if state is MigrationState.REMOVED:
+            raise SchemaError(
+                "This database revision is no longer supported and cannot be migrated. "
+                "Preserve the old database and start with a new one."
+            )
+        if state is not MigrationState.UP_TO_DATE:
+            raise SchemaError("Database schema is incompatible. Run 'ref db migrate' before retrying.")
+
+    def _has_dimension_columns(self, config: "Config") -> bool:
+        """Check the extra columns installed by migrations/env.py outside Alembic revisions."""
+        expected = {dimension.name for dimension in CV.load(config.paths.dimensions_cv_resource).dimensions}
+        inspector = sqlalchemy.inspect(self._engine)
+        return all(
+            expected.issubset(column["name"] for column in inspector.get_columns(table))
+            for table in ("metric_value", "execution_output")
+        )
+
     def migration_status(self, config: "Config") -> dict[str, Any]:
         """
         Report the current migration state of the database.
@@ -442,16 +492,21 @@ class Database:
             state = MigrationState.REMOVED
         elif current_rev is None:
             state = MigrationState.UNMANAGED
-        elif current_rev == head_rev:
+        elif current_rev == head_rev and self._has_dimension_columns(config):
             state = MigrationState.UP_TO_DATE
         else:
             state = MigrationState.BEHIND
 
         return {"current": current_rev, "head": head_rev, "state": state}
 
+    def _backup_before_write(self, config: "Config", *, needs_upgrade: bool) -> None:
+        path = _get_sqlite_path(self.url)
+        if path is not None and (needs_upgrade or config.db.backup_policy == "auto"):
+            _create_backup(path, config.db.max_backups)
+
     def migrate(self, config: "Config", skip_backup: bool = False) -> None:
         """
-        Migrate the database to the latest revision
+        Apply the SQLite backup policy and migrate the database to the latest revision.
 
         Parameters
         ----------
@@ -461,26 +516,22 @@ class Database:
             This is passed to alembic
         skip_backup
             If True, skip creating a backup before running migrations.
-            Useful for read-only commands that don't modify the database.
+            Only use for disposable databases or when a backup already exists.
         """
-        # Check if the database revision is one of the removed revisions
-        # If it is, then we need to delete the database and start again
-        with self._engine.connect() as connection:
-            current_rev = _get_database_revision(connection)
-            logger.debug(f"Current database revision: {current_rev}")
-            if current_rev in _REMOVED_REVISIONS:
-                raise ValueError(
-                    f"Database revision {current_rev!r} has been removed in "
-                    f"https://github.com/Climate-REF/climate-ref/pull/271. "
-                    "Please delete your database and start again."
-                )
+        status = self.migration_status(config)
+        if status["state"] is MigrationState.REMOVED:
+            raise ValueError(
+                f"Database revision {status['current']!r} has been removed in "
+                f"https://github.com/Climate-REF/climate-ref/pull/271. "
+                "Please delete your database and start again."
+            )
 
-        # Create backup before running migrations (unless skipped)
-        db_path = _get_sqlite_path(self.url)
-        if not skip_backup and db_path is not None:
-            _create_backup(db_path, config.db.max_backups)
+        needs_upgrade = status["state"] is not MigrationState.UP_TO_DATE
+        if not skip_backup:
+            self._backup_before_write(config, needs_upgrade=needs_upgrade)
 
-        alembic.command.upgrade(self.alembic_config(config), "heads")
+        if needs_upgrade:
+            alembic.command.upgrade(self.alembic_config(config), "heads")
 
     @staticmethod
     def from_config(
@@ -501,17 +552,17 @@ class Database:
         config
             The Config instance that includes information about where the database is located
         run_migrations
-            If True, run any outstanding database migrations.
+            If True, apply the configured migration and backup policies.
             Forced to False when ``read_only=True``.
         skip_backup
             If True, skip creating a backup before running migrations.
-            Useful for read-only commands that don't modify the database.
+            Only use for disposable databases or when a backup already exists.
         read_only
             If True, open the database in read-only mode and skip migrations.
 
             SQLite URLs are rewritten to URI form with ``mode=ro``.
-            For other backends, callers must configure the connecting role as
-            read-only themselves.
+            PostgreSQL transactions start read-only. Use database permissions
+            when access must be restricted independently of the client.
 
         Returns
         -------
@@ -530,10 +581,19 @@ class Database:
         cv = CV.load(config.paths.dimensions_cv_resource)
         db = Database(database_url, connect_args=connect_args or None)
 
+        if read_only and db._engine.dialect.name == "postgresql":
+            sqlalchemy.event.listen(db._engine, "begin", _begin_read_only)
         if run_migrations:
-            # Run any outstanding migrations
-            # This also adds any diagnostic value columns to the DB if they don't exist
-            db.migrate(config, skip_backup=skip_backup)
+            try:
+                if config.db.migration_policy == "explicit":
+                    db.require_current_schema(config)
+                    if not skip_backup:
+                        db._backup_before_write(config, needs_upgrade=False)
+                else:
+                    db.migrate(config, skip_backup=skip_backup)
+            except Exception:
+                db.close()
+                raise
         # Register the CV dimensions with the MetricValue model
         # This will add new columns to the db if the CVs have changed
         MetricValue.register_cv_dimensions(cv)

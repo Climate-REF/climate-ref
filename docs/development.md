@@ -305,7 +305,25 @@ a migration must also be added (see below).
 The migration definitions (and the alembic configuration file)
 are included in the `climate_ref` package (`packages/climate-ref/src/climate_ref/migrations`)
 to enable users to apply these migrations transparently.
-Any new migrations are performed automatically when using the `ref` command line tool.
+By default, read-write commands apply pending migrations automatically.
+Read-only commands such as `ref datasets list` require a current schema, as do read-write commands
+when `db.migration_policy` is `"explicit"`.
+If an existing database needs an upgrade, run `ref db status` to check it and `ref db migrate` to apply the changes.
+This includes new controlled vocabulary dimensions even if the Alembic revision has not changed.
+
+By default, write commands back up local SQLite databases even when the schema is up to date.
+Set [`db.backup_policy`](configuration.md#sqlite-backups) to `"migration"` to back up only before schema changes.
+To take a snapshot at another time, run `ref db backup`.
+The `db.max_backups` setting controls how many snapshots REF keeps for each database.
+
+Declare database access below `@app.command()` with `@database.read_only`,
+`@database.read_write` or `@database.maintenance` from `climate_ref.cli.access` (imported as `database`).
+Omit the decorator for commands that never access the database.
+Regenerate the checked-in table with
+`uv run python packages/climate-ref/tests/unit/cli/test_database_access.py` from the repository root.
+This table appears in [Database access by command](database-access.md).
+`test_database_access.py` checks it against the registered commands and exercises each command under both policies.
+Add any required arguments or stubs for external services in that test.
 
 /// admonition | Note
 
@@ -365,6 +383,8 @@ The steps required are the following:
    A valid "bump_rule" will need to be specified.
    By default the workflow waits until CI, the integration tests and packaging have passed
    on the current HEAD of main, so it can be triggered straight after the last merge.
+   The bump starts the integration suite if this commit has no scheduled or manual run.
+   If the latest integration run failed or was cancelled, rerun it before retrying the bump.
    If another commit is pushed to main while it waits, the bump is aborted and must be triggered again.
    Tick "skip_ci_gate" to bump immediately without waiting.
    The bump then triggers a draft release.

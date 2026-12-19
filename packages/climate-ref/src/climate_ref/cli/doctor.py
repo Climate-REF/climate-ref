@@ -12,6 +12,7 @@ from attrs import asdict
 from rich.console import Console
 from rich.padding import Padding
 
+from climate_ref.cli import access as database
 from climate_ref.doctor import (
     DoctorContext,
     DoctorReport,
@@ -165,6 +166,7 @@ def _list_checks(console: Console) -> None:
         console.print(f"  {registered.description}", style="dim")
 
 
+@database.read_only
 def doctor(  # noqa: PLR0913
     ctx: typer.Context,
     output_format: Annotated[

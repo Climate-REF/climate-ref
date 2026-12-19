@@ -45,6 +45,7 @@ nav:
       - Datasets: background/datasets.md
       - Regression Baselines: background/regression-baselines.md
       - Catalog File Format: background/catalog-format.md
+      - Database access by command: database-access.md
       - API Surface: api-surface.md
       - Versioning and Compatibility: versioning-and-compatibility.md
   - CLI: cli.md

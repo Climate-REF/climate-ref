@@ -7,8 +7,6 @@ All shared fixtures are defined in ``climate_ref.conftest_plugin`` and are
 auto-discovered via the ``pytest11`` entry point (registered as ``climate_ref``).
 """
 
-pytest_plugins = ("celery.contrib.pytest",)
-
 
 def pytest_collection_modifyitems(config, items):
     """Start expensive catalog solves early in the file-scheduled test run."""

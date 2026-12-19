@@ -70,8 +70,9 @@ results = "$REF_CONFIGURATION/results"
 
 [db]
 database_url = "sqlite:///$REF_CONFIGURATION/db/climate_ref.db"
-run_migrations = true
+migration_policy = "auto"
 max_backups = 5
+backup_policy = "auto"
 
 [executor]
 executor = "climate_ref.executor.LocalExecutor"

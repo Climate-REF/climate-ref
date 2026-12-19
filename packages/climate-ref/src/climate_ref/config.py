@@ -447,6 +447,19 @@ class DiagnosticProviderConfig:
     # TODO: Additional configuration for narrowing down the diagnostics to run
 
 
+def _backup_policy(value: str) -> str:
+    # Environment overrides bypass the TOML loader's Literal validation.
+    if value not in ("auto", "migration"):
+        raise ValueError("backup_policy must be 'auto' or 'migration'")
+    return value
+
+
+def _migration_policy(value: str) -> str:
+    if value not in ("auto", "explicit"):
+        raise ValueError("migration_policy must be 'auto' or 'explicit'")
+    return value
+
+
 @config(prefix=env_prefix)
 class DbConfig:
     """
@@ -477,15 +490,28 @@ class DbConfig:
     ```
     """
     run_migrations: bool = field(default=True)
+    """Legacy configuration field. Use `migration_policy` to control schema changes."""
+
+    migration_policy: Literal["auto", "explicit"] = env_field(
+        name="MIGRATION_POLICY", default="auto", converter=_migration_policy
+    )
+    """Allow automatic schema changes on read-write access or require `ref db migrate`."""
 
     max_backups: int = env_field(name="MAX_BACKUPS", default=5)
     """
     Maximum number of database backups to keep.
 
-
-    When running migrations for on-disk SQLite databases, a backup of the database is created.
-    This setting controls how many of these backups are retained.
     The oldest backups are automatically removed when this limit is exceeded.
+    """
+
+    backup_policy: Literal["auto", "migration"] = env_field(
+        name="BACKUP_POLICY", default="auto", converter=_backup_policy
+    )
+    """
+    When to back up an on-disk SQLite database automatically.
+
+    `auto` takes a snapshot when a write command opens the database.
+    `migration` takes one only before schema changes, including new vocabulary columns.
     """
 
     @database_url.default

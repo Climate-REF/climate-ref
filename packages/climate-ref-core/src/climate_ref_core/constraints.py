@@ -419,7 +419,7 @@ class PartialDateTime:  # noqa: PLW1641
 
 
 @frozen
-class RequireTimerange:
+class RequireTimerange(ExplainingConstraint):
     """
     A constraint that requires datasets to have a specific timerange.
 
@@ -447,131 +447,129 @@ class RequireTimerange:
     The end time of the required timerange. If None, no end time is required.
     """
 
-    def apply(self, group: pd.DataFrame, data_catalog: pd.DataFrame) -> pd.DataFrame:
-        """
-        Check that all subgroups of the group have a contiguous timerange.
-        """
-        select = pd.Series(True, index=group.index)
-        for _, subgroup in group.dropna(subset=["start_time", "end_time"]).groupby(list(self.group_by)):
-            start = subgroup["start_time"].min()
-            end = subgroup["end_time"].max()
-            result = True
-            if self.start is not None and start > self.start:
-                logger.debug(
-                    f"Constraint {self} not satisfied because start time {start} "
-                    f"is after required start time for {', '.join(subgroup['path'])}"
-                )
-                result = False
-            if self.end is not None and end < self.end:
-                logger.debug(
-                    f"Constraint {self} not satisfied because end time {end} "
-                    f"is before required end time for {', '.join(subgroup['path'])}"
-                )
-                result = False
-            if result:
-                contiguous_subgroup = RequireContiguousTimerange(group_by=self.group_by).apply(
-                    subgroup, data_catalog
-                )
-                result = len(contiguous_subgroup) == len(subgroup)
-            if not result:
-                select.loc[subgroup.index] = False
-        return group[select]
+    def apply_with_reasons(self, group: pd.DataFrame, data_catalog: pd.DataFrame) -> ConstraintResult:
+        """Check the requested bounds and continuity for each time series."""
+        return _check_timeranges(group, self.group_by, self.start, self.end)
 
 
 @frozen
-class RequireContiguousTimerange:
-    """
-    A constraint that requires datasets to have a contiguous timerange.
-    """
+class RequireContiguousTimerange(ExplainingConstraint):
+    """Require each time series to have a contiguous timerange."""
 
     group_by: tuple[str, ...]
-    """
-    The fields to group the datasets by. Groups that are not be contiguous in time
-    are removed.
-    """
+    """Fields identifying a time series."""
 
-    def apply(self, group: pd.DataFrame, data_catalog: pd.DataFrame) -> pd.DataFrame:
-        """
-        Check that all subgroups of the group have a contiguous timerange.
-        """
-        # Maximum allowed gap between the end of one file and the start of the
-        # next. Assumes monthly frequency: 45 days clears a monthly step while
-        # staying below two steps, so genuine month-sized holes still fail.
-        max_timedelta = pd.Timedelta(days=45)
-
-        select = pd.Series(True, index=group.index)
-
-        for _, subgroup in group.dropna(subset=["start_time", "end_time"]).groupby(list(self.group_by)):
-            if "calendar" in subgroup.columns and subgroup["calendar"].nunique() > 1:
-                logger.debug(
-                    f"Constraint {self} not satisfied because subgroup contains multiple calendars: "
-                    f"{', '.join(subgroup['path'])}"
-                )
-                select.loc[subgroup.index] = False
-                continue
-            if len(subgroup) < 2:  # noqa: PLR2004
-                continue
-
-            sorted_group = subgroup.sort_values("start_time", kind="stable")
-            start_series = sorted_group["start_time"]
-            end_series = sorted_group["end_time"]
-            try:
-                diff = start_series.values[1:] - end_series.values[:-1]  # type: ignore[operator]
-            except TypeError:
-                # Cross-calendar cftime comparison: fall back to string representation
-                # This can happen with historical vs scenario datasets that use different calendars
-                diff = pd.to_timedelta(
-                    pd.to_datetime(start_series.astype(str)).values[1:]  # type: ignore
-                    - pd.to_datetime(end_series.astype(str)).values[:-1]
-                )
-            gap_indices = diff > max_timedelta
-            if gap_indices.any():
-                paths = sorted_group["path"]
-                for gap_idx in np.flatnonzero(gap_indices):
-                    logger.debug(
-                        f"Constraint {self} not satisfied because gap larger "
-                        f"than {max_timedelta} found between "
-                        f"{paths.iloc[gap_idx]} and {paths.iloc[gap_idx + 1]}"
-                    )
-                select.loc[subgroup.index] = False
-
-        return group[select]
+    def apply_with_reasons(self, group: pd.DataFrame, data_catalog: pd.DataFrame) -> ConstraintResult:
+        """Report calendar conflicts and gaps between consecutive files."""
+        return _check_timeranges(group, self.group_by)
 
 
-@frozen
-class RequireOverlappingTimerange:
-    """
-    A constraint that requires datasets to have an overlapping timerange.
-    """
+# Allow a monthly step, but reject a missing month.
+_MAX_GAP = pd.Timedelta(days=45)
 
-    group_by: tuple[str, ...]
-    """
-    The fields to group the datasets by. There must be overlap in time between
-    the groups to fulfill the constraint.
-    """
 
-    def apply(self, group: pd.DataFrame, data_catalog: pd.DataFrame) -> pd.DataFrame:
-        """
-        Check that all subgroups of the group have an overlapping timerange.
-        """
-        group_with_time = group.dropna(subset=["start_time", "end_time"])
-        if len(group_with_time) < 2:  # noqa: PLR2004
-            return group
+def _check_timeranges(
+    group: pd.DataFrame,
+    group_by: tuple[str, ...],
+    start: PartialDateTime | None = None,
+    end: PartialDateTime | None = None,
+) -> ConstraintResult:
+    # Labels can repeat after adding supplementary files. Keep the caller's original labels.
+    rows = group if group.index.is_unique else group.reset_index(drop=True)
+    dated = rows.dropna(subset=["start_time", "end_time"])
+    columns = ["start_time", "end_time"]
+    if "calendar" in dated:
+        columns.append("calendar")
+    select = None
+    reasons = []
+    for key, series in dated.groupby(list(group_by), observed=True)[columns]:
+        selector = tuple(zip(group_by, map(str, key), strict=True))
+        failures = _time_failures(series, selector, start, end)
+        if failures:
+            reasons.extend(failures)
+            if select is None:
+                select = pd.Series(True, index=rows.index)
+            select.loc[series.index] = False
 
-        starts = group_with_time.groupby(list(self.group_by))["start_time"].min()
-        ends = group_with_time.groupby(list(self.group_by))["end_time"].max()
-        try:
-            result = starts.max() < ends.min()
-        except TypeError:
-            # Cross-calendar cftime comparison: fall back to string representation
-            result = starts.apply(str).max() < ends.apply(str).min()
-        if not result:
-            logger.debug(
-                f"Constraint {self} not satisfied because no overlapping timerange "
-                f"found for groups in {', '.join(group['path'])}"
+    remaining = group if select is None else group.iloc[select.to_numpy()]
+    return ConstraintResult(remaining, tuple(reasons))
+
+
+def _time_failures(
+    series: pd.DataFrame, selector: Selector, start: PartialDateTime | None, end: PartialDateTime | None
+) -> list[ConstraintFailure]:
+    # Incompatible cftime dates cannot safely be ordered, even to check bounds.
+    if len(series) > 1 and "calendar" in series:
+        calendars = series["calendar"].dropna().unique()
+        if len(calendars) > 1:
+            return [ConstraintFailure("mixed_calendars", selector, {"calendars": tuple(sorted(calendars))})]
+
+    failures = []
+    if start is not None and (first := series["start_time"].min()) > start:
+        failures.append(
+            ConstraintFailure("late_start", selector, {"required": start._attrs, "actual": str(first)})
+        )
+    if end is not None and (last := series["end_time"].max()) < end:
+        failures.append(
+            ConstraintFailure("early_end", selector, {"required": end._attrs, "actual": str(last)})
+        )
+    if failures or len(series) < 2:  # noqa: PLR2004
+        return failures
+
+    ordered = series.sort_values("start_time", kind="stable")
+    starts, ends = ordered["start_time"], ordered["end_time"]
+    try:
+        gaps = starts.values[1:] - ends.values[:-1]  # type: ignore[operator]
+    except TypeError:
+        # Preserve the date-only comparison for cftime objects without calendar metadata.
+        next_starts = pd.to_datetime(starts.astype(str)).values[1:]
+        previous_ends = pd.to_datetime(ends.astype(str)).values[:-1]
+        gaps = next_starts - previous_ends  # type: ignore[operator]
+    for i in np.flatnonzero(gaps > _MAX_GAP):
+        failures.append(
+            ConstraintFailure(
+                "time_gap",
+                selector,
+                {
+                    "previous_end": str(ends.iloc[i]),
+                    "next_start": str(starts.iloc[i + 1]),
+                    "max_gap_days": _MAX_GAP.days,
+                },
             )
-            return group.loc[[]]
-        return group
+        )
+    return failures
+
+
+@frozen
+class RequireOverlappingTimerange(ExplainingConstraint):
+    """Require a common time interval across all time series."""
+
+    group_by: tuple[str, ...]
+    """Fields identifying each time series."""
+
+    def apply_with_reasons(self, group: pd.DataFrame, data_catalog: pd.DataFrame) -> ConstraintResult:
+        """Report the limiting dates when the intersection has no duration."""
+        dated = group.dropna(subset=["start_time", "end_time"])
+        if len(dated) < 2:  # noqa: PLR2004
+            return ConstraintResult(group)
+
+        series = dated.groupby(list(self.group_by), observed=True)
+        starts = series["start_time"].min()
+        ends = series["end_time"].max()
+        try:
+            latest, earliest = starts.max(), ends.min()
+            overlaps = latest < earliest
+        except TypeError:
+            # cftime objects from different calendars may not be directly comparable.
+            latest, earliest = starts.apply(str).max(), ends.apply(str).min()
+            overlaps = latest < earliest
+        if overlaps:
+            return ConstraintResult(group)
+        reason = ConstraintFailure(
+            "no_overlap",
+            details={"latest_start": str(latest), "earliest_end": str(earliest)},
+        )
+        return ConstraintResult(group.iloc[:0], (reason,))
 
 
 @frozen

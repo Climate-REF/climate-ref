@@ -373,6 +373,23 @@ Each alternative in the diagnostic's requirements is numbered from zero.
 Only the groups reached by the iterator have been checked.
 Discovery does not run the diagnostic or check execution history.
 
+### Understanding a time rejection
+
+For example, if one member has a gap between files, `event.selector` identifies the
+diagnostic group and `event.reason.selector` identifies the affected time series.
+Use `event.reason.code` to interpret `event.reason.details`.
+
+| Code | What happened |
+| --- | --- |
+| `late_start` or `early_end` | Compare the `actual` date with the `required` fields. A requirement for a year alone compares only the year. |
+| `time_gap` | The interval from `previous_end` to `next_start` exceeded `max_gap_days` (45 days). |
+| `mixed_calendars` | The series declared multiple `calendars`, so REF skipped the bounds and continuity checks. |
+| `no_overlap` | Across the series, `latest_start` was on or after `earliest_end`. The entire group failed. |
+
+One series can miss both bounds or have several gaps. Each produces a separate
+rejection, so use `event.remaining` to count surviving rows. The bounds and continuity
+checks skip rows without both dates, such as fixed cell areas.
+
 ### Adding explanations to a constraint
 
 Existing constraints can keep their `apply(group, data_catalog)` method.

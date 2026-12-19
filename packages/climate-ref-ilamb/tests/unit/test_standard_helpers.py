@@ -24,9 +24,10 @@ from ilamb3.run import find_related_variables, setup_transforms
 from ilamb3.transform.amoc import msftmz_to_rapid
 
 from climate_ref.solver import solve_executions
+from climate_ref_core.catalog import Catalog, DatasetCollection
 from climate_ref_core.constraints import SelectPreferredFacet
 from climate_ref_core.dataset_registry import dataset_registry_manager
-from climate_ref_core.datasets import DatasetCollection, ExecutionDatasetCollection, SourceDatasetType
+from climate_ref_core.datasets import SourceDatasetType
 
 
 class TestRelationshipTimeTransform:
@@ -712,7 +713,7 @@ class TestObs4MIPsSourceRewrite:
                 "path": ["/data/model.nc"],
             }
         )
-        datasets = ExecutionDatasetCollection(
+        datasets = Catalog(
             {
                 SourceDatasetType.obs4MIPs: DatasetCollection(obs, "instance_id"),
                 SourceDatasetType.CMIP6: DatasetCollection(model, "instance_id"),

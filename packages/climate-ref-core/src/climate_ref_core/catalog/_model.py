@@ -12,8 +12,6 @@ from attrs import evolve, field, frozen
 
 from climate_ref_core.source_types import Selector, SourceDatasetType
 
-__all__ = ["Catalog", "DatasetCollection"]
-
 
 class CatalogSource(Protocol):
     """One lazy source. The adapter owns metadata reads and cache invalidation."""
@@ -272,7 +270,7 @@ class Catalog:
 
     def save(self, path: Path) -> None:
         """Write a portable REF snapshot as JSON (.json) or YAML, omitting local paths."""
-        from climate_ref_core.catalog_yaml import save_datasets_to_yaml  # noqa: PLC0415
+        from climate_ref_core.catalog._io import save_datasets_to_yaml  # noqa: PLC0415
 
         if any(not isinstance(part, DatasetCollection) for part in self._collection.values()):
             raise ValueError("Call materialize() before saving a lazy catalog")
@@ -281,7 +279,7 @@ class Catalog:
     @classmethod
     def load(cls, path: Path) -> Catalog:
         """Read pinned metadata without requiring files, a database or a paths sidecar."""
-        from climate_ref_core.catalog_yaml import load_datasets_from_yaml  # noqa: PLC0415
+        from climate_ref_core.catalog._io import load_datasets_from_yaml  # noqa: PLC0415
 
         return load_datasets_from_yaml(path)
 

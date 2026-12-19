@@ -1,7 +1,7 @@
 import pytest
 from climate_ref_example.example import GlobalMeanTimeseries, calculate_annual_mean_timeseries
 
-from climate_ref_core.datasets import DatasetCollection
+from climate_ref_core.catalog import DatasetCollection
 
 
 @pytest.fixture

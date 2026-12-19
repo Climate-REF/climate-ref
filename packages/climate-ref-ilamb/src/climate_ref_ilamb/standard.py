@@ -20,15 +20,11 @@ from ilamb3.transform.amoc import msftmz_to_rapid
 from ilamb3.transform.base import ILAMBTransform
 from loguru import logger
 
+from climate_ref_core.catalog import Catalog, DatasetCollection
 from climate_ref_core.constraints import AddSupplementaryDataset, RequireFacets, SelectPreferredFacet
 from climate_ref_core.data import resolve_cache_dir
 from climate_ref_core.dataset_registry import dataset_registry_manager
-from climate_ref_core.datasets import (
-    DatasetCollection,
-    ExecutionDatasetCollection,
-    FacetFilter,
-    SourceDatasetType,
-)
+from climate_ref_core.datasets import FacetFilter, SourceDatasetType
 from climate_ref_core.diagnostics import (
     DataRequirement,
     Diagnostic,
@@ -338,7 +334,7 @@ def _cmip7_names(cmip6_variable_ids: Sequence[str]) -> tuple[tuple[str, ...], tu
 
 
 def _get_cmip_source_type(
-    datasets: ExecutionDatasetCollection,
+    datasets: Catalog,
 ) -> SourceDatasetType:
     """Get the CMIP source type (CMIP6 or CMIP7) from available datasets."""
     if SourceDatasetType.CMIP7 in datasets:
@@ -346,7 +342,7 @@ def _get_cmip_source_type(
     return SourceDatasetType.CMIP6
 
 
-def _get_selectors(datasets: ExecutionDatasetCollection) -> dict[str, str]:
+def _get_selectors(datasets: Catalog) -> dict[str, str]:
     """
     Get selector dict from the CMIP source, normalizing CMIP7 facet names.
 

@@ -27,7 +27,7 @@ from climate_ref_core.source_types import SourceDatasetType
 if TYPE_CHECKING:
     from climate_ref.database import Database
     from climate_ref.models.metric_value import MetricValue
-    from climate_ref_core.datasets import ExecutionDatasetCollection
+    from climate_ref_core.catalog import Catalog
     from climate_ref_core.resources import ResourceUsage
 
 
@@ -471,7 +471,7 @@ class Execution(CreatedUpdatedMixin, Base):
             f"output_fragment={values.get('output_fragment')}>"
         )
 
-    def register_datasets(self, db: "Database", execution_dataset: "ExecutionDatasetCollection") -> None:
+    def register_datasets(self, db: "Database", execution_dataset: "Catalog") -> None:
         """
         Register the datasets used in the diagnostic calculation with the execution
         """

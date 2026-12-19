@@ -290,21 +290,17 @@ packages/climate-ref-{provider}/tests/test-data/
             └── output.json
 ```
 
-The catalog is split into two files, which live in different places:
+REF keeps the list of files with the test and their local paths in the cache.
 
-- **`catalog.yaml`**: Contains dataset metadata (instance IDs, facets, selectors).
-It sits beside the test case, is version-controlled, and is portable across machines.
-- **`catalog.paths.yaml`**: Contains the local file path for each dataset.
-It lives under the dataset cache, at
-`$REF_DATASET_CACHE_DIR/test-case-paths/{provider}/{diagnostic}/{test_case}/`.
+- **`catalog.yaml`** lists the files REF selected, with one row per file.
+  It records filenames, dataset versions and other metadata.
+  Commit this file with the test so other people can run it with the same data.
+- **`catalog.paths.yaml`** maps each dataset ID and filename to a local path.
+  REF stores it under `$REF_DATASET_CACHE_DIR/test-case-paths/{provider}/{diagnostic}/{test_case}/`.
+  Checkouts that share a cache can use the same paths.
 
-The paths it records are machine-specific.
-They point into the caches that hold the data, mostly the intake-esgf cache and the dataset cache,
-so the sidecar belongs with those caches rather than with a checkout.
-This means it is shared by every checkout on the machine,
-and a fresh checkout cannot lose it.
-`ref test-cases fetch` refreshes it after each successful fetch, even when the catalog
-metadata is unchanged. This repairs partial path maps and paths to old cache locations.
+Each successful `ref test-cases fetch` refreshes `catalog.paths.yaml`, even when the file list is unchanged.
+This repairs missing paths and paths to old cache locations.
 The fetch, run and mint commands and the no-drift tests check that every catalog row
 resolves to an existing file before running a diagnostic.
 
@@ -406,33 +402,6 @@ uv run pytest --slow \
     "packages/climate-ref-example/tests/integration/test_diagnostics.py::test_run_test_cases[global-mean-timeseries/default]"
 ```
 
-### Diagnosing integration test failures
-
-The integration workflow runs one xdist worker per job.
-The pytest controller samples memory once a second and at test boundaries.
-It logs progress every minute and warns when the runner reaches 85% of its memory limit.
-If the worker dies, the controller can still report the active test and start a replacement.
-Losing the whole runner prevents the report from being uploaded.
-
-Check the GitHub job summary for failures and high memory use.
-The `resources-*` artifact contains JUnit XML and `test-resources.jsonl` with one record per test.
-The cgroup peak covers the runner container, and the process-tree peak sums RSS across pytest
-and its descendants, which can count shared pages more than once.
-Both include memory already in use when the test started and can miss short spikes.
-An increase in `events.oom_kill` means the kernel killed a process in the cgroup during that interval.
-It does not identify the victim. A worker crash alone is insufficient evidence of an OOM.
-
-To reproduce the CI settings on Linux, run
-
-```bash
-uv run pytest -n 1 -p climate_ref.pytest_resources --timeout=1800 --timeout-method=signal \
-    packages/climate-ref-example --slow -m test_cases
-```
-
-The workflow reads the per-test timeout in seconds from the GitHub Actions variable
-`REF_TEST_TIMEOUT_SECONDS` and defaults to 30 minutes.
-The separate workflow step deadline still applies if a native library blocks signal handling.
-
 ### Writing custom tests
 
 For behaviour the standard drift check doesn't cover,
@@ -495,6 +464,14 @@ pytest --slow -m test_cases
 # Skip tests requiring ESGF data
 pytest -m "not requires_esgf_data"
 ```
+
+### Running the full suite in CI
+
+To test a branch before merging, open [CI Integration Tests](https://github.com/Climate-REF/climate-ref/actions/workflows/ci-integration.yaml),
+choose **Run workflow** and select the branch.
+
+An integration test is run nightly (at 15:02 UTC) if any commits to `main` have been made that day.
+On Saturdays the suite runs even if nothing changed to catch problems with external data and services.
 
 ## Regression baselines
 
@@ -634,6 +611,31 @@ Run the same gate locally with `make regression-gate`, which compares against `o
    - Whether the `tests/` directory exists (required for dev checkout detection)
    - The derived test data directory path
    - Whether catalogs/regression directories are being created
+
+### Diagnosing integration test failures
+
+Open the failed job in GitHub Actions and find the test name in the summary.
+If the results differ from the baseline, [compare the diagnostic outputs](#debugging-a-failing-test-case).
+For a crash, timeout or unexpectedly slow test, download the job's `resources-*` artifact
+and find the matching `nodeid` in `test-resources.jsonl`.
+
+| Symptom | What to check |
+| --- | --- |
+| Worker disappeared | A positive `events.oom_kill` means the kernel killed a process in the container during the test. Check the log to identify which process. |
+| High memory use | `cgroup_peak_bytes` covers the whole container. `tree_peak_bytes` sums pytest and its children and can count shared memory twice. Both are sampled and can miss short spikes. |
+| Heavy disk use | `written_bytes` counts local block writes across the container. It excludes NFS traffic and can include delayed writes from an earlier test. A null value means the counter was unavailable. |
+| Timeout | Check whether pytest reached its per-test limit (`REF_TEST_TIMEOUT_SECONDS`, 30 minutes by default) or GitHub stopped the whole step. |
+
+If the runner stopped before it could upload the artifact, check the last progress message
+in the job log. Pytest reports the active test and memory use once a minute.
+
+To reproduce a single case on Linux, [fetch its data](#fetching-test-data) and replace the
+quoted test ID below with the failing `nodeid`. The resource reporter requires one xdist worker.
+
+```bash
+uv run pytest --slow -n 1 -p climate_ref.pytest_resources --timeout=1800 --timeout-method=signal \
+    "packages/climate-ref-example/tests/integration/test_diagnostics.py::test_run_test_cases[global-mean-timeseries/default]"
+```
 
 ### Debugging a failing test case
 

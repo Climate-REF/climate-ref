@@ -43,6 +43,7 @@ The REF uses a small amount of jargon consistently throughout the documentation:
 | --- | --- |
 | **Diagnostic provider** | A package that supplies evaluation code (e.g. ESMValTool, ILAMB, PMP), declares the diagnostics it offers, and defines the rules for when each should run. The REF also builds the software environment each provider needs. |
 | **Diagnostic** | A single calculation or analysis — for example, comparing a model's surface-temperature climatology against an observational reference. |
+| **Catalog** | A table of file metadata for each data source. A catalog can describe all available files or just the files REF selected for one run. |
 | **Data requirements** | A declaration, attached to each diagnostic, of which datasets it needs and how they should be grouped. The solver uses these to decide what can run. |
 | **Ingest** | The act of registering datasets with the REF by extracting their metadata into the local database. The REF only knows about data that has been ingested. |
 | **Solve** | The process of matching ingested datasets to diagnostics' data requirements to produce a work list of executions. |
@@ -117,6 +118,10 @@ usually to benchmark model performance by comparing against observations of the 
 Each diagnostic implements the [Diagnostic][climate_ref_core.diagnostics.Diagnostic] protocol,
 which declares the diagnostic's [data requirements](how-to-guides/dataset-selection.py) and how it is run.
 The solver uses those requirements to decide whether the diagnostic can — and needs to — be executed against the available data.
+
+For example, a diagnostic might need monthly air temperature and the area of each grid cell.
+If the temperature dataset spans two files and the grid-cell areas occupy a third,
+REF lists all three files in the [catalog for that run](how-to-guides/adding_custom_diagnostics.md#find-the-files-for-one-run).
 
 ## Solving
 

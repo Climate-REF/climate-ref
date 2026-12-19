@@ -22,6 +22,7 @@ from rich.table import Table
 from rich.text import Text
 from rich.tree import Tree
 
+from climate_ref.cli import access as database
 from climate_ref.cli._utils import (
     OutputFormat,
     df_to_table,
@@ -157,6 +158,7 @@ _DEFAULT_LIST_GROUPS_COLUMNS = [
 
 
 @app.command()
+@database.read_only
 def list_groups(  # noqa: PLR0913
     ctx: typer.Context,
     column: Annotated[
@@ -284,6 +286,7 @@ def list_groups(  # noqa: PLR0913
 
 
 @app.command()
+@database.read_write
 def delete_groups(  # noqa: PLR0912, PLR0913
     ctx: typer.Context,
     diagnostic: _DIAGNOSTIC_ARG = None,
@@ -632,6 +635,7 @@ def emit_no_results_warning(
 
 
 @app.command()
+@database.read_only
 def inspect(
     ctx: typer.Context,
     group_id: Annotated[int, typer.Argument(help="Execution group ID to inspect.")],
@@ -669,6 +673,7 @@ def inspect(
 
 
 @app.command()
+@database.read_only
 def values(  # noqa: PLR0913
     ctx: typer.Context,
     group_id: Annotated[int, typer.Argument(help="Execution group ID to show metric values for.")],
@@ -879,6 +884,7 @@ def _render_series_values(  # noqa: PLR0913
 
 
 @app.command()
+@database.read_write
 def fail_running(
     ctx: typer.Context,
     older_than: Annotated[
@@ -955,6 +961,7 @@ def fail_running(
 
 
 @app.command()
+@database.read_only
 def stats(
     ctx: typer.Context,
     diagnostic: _DIAGNOSTIC_ARG = None,
@@ -1136,6 +1143,7 @@ def _warn_about_bias(profiles: Sequence[ResourceProfile]) -> None:
 
 
 @app.command()
+@database.read_only
 def resources(  # noqa: PLR0913
     ctx: typer.Context,
     diagnostic: _DIAGNOSTIC_ARG = None,
@@ -1228,6 +1236,7 @@ def resources(  # noqa: PLR0913
 # which is a different "latest" than `reader.executions` definition.
 # Revisit once a mutable query surface exists.
 @app.command()
+@database.read_write
 def reingest(  # noqa: PLR0913
     ctx: typer.Context,
     group_ids: Annotated[
@@ -1354,6 +1363,7 @@ def reingest(  # noqa: PLR0913
 
 
 @app.command()
+@database.read_write
 def flag_dirty(
     ctx: typer.Context,
     group_id: Annotated[int, typer.Argument(help="Execution group ID to flag for recomputation.")],
@@ -1377,6 +1387,7 @@ def flag_dirty(
 
 
 @app.command()
+@database.read_write
 def requeue(  # noqa: PLR0913
     ctx: typer.Context,
     failure_reason: Annotated[

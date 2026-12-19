@@ -3,7 +3,6 @@ import importlib.metadata
 import logging
 import os
 import stat
-import sys
 from datetime import timedelta
 from pathlib import Path
 
@@ -242,9 +241,36 @@ filename = "sqlite://climate_ref.db"
             "db": {
                 "database_url": "sqlite:///test/db/climate_ref.db",
                 "max_backups": 5,
+                "backup_policy": "auto",
+                "migration_policy": "auto",
                 "run_migrations": True,
             },
         }
+
+    def test_migration_policy(self, tmp_path, monkeypatch):
+        path = tmp_path / "ref.toml"
+        path.write_text('[db]\nmigration_policy = "explicit"\n')
+        assert Config.load(path).db.migration_policy == "explicit"
+        monkeypatch.setenv("REF_MIGRATION_POLICY", "auto")
+        assert Config.load(path).db.migration_policy == "auto"
+        monkeypatch.setenv("REF_MIGRATION_POLICY", "never")
+        with pytest.raises(ValueError):
+            Config.load(path)
+
+    def test_backup_policy(self, tmp_path, monkeypatch):
+        path = tmp_path / "ref.toml"
+        path.write_text("[db]\nmax_backups = 3\n")
+        assert Config.load(path).db.backup_policy == "auto"
+        path.write_text('[db]\nbackup_policy = "always"\n')
+        with pytest.raises(ValueError):
+            Config.load(path)
+        path.write_text('[db]\nbackup_policy = "migration"\n')
+        assert Config.load(path).db.backup_policy == "migration"
+        monkeypatch.setenv("REF_BACKUP_POLICY", "auto")
+        assert Config.load(path).db.backup_policy == "auto"
+        monkeypatch.setenv("REF_BACKUP_POLICY", "never")
+        with pytest.raises(ValueError):
+            Config.load(path)
 
     def test_from_env_variables(self, monkeypatch, config):
         monkeypatch.setenv("REF_DATABASE_URL", "test-database")
@@ -331,36 +357,37 @@ filename = "sqlite://climate_ref.db"
         assert executor.name == "synchronous"
         assert isinstance(executor, Executor)
 
-    @pytest.mark.skipif(
-        sys.version_info > (3, 11),
-        reason="isinstance check on mock executor fails with Python 3.12+",
-    )
-    def test_executor_build_config(self, mocker, config, db):
-        mock_executor = mocker.MagicMock(spec=Executor)
-        mocker.patch("climate_ref_core.executor.import_executor_cls", return_value=mock_executor)
+    @pytest.mark.parametrize("options", [{}, {"extra": 1}])
+    def test_executor_build_config(self, mocker, config, db, options):
+        class CustomExecutor(Executor):
+            name = "custom"
+
+            def run(self, definition, execution=None): ...
+
+            def join(self, timeout): ...
+
+        mocker.patch("climate_ref_core.executor.import_executor_cls", return_value=CustomExecutor)
+        constructor = mocker.spy(CustomExecutor, "__init__")
+        config.executor = evolve(config.executor, config=options)
 
         executor = config.executor.build(config, db)
-        assert executor == mock_executor.return_value
-        mock_executor.assert_called_once_with(config=config, database=db)
 
-    @pytest.mark.skipif(
-        sys.version_info > (3, 11),
-        reason="isinstance check on mock executor fails with Python 3.12+",
-    )
-    def test_executor_build_extra_config(self, mocker, config, db):
-        mock_executor = mocker.MagicMock(spec=Executor)
-        mocker.patch("climate_ref_core.executor.import_executor_cls", return_value=mock_executor)
-
-        config.executor = evolve(config.executor, config={"extra": 1})
-
-        executor = config.executor.build(config, db)
-        assert executor == mock_executor.return_value
-        mock_executor.assert_called_once_with(config=config, database=db, extra=1)
+        constructor.assert_called_once_with(executor, config=config, database=db, **options)
+        assert executor.collects_results_on_join is False
+        assert executor.runs_on_solve_host is False
+        assert executor.log_submission_summary() is None
 
     def test_executor_build_invalid(self, config, db, mocker):
         config.executor = evolve(config.executor, executor="climate_ref.config.DbConfig")
 
         class NotAnExecutor:
+            name = "legacy"
+            collects_results_on_join = False
+
+            def run(self, definition, execution=None): ...
+
+            def join(self, timeout): ...
+
             def __init__(self, **kwargs): ...
 
         mocker.patch("climate_ref_core.executor.import_executor_cls", return_value=NotAnExecutor)

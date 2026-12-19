@@ -27,6 +27,7 @@ from climate_ref.models import Execution, ExecutionGroup
 from climate_ref.provider_registry import ProviderRegistry
 from climate_ref.solver import DiagnosticExecution, ExecutionSolver, solve_required_executions
 from climate_ref_core.diagnostics import ExecutionResult
+from climate_ref_core.executor import Executor
 from climate_ref_core.logging import EXECUTION_LOG_FILENAME
 
 from .test_executor_failure_modes import _attach_future, _build_executor, _seed_execution
@@ -37,7 +38,7 @@ def _state(db, execution_id: int, group_id: int) -> tuple[Execution, ExecutionGr
         return db.session.get(Execution, execution_id), db.session.get(ExecutionGroup, group_id)
 
 
-class _CollectingExecutor:
+class _CollectingExecutor(Executor):
     """Collects submissions and fails them on ``join``, as a real executor reaps its queue."""
 
     name = "collecting"

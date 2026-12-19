@@ -32,8 +32,21 @@ def make_definition(tmp_path):
 def test_import_executor(import_str):
     executor = import_executor_cls(import_str)
 
-    assert isinstance(executor, Executor)
+    assert issubclass(executor, Executor)
     assert executor == LocalExecutor
+
+
+def test_executor_requires_run_and_join():
+    class IncompleteExecutor(Executor):
+        name = "incomplete"
+
+    with pytest.raises(TypeError, match=r"abstract.*join.*run"):
+        IncompleteExecutor()
+
+
+def test_import_non_executor():
+    with pytest.raises(InvalidExecutorException, match="Expected a subclass of Executor"):
+        import_executor_cls("climate_ref.config.DbConfig")
 
 
 def test_import_executor_missing():

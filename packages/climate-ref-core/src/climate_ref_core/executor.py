@@ -4,7 +4,8 @@ Executor interface for running diagnostics
 
 import importlib
 import shutil
-from typing import Any, Protocol, runtime_checkable
+from abc import ABC, abstractmethod
+from typing import Any
 
 from attrs import evolve
 from loguru import logger
@@ -130,22 +131,17 @@ def _execute_locally(
     return result
 
 
-@runtime_checkable
-class Executor(Protocol):
+class Executor(ABC):
     """
-    An executor is responsible for running a diagnostic asynchronously
+    Base class for diagnostic execution backends.
 
-    The diagnostic may be run locally in the same process or in a separate process or container.
-
-    Notes
-    -----
-    This is an extremely basic interface and will be expanded in the future, as we figure out
-    our requirements.
+    Subclasses implement ``run`` and ``join`` and override the flags and reporting hook
+    when their execution model requires it.
     """
 
     name: str
 
-    collects_results_on_join: bool
+    collects_results_on_join: bool = False
     """
     Whether execution results are only collected and persisted during ``join``.
 
@@ -156,50 +152,38 @@ class Executor(Protocol):
     so ``join`` only waits for completion.
     """
 
-    def __init__(self, **kwargs: Any) -> None: ...
+    runs_on_solve_host: bool = False
+    """
+    Whether diagnostics run on the host where the solver checks provider health.
+    """
 
+    def __init__(self, **kwargs: Any) -> None:
+        """Accept configuration and database arguments supplied by the solver."""
+
+    def log_submission_summary(self) -> None:
+        """Optionally report submission counts after the solver finishes submitting work."""
+
+    @abstractmethod
     def run(
         self,
         definition: ExecutionDefinition,
         execution: Any = None,
     ) -> None:
         """
-        Execute a diagnostic with a given definition
-
-        No executions are returned from this method,
-        as the execution may be performed asynchronously so executions may not be immediately available.
-
-        /// admonition | Note
-        In future, we may return a `Future` object that can be used to retrieve the result,
-        but that requires some additional work to implement.
-        ///
+        Run a diagnostic or submit it for asynchronous execution.
 
         Parameters
         ----------
         definition
-            Definition of the information needed to execute a diagnostic
-
-            This definition describes which datasets are required to run the diagnostic and where
-            the output should be stored.
+            The diagnostic, input datasets and output location for this execution.
         execution
-            The execution object to update with the results of the execution.
-
-            This is a database object that contains the executions of the execution.
-            If provided, it will be updated with the executions of the execution.
-            This may happen asynchronously, so the executions may not be immediately available.
-
-        Returns
-        -------
-        :
-            Results from running the diagnostic
+            Optional database record to update with the result.
         """
-        ...
 
+    @abstractmethod
     def join(self, timeout: float) -> None:
         """
         Wait for all executions to finish
-
-        If the timeout is reached, the method will return and raise an exception.
 
         Parameters
         ----------
@@ -230,12 +214,12 @@ def import_executor_cls(fqn: str) -> type[Executor]:
     InvalidExecutorException
         If the executor cannot be imported
 
-        If the executor isn't a valid `DiagnosticProvider`.
+        If the imported object is not an `Executor` subclass.
 
     Returns
     -------
     :
-        Executor instance
+        Executor class
     """
     module, attribute_name = fqn.rsplit(".", 1)
 
@@ -246,9 +230,8 @@ def import_executor_cls(fqn: str) -> type[Executor]:
         if isinstance(executor, Exception):
             raise executor
 
-        # We can't really check if the executor is a subclass of Executor here
-        # Protocols can't be used with issubclass if they have non-method members
-        # We have to check this at class instantiation time
+        if not isinstance(executor, type) or not issubclass(executor, Executor):
+            raise InvalidExecutorException(fqn, "Expected a subclass of Executor")
 
         return executor
     except (ModuleNotFoundError, ImportError):

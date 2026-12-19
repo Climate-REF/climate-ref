@@ -14,13 +14,14 @@
 # They live in the shared cache rather than the checkout so the `test-cases` jobs can still resolve inputs.
 name: CI Integration Tests
 on:
-  # Allow manual triggering of this workflow
+  # Manual runs and version bumps can request this suite between weekly runs.
   workflow_dispatch:
-  # Run on each push to main.
-  push:
-    branches: [main]
-  # Weekly run to catch breakage from outside the repo (ESGF, downloaded data, runner state)
-  # when nothing has been pushed. Runs Saturdays at 15:02 UTC; failures open an issue.
+    inputs:
+      nightly:
+        description: Report failures from the nightly check
+        type: boolean
+        default: false
+  # Saturday at 15:02 UTC. Scheduled failures open an issue.
   schedule:
     - cron: '2 15 * * 6'
 
@@ -31,14 +32,10 @@ env:
 permissions:
   contents: read
 
-# Serialise integration runs so only one `populate-cache` ever writes to the shared ESGF/dataset cache at a time.
-# A push to main cancels the in-flight run (whatever triggered it), as only the latest main commit is worth testing.
-# Other triggers wait for the in-flight run instead.
-# Either way, GitHub keeps at most one pending run per group, so a newer queued run replaces an older pending one.
-# Cancelling mid-fetch is safe: the orphaned-download cleanup step runs with `if: always()`.
+# Only one populate-cache job may write to the shared cache at a time.
 concurrency:
   group: ${{ github.workflow }}
-  cancel-in-progress: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+  cancel-in-progress: false
 
 jobs:
   populate-cache:
@@ -64,8 +61,7 @@ jobs:
           uv run ref datasets fetch-data --registry ilamb-test
           uv run ref datasets fetch-data --registry obs4ref
           uv run ref providers setup
-      # Warm the shared intake-esgf cache (~/.esgf) here, as the single writer, so the
-      # downstream test jobs only ever read from it.
+      # Warm the shared intake-esgf cache (~/.esgf) for dowstream actions.
       # Complete the fetch loop, then fail if any required case could not be resolved.
       - name: Prefetch test-case data from ESGF
         timeout-minutes: 90
@@ -164,6 +160,14 @@ jobs:
         timeout-minutes: ${{ matrix.timeout || 60 }}
         run: |
           uv sync
+          if [[ "${{ matrix.provider }}" == esmvaltool ]]; then
+            export ESMVALTOOL_CONFIG_DIR="$GITHUB_WORKSPACE/.github/actions/setup/esmvaltool-integration"
+            # ESMValTool spills preprocessed data to a cache dir over NFS.
+            # Runners don't have enterprise NVMe and this was causing execessive wear.
+            spill=$(mktemp -d /data/cache/ref-dask.XXXXXXXX)
+            trap 'rm -rf -- "$spill"' EXIT
+            export DASK_TEMPORARY_DIRECTORY="$spill"
+          fi
           # Keep only the outputs of failing cases: passing ESMValTool cases alone leave >30 GB,
           # which the artifact upload cannot finish before its signed URL expires.
           uv run pytest -n 1 -p climate_ref.pytest_resources \
@@ -193,7 +197,7 @@ jobs:
   # Open an issue when the scheduled run fails, or comment on the existing one if it is still open.
   report-failure:
     needs: [populate-cache, tests-slow, test-cases]
-    if: failure() && github.event_name == 'schedule' && github.repository == 'Climate-REF/climate-ref'
+    if: failure() && (github.event_name == 'schedule' || inputs.nightly) && github.repository == 'Climate-REF/climate-ref'
     runs-on: ubuntu-latest
     permissions:
       issues: write

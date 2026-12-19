@@ -111,9 +111,10 @@ for unique_id, dataset_files in data_catalog.groupby(adapter.slug_column):
 #
 # Each group that passes the constraints is a valid group for the diagnostic to be executed.
 #
-# [extract_covered_datasets](../../api/climate_ref/solver/#climate_ref.solver.extract_covered_datasets)
-# extracts the different groups
-# of datasets within the data catalog that match the requirements.
+# [extract_covered_datasets](../../api/climate_ref_core/solver/#climate_ref_core.solver.extract_covered_datasets)
+# returns the groups that satisfy one requirement.
+# To check all requirements together and see why groups were rejected, use
+# [discover](../../api/climate_ref_core/solver/#climate_ref_core.solver.discover).
 # Below are some examples showing different data requests
 # and the corresponding groups of datasets that would be executed.
 #
@@ -121,7 +122,7 @@ for unique_id, dataset_files in data_catalog.groupby(adapter.slug_column):
 # are specified.
 
 # %%
-from climate_ref.solver import extract_covered_datasets
+from climate_ref_core.solver import extract_covered_datasets
 
 
 # %% tags=["remove_input"]

@@ -5,7 +5,6 @@ This module provides a solver to determine which diagnostics need to be calculat
 """
 
 import datetime
-import itertools
 import pathlib
 import typing
 from collections import Counter
@@ -27,7 +26,6 @@ from climate_ref.datasets import (
     Obs4MIPsDatasetAdapter,
     Obs4REFDatasetAdapter,
     PMPClimatologyDatasetAdapter,
-    get_slug_column,
 )
 from climate_ref.executor.fragment import PLACEHOLDER_FRAGMENT, assign_execution_fragment
 from climate_ref.executor.result_handling import mark_execution_failed
@@ -37,21 +35,23 @@ from climate_ref.models import Provider as ProviderModel
 from climate_ref.models.diagnostic import recompute_promoted_version
 from climate_ref.models.execution import Execution, ExecutionFailureReason
 from climate_ref.provider_registry import ProviderRegistry
-from climate_ref_core.catalog import finalise_selection
-from climate_ref_core.constraints import apply_constraint
 from climate_ref_core.datasets import (
-    DatasetCollection,
     ExecutionDatasetCollection,
     Selector,
     SourceDatasetType,
-    version_sort_key,
 )
-from climate_ref_core.diagnostics import DataRequirement, Diagnostic, ExecutionDefinition
+from climate_ref_core.diagnostics import Diagnostic, ExecutionDefinition
 from climate_ref_core.exceptions import InvalidDiagnosticException, InvalidExecutorException
 from climate_ref_core.executor import Executor, import_executor_cls
 from climate_ref_core.logging import EXECUTION_LOG_FILENAME
 from climate_ref_core.output_files import copy_output_file
 from climate_ref_core.providers import DiagnosticProvider
+from climate_ref_core.solver import Match, NoGroups, Rejection, discover
+
+# Deprecated re-export for providers using the original dataset-selection guide.
+from climate_ref_core.solver import (
+    extract_covered_datasets as extract_covered_datasets,  # noqa: PLC0414
+)
 
 
 @frozen
@@ -131,382 +131,29 @@ class DiagnosticExecution:
         )
 
 
-def _validate_requirement_columns(
-    requirement: DataRequirement, columns_requiring_finalisation: frozenset[str]
-) -> None:
-    """
-    Validate that a DataRequirement does not filter or group on unfinalised columns.
-
-    Parameters
-    ----------
-    requirement
-        The data requirement to validate
-    columns_requiring_finalisation
-        Set of column names that are unavailable before finalisation
-
-    Raises
-    ------
-    ValueError
-        If any filter facet key or group_by column requires finalisation
-    """
-    if not columns_requiring_finalisation:
-        return
-
-    # Check filter facet keys
-    if requirement.filters:
-        for facet_filter in requirement.filters:
-            conflicting = set(facet_filter.facets.keys()) & columns_requiring_finalisation
-            if conflicting:
-                raise ValueError(
-                    f"DataRequirement for {requirement.source_type.value} filters on columns "
-                    f"that require finalisation: {sorted(conflicting)}. "
-                    f"These columns are unavailable before datasets are finalised."
-                )
-
-    # Check group_by columns
-    if requirement.group_by:
-        conflicting = set(requirement.group_by) & columns_requiring_finalisation
-        if conflicting:
-            raise ValueError(
-                f"DataRequirement for {requirement.source_type.value} groups by columns "
-                f"that require finalisation: {sorted(conflicting)}. "
-                f"These columns are unavailable before datasets are finalised."
-            )
-
-
-def extract_covered_datasets(
-    data_catalog: pd.DataFrame | DataCatalog, requirement: DataRequirement
-) -> dict[Selector, pd.DataFrame]:
-    """
-    Determine the different diagnostic executions that should be performed with the current data catalog
-    """
-    # Resolve the DataCatalog to a DataFrame for filtering, but keep the
-    # original reference for finalisation calls later.
-    if isinstance(data_catalog, DataCatalog):
-        data_catalog_source: DataCatalog | None = data_catalog
-        _validate_requirement_columns(requirement, data_catalog.columns_requiring_finalisation)
-        catalog_df: pd.DataFrame = data_catalog.to_frame()
-    else:
-        data_catalog_source = None
-        catalog_df = data_catalog
-
-    if len(catalog_df) == 0:
-        # A requirement may target a source type that simply was not ingested
-        # (e.g. a diagnostic supporting CMIP6 *or* CMIP7 when only CMIP6 is present).
-        # This is an expected skip, not an error, so it must not surface as ERROR
-        # on an otherwise successful solve.
-        logger.debug(f"No datasets found in the data catalog: {requirement.source_type.value}")
-        return {}
-
-    subset = requirement.apply_filters(catalog_df)
-
-    if data_catalog_source is not None and len(subset):
-        catalog_df, subset = finalise_selection(data_catalog_source, catalog_df, subset)
-
-    if len(subset) == 0:
-        logger.debug(f"No datasets found for requirement {requirement}")
-        return {}
-
-    if requirement.group_by is None:
-        # Use a single group
-        groups = [((), subset)]
-    else:
-        groups = list(subset.groupby(list(requirement.group_by)))  # type: ignore[arg-type]
-
-    results = {}
-
-    for name, group in groups:
-        if requirement.group_by is None:
-            assert len(groups) == 1
-            group_keys: Selector = ()
-        else:
-            group_keys = tuple(zip(requirement.group_by, name))
-
-        constrained_group = _process_group_constraints(catalog_df, group, requirement, data_catalog_source)
-
-        if constrained_group is not None:
-            results[group_keys] = constrained_group
-
-    return results
-
-
-def _process_group_constraints(
-    data_catalog: pd.DataFrame,
-    group: pd.DataFrame,
-    requirement: DataRequirement,
-    data_catalog_source: DataCatalog | None = None,
-) -> pd.DataFrame | None:
-    for constraint in requirement.constraints or []:
-        constrained_group = apply_constraint(group, constraint, data_catalog)
-        if constrained_group is None:
-            return None
-
-        # Re-finalise after constraints that add rows from the unfinalised
-        # catalog (e.g. AddParentDataset, AddSupplementaryDataset).  Without
-        # this, columns like ``calendar`` remain NaN and downstream
-        # constraints such as RequireContiguousTimerange silently skip checks.
-        if data_catalog_source is not None:
-            constrained_group = data_catalog_source.finalise(constrained_group)
-            if constrained_group.empty:
-                return None
-
-        group = constrained_group
-    return group
-
-
-def as_frame(catalog: pd.DataFrame | DataCatalog) -> pd.DataFrame:
-    """
-    Unwrap a catalog to the DataFrame behind it.
-
-    Parameters
-    ----------
-    catalog
-        Either a catalog wrapper or a plain frame.
-
-    Returns
-    -------
-    :
-        The catalog as a DataFrame.
-    """
-    return catalog.to_frame() if isinstance(catalog, DataCatalog) else catalog
-
-
-def union_with_fallbacks(
-    primary: pd.DataFrame | DataCatalog,
-    fallbacks: Sequence[pd.DataFrame | DataCatalog],
-    primary_type: SourceDatasetType,
-) -> pd.DataFrame | DataCatalog:
-    """
-    Fill a reference catalog from its fallback collections.
-
-    A dataset held by more than one collection is taken at its newest version,
-    and from the primary when the versions tie.
-    So publishing a dataset to obs4MIPs takes over from the obs4REF copy without any re-ingest,
-    but a newer registry version is not lost to a stale published one.
-
-    Parameters
-    ----------
-    primary
-        The catalog the requirement asks for, which wins a version tie.
-    fallbacks
-        Catalogs that may stand in for it, tried in order.
-    primary_type
-        Source type the merged rows are delivered under.
-
-    Returns
-    -------
-    :
-        The primary catalog, extended with the fallback rows that win.
-        The original catalog is returned untouched when nothing is added.
-        The added rows carry ``activity_id`` of the primary, because that is the collection they stand in for.
-        Their ``instance_id`` still names the collection they came from, so the provenance is not lost.
-    """
-    usable = [
-        frame
-        for frame in (as_frame(fallback) for fallback in fallbacks)
-        if not frame.empty and "instance_id" in frame.columns
-    ]
-    if not usable:
-        return primary
-
-    merged = as_frame(primary)
-    if len(merged) and "instance_id" not in merged.columns:
-        return primary
-    changed = False
-    for fallback_df in usable:
-        taken = newer_rows(fallback_df, merged)
-        if taken.empty:
-            continue
-        # The rows are served as the primary's data, so they must group as the primary's data too.
-        # A requirement grouping by activity_id would otherwise split its reference data in two.
-        if "activity_id" in taken.columns:
-            taken = taken.assign(activity_id=primary_type.name)
-        if len(merged):
-            beaten = _obs_dataset_key(merged["instance_id"]).isin(_obs_dataset_key(taken["instance_id"]))
-            # Independent catalogs can share row labels. Constraints mask rows by label.
-            merged = pd.concat([merged[~beaten], taken], ignore_index=True)
-        else:
-            merged = taken
-        changed = True
-
-    if not changed:
-        return primary
-    if isinstance(primary, DataCatalog) or any(isinstance(f, DataCatalog) for f in fallbacks):
-        # No adapter can reload the merge, so the result carries none and never reloads.
-        return DataCatalog.from_frame(merged)
-    return merged
-
-
-def _obs_dataset_version(instance_id: pd.Series) -> pd.Series:
-    """Read the numeric version key off the end of an obs4MIPs or obs4REF ``instance_id``."""
-    return instance_id.astype(str).str.rsplit(".", n=1).str[1].map(version_sort_key)
-
-
-def _obs_dataset_key(instance_id: pd.Series) -> pd.Series:
-    """Strip the collection prefix to be common between obs4MIPs or obs4REF"""
-    return instance_id.astype(str).str.split(".", n=2).str[2].str.rsplit(".", n=1).str[0]
-
-
-def newer_rows(candidate: pd.DataFrame, held: pd.DataFrame) -> pd.DataFrame:
-    """
-    Select the rows of ``candidate`` that ``held`` lacks, or holds at an older version.
-
-    Parameters
-    ----------
-    candidate
-        Rows offered by a fallback collection.
-    held
-        Rows already taken, which win a version tie.
-
-    Returns
-    -------
-    :
-        The subset of ``candidate`` that should replace or extend ``held``.
-    """
-    if not len(held):
-        return candidate
-    held_version = pd.Series(
-        _obs_dataset_version(held["instance_id"]).to_numpy(),
-        index=_obs_dataset_key(held["instance_id"]).to_numpy(),
-    )
-    held_version = held_version.groupby(level=0).max()
-    current = _obs_dataset_key(candidate["instance_id"]).map(held_version)
-    wins = current.isna() | (_obs_dataset_version(candidate["instance_id"]) > current)
-    return candidate[wins]
-
-
 def solve_executions(
     data_catalog: Mapping[SourceDatasetType, pd.DataFrame | DataCatalog],
     diagnostic: Diagnostic,
     provider: DiagnosticProvider,
-) -> typing.Generator["DiagnosticExecution", None, None]:
-    """
-    Calculate the diagnostic executions that need to be performed for a given diagnostic
-
-    Parameters
-    ----------
-    data_catalog
-        Data catalogs for each source dataset type
-    diagnostic
-        Diagnostic of interest
-    provider
-        Provider of the diagnostic
-
-    Returns
-    -------
-    :
-        A generator that yields the diagnostic executions that need to be performed
-
-    """
-    if not diagnostic.data_requirements:
-        raise ValueError(f"Diagnostic {diagnostic.slug!r} has no data requirements")
-
-    first_item = next(iter(diagnostic.data_requirements))
-    if isinstance(first_item, DataRequirement):
-        # We have a single collection of data requirements
-        yield from _solve_from_data_requirements(
-            data_catalog,
-            diagnostic,
-            typing.cast(Sequence[DataRequirement], diagnostic.data_requirements),
-            provider,
-        )
-    elif isinstance(first_item, Sequence):
-        # We have a sequence of collections of data requirements (OR logic)
-        # Try each requirement collection and yield from those that have matching data
-        any_matched = False
-        for requirement_collection in diagnostic.data_requirements:
-            if not isinstance(requirement_collection, Sequence):
-                raise TypeError(f"Expected a sequence of DataRequirement, got {type(requirement_collection)}")
-            # Buffer executions to check if any were actually produced
-            # _solve_from_data_requirements returns empty if source types are missing
-            executions = list(
-                _solve_from_data_requirements(data_catalog, diagnostic, requirement_collection, provider)
-            )
-            if executions:
-                any_matched = True
-                yield from executions
-        if not any_matched:
-            available = ", ".join(str(s) for s in data_catalog.keys())
-            raise InvalidDiagnosticException(
-                diagnostic,
-                f"No data catalog matches any of the diagnostic's data requirements. "
-                f"Available source types: {available}",
-            )
-    else:
-        raise TypeError(f"Expected a DataRequirement, got {type(first_item)}")
-
-
-def catalog_for_requirement(
-    data_catalog: Mapping[SourceDatasetType, pd.DataFrame | DataCatalog],
-    requirement: DataRequirement,
-) -> pd.DataFrame | DataCatalog | None:
-    """
-    Resolve the catalog a requirement is solved against, folding in its declared fallbacks.
-
-    Parameters
-    ----------
-    data_catalog
-        Data catalogs for each source dataset type.
-    requirement
-        The requirement to resolve a catalog for.
-
-    Returns
-    -------
-    :
-        The requirement's catalog, or ``None`` when neither it nor any of its fallbacks
-        has been ingested.
-    """
-    fallbacks = [
-        data_catalog[source_type]
-        for source_type in requirement.fallback_source_types
-        if source_type in data_catalog
-    ]
-    if requirement.source_type not in data_catalog and not fallbacks:
-        return None
-
-    primary = data_catalog.get(requirement.source_type, pd.DataFrame())
-    if not fallbacks:
-        return primary
-    return union_with_fallbacks(primary, fallbacks, requirement.source_type)
-
-
-def _solve_from_data_requirements(
-    data_catalog: Mapping[SourceDatasetType, pd.DataFrame | DataCatalog],
-    diagnostic: Diagnostic,
-    data_requirements: Sequence[DataRequirement],
-    provider: DiagnosticProvider,
-) -> typing.Generator["DiagnosticExecution", None, None]:
-    # Collect up the different data groups that can be used to calculate the diagnostic
-    dataset_groups = {}
-
-    for requirement in data_requirements:
-        if not isinstance(requirement, DataRequirement):
-            raise TypeError(f"Expected a DataRequirement, got {type(requirement)}")
-        catalog = catalog_for_requirement(data_catalog, requirement)
-        if catalog is None:
+) -> typing.Generator[DiagnosticExecution, None, None]:
+    """Turn discovered matches into potential executions, retaining REF's legacy OR skip signal."""
+    matched = False
+    for outcome in discover(data_catalog, diagnostic):
+        if isinstance(outcome, Match):
+            matched = True
+            yield DiagnosticExecution(provider=provider, diagnostic=diagnostic, datasets=outcome.datasets)
+        elif isinstance(outcome, NoGroups):
             logger.debug(
-                f"No data catalog for source type {requirement.source_type} of "
-                f"{provider.slug} diagnostic {diagnostic.slug}"
+                "No datasets found in the data catalog for {} ({})", outcome.source.value, outcome.code
             )
-            return
-
-        dataset_groups[requirement.source_type] = extract_covered_datasets(catalog, requirement)
-
-    # Calculate the product across each of the source types
-    for items in itertools.product(*dataset_groups.values()):
-        yield DiagnosticExecution(
-            provider=provider,
-            diagnostic=diagnostic,
-            datasets=ExecutionDatasetCollection(
-                {
-                    source_type: DatasetCollection(
-                        datasets=dataset_groups[source_type][selector],
-                        slug_column=get_slug_column(source_type),
-                        selector=selector,
-                    )
-                    for source_type, selector in zip(dataset_groups.keys(), items)
-                }
-            ),
+        elif isinstance(outcome, Rejection):
+            logger.debug("{} rejected rows in {}: {}", outcome.constraint, outcome.selector, outcome.reason)
+    if not matched and isinstance(diagnostic.data_requirements[0], Sequence):
+        available = ", ".join(str(s) for s in data_catalog)
+        raise InvalidDiagnosticException(
+            diagnostic,
+            f"No data catalog matches any of the diagnostic's data requirements. "
+            f"Available source types: {available}",
         )
 
 

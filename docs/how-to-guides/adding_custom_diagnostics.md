@@ -322,10 +322,10 @@ The precipitation file (`pr`) should be left out.
 
 ```python
 import pandas as pd
-from climate_ref_myprovider import GlobalMeanTimeseries, provider
+from climate_ref_myprovider import GlobalMeanTimeseries
 
-from climate_ref.solver import solve_executions
-from climate_ref_core.datasets import SourceDatasetType
+from climate_ref_core.catalog import Catalog
+from climate_ref_core.solver import Match, collect
 
 
 def test_selected_files():
@@ -348,15 +348,39 @@ def test_selected_files():
     for column in ("start_time", "end_time"):
         files[column] = pd.to_datetime(files[column])
 
-    available = {SourceDatasetType.CMIP6: files}
-    (run,) = solve_executions(available, GlobalMeanTimeseries(), provider)
-    selected = run.datasets.to_pandas("cmip6")
+    available = Catalog.from_frames({"cmip6": files})
+    (match,) = collect(available, GlobalMeanTimeseries())
+    assert isinstance(match, Match)
+    selected = match.datasets.to_pandas("cmip6")
     assert sorted(selected["path"]) == [
         "/data/areacella.nc",
         "/data/tas_1850.nc",
         "/data/tas_1851.nc",
     ]
 ```
+
+For larger catalogs, iterate over `discover(catalog, diagnostic)`.
+It yields the same results as `collect` in the same order.
+Each alternative in the diagnostic's requirements is numbered from zero.
+
+- A `Match` contains the selected catalog for one possible execution.
+- A `NoGroups` result identifies a missing source, empty catalog, filter with no matches,
+  or rows with no usable grouping keys.
+- A `Rejection` identifies the group, constraint and reason. Check `remaining` to see how
+  many rows survived that constraint. For example, `RequireFacets` can reject one ensemble
+  member and still produce a match for the others.
+
+Only the groups reached by the iterator have been checked.
+Discovery does not run the diagnostic or check execution history.
+
+### Adding explanations to a constraint
+
+Existing constraints can keep their `apply(group, data_catalog)` method.
+If it returns an empty frame, discovery reports `constraint_not_satisfied`.
+To add detail, inherit from `ExplainingConstraint` and move the operation to
+`apply_with_reasons(group, data_catalog)`. Return a `ConstraintResult` with the surviving
+frame and a tuple of `ConstraintFailure` objects. The inherited `apply` method returns
+the frame for existing callers. See `RequireFacets` for an example.
 
 ### Reuse the same files in a test
 

@@ -12,8 +12,9 @@ from climate_ref.datasets.base import DatasetAdapter, DatasetParsingFunction, Sk
 from climate_ref.datasets.catalog_builder import build_catalog, iter_built_catalogs
 from climate_ref.datasets.cmip6_parsers import parse_cmip6_complete, parse_cmip6_drs
 from climate_ref.datasets.mixins import FinaliseableDatasetAdapterMixin
-from climate_ref.datasets.utils import build_instance_id, clean_branch_time, parse_cftime_dates
+from climate_ref.datasets.utils import build_instance_id, clean_branch_time
 from climate_ref.models.dataset import CMIP6Dataset
+from climate_ref_core.catalog_times import parse_cftime_dates
 
 
 def _primary_activity(item: str, value: Any) -> str:

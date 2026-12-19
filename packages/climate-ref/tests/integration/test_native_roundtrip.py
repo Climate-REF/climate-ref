@@ -566,7 +566,7 @@ class TestExampleSmokeRoundTrip:
                 "run `ref test-cases fetch --provider example` first; skipped"
             )
 
-        from climate_ref_core.testing import load_datasets_from_yaml  # noqa: PLC0415
+        from climate_ref_core.catalog_yaml import load_datasets_from_yaml  # noqa: PLC0415
 
         datasets = load_datasets_from_yaml(paths.catalog, paths.catalog_paths)
         for src_type, collection in datasets.items():
@@ -894,7 +894,7 @@ class TestCliMintReplay:
             return_value=registry,
         )
         mocker.patch("climate_ref_core.testing.TestCasePaths.from_diagnostic", return_value=paths)
-        mocker.patch("climate_ref_core.testing.load_datasets_from_yaml", return_value=datasets)
+        mocker.patch("climate_ref_core.catalog_yaml.load_datasets_from_yaml", return_value=datasets)
         mocker.patch("climate_ref_core.testing.validate_catalog_paths", return_value=datasets)
         mocker.patch("climate_ref_core.testing.get_catalog_hash", return_value=None)
 
@@ -943,7 +943,7 @@ class TestCliMintReplay:
             return_value=registry,
         )
         mocker.patch("climate_ref_core.testing.TestCasePaths.from_diagnostic", return_value=paths)
-        mocker.patch("climate_ref_core.testing.load_datasets_from_yaml", return_value=datasets)
+        mocker.patch("climate_ref_core.catalog_yaml.load_datasets_from_yaml", return_value=datasets)
         mocker.patch("climate_ref_core.testing.validate_catalog_paths", return_value=datasets)
         mocker.patch("climate_ref_core.testing.get_catalog_hash", return_value=None)
 

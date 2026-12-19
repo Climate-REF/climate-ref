@@ -9,20 +9,15 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-import cftime
 import pandas as pd
 from loguru import logger
 
+from climate_ref_core import catalog_times
 
-def _is_na(value: Any) -> bool:
-    """Check if a value is NA/NaN/None, safely handling all types."""
-    if value is None:
-        return True
-
-    try:
-        return bool(pd.isna(value))
-    except (TypeError, ValueError):
-        return False
+# Deprecated re-exports. Import from climate_ref_core.catalog_times instead.
+# Remove these aliases once downstream callers have migrated.
+coerce_catalog_times = catalog_times.coerce_catalog_times
+parse_cftime_dates = catalog_times.parse_cftime_dates
 
 
 def _to_db_str(value: Any) -> str | None:
@@ -33,7 +28,7 @@ def _to_db_str(value: Any) -> str | None:
     This is the normalised form for comparing a freshly-parsed in-memory value
     against the str loaded back from the database.
     Without it, a cross-type ``str != cftime.datetime`` comparison always evaluates True
-    and every file appears changed onre-ingest.
+    and every file appears changed on re-ingest.
     """
     if value is None:
         return None
@@ -66,93 +61,6 @@ def sort_data_catalog(catalog: pd.DataFrame) -> pd.DataFrame:
         ["instance_id", "start_time"],
         key=_sort_key,
     ).reset_index(drop=True)
-
-
-def parse_cftime_dates(
-    dt_str: pd.Series[str],
-    calendar: pd.Series[str] | str = "standard",
-) -> pd.Series:
-    """
-    Parse date strings to cftime.datetime objects
-
-    Parameters
-    ----------
-    dt_str
-        Series of date strings in "YYYY-MM-DD" or "YYYY-MM-DD HH:MM:SS" format
-    calendar
-        Calendar name(s). Either a single string applied to all rows,
-        or a Series with per-row calendar values.
-    """
-    # regex to parse a iso formatted date string with optional time component
-    _DATE_RE = re.compile(
-        r"^(\d{4})-(\d{2})-(\d{2})"
-        r"(?:\s+(\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?)?"
-        r"$"
-    )
-
-    def _inner(date_value: object, cal_value: object) -> cftime.datetime | None:
-        # Resolve calendar, defaulting to "standard" for missing/NA values
-        cal = cal_value if isinstance(cal_value, str) and cal_value else "standard"
-
-        # Pass through cftime objects unchanged
-        if isinstance(date_value, cftime.datetime):
-            return date_value
-
-        if _is_na(date_value):
-            return None
-
-        # Convert any date-like value (str, pd.Timestamp, datetime) to string for regex parsing
-        date_str = date_value if isinstance(date_value, str) else str(date_value)
-
-        # Parse using regex as strptime doesn't support all calendar types
-        m = _DATE_RE.match(date_str.strip())
-        if not m:
-            logger.error(f"Failed to parse date string: {date_str}")
-            return None
-
-        year, month, day = int(m.group(1)), int(m.group(2)), int(m.group(3))
-        hour = int(m.group(4)) if m.group(4) else 0
-        minute = int(m.group(5)) if m.group(5) else 0
-        second = int(m.group(6)) if m.group(6) else 0
-        microsecond = 0
-        if m.group(7):
-            frac = m.group(7).ljust(6, "0")[:6]
-            microsecond = int(frac)
-
-        try:
-            return cftime.datetime(year, month, day, hour, minute, second, microsecond, calendar=cal)
-        except ValueError:
-            logger.error(f"Failed to create cftime date from: {date_str} (calendar={cal})")
-            return None
-
-    # Determine per-row calendar values
-    if isinstance(calendar, str):
-        calendars = [calendar] * len(dt_str)
-    else:
-        calendars = list(calendar)
-
-    return pd.Series(
-        [_inner(dt, cal) for dt, cal in zip(dt_str, calendars)],
-        index=dt_str.index,
-        dtype="object",
-    )
-
-
-def coerce_catalog_times(catalog: pd.DataFrame) -> pd.DataFrame:
-    """
-    Coerce a catalog's stored ``start_time``/``end_time`` strings to cftime objects.
-
-    A no-op when the catalog has no ``start_time`` column (dataset-level catalogs). Each of
-    ``start_time``/``end_time`` is coerced independently, so a catalog with only one of the two
-    columns present does not raise a ``KeyError``. Each row's ``calendar`` is used when present,
-    otherwise ``"standard"``. Mutates and returns ``catalog``.
-    """
-    if "start_time" in catalog.columns or "end_time" in catalog.columns:
-        cal = catalog["calendar"] if "calendar" in catalog.columns else "standard"
-        for column in ("start_time", "end_time"):
-            if column in catalog.columns:
-                catalog[column] = parse_cftime_dates(catalog[column], cal)
-    return catalog
 
 
 def clean_branch_time(branch_time: pd.Series[str]) -> pd.Series[float]:
@@ -298,7 +206,7 @@ def build_instance_id(
         parts: list[str] = []
         valid = True
         for item, val in zip(drs_items, values):
-            if _is_na(val):
+            if catalog_times._is_na(val):
                 valid = False
                 break
             parts.append(transform(item, val) if transform else str(val))
@@ -318,7 +226,7 @@ def build_instance_id(
     invalid_cols = list(drs_items) + (["path"] if "path" in datasets.columns else [])
     invalid_rows = datasets.loc[invalid_mask, invalid_cols]
     for _, row in invalid_rows.iterrows():
-        missing = [c for c in drs_items if _is_na(row[c])]
+        missing = [c for c in drs_items if catalog_times._is_na(row[c])]
         path = row.get("path", "<unknown>") if "path" in invalid_rows.columns else "<unknown>"
         logger.warning(f"Skipping {path}: missing required DRS components for instance_id: {missing}")
     return datasets.loc[~invalid_mask]

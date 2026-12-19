@@ -10,8 +10,9 @@ from typing import TYPE_CHECKING, Any, Protocol, cast, runtime_checkable
 
 from attrs import field, frozen
 
+from climate_ref_core.catalog import Catalog
 from climate_ref_core.constraints import GroupConstraint
-from climate_ref_core.datasets import ExecutionDatasetCollection, FacetFilter, SourceDatasetType
+from climate_ref_core.datasets import FacetFilter, SourceDatasetType
 from climate_ref_core.metric_values import SeriesMetricValue
 from climate_ref_core.metric_values.typing import FileDefinition, SeriesDefinition
 from climate_ref_core.pycmec.metric import CMECMetric
@@ -82,9 +83,10 @@ class ExecutionDefinition:
     key.
     """
 
-    datasets: ExecutionDatasetCollection
+    datasets: Catalog
     """
-    Collection of datasets required for the diagnostic execution
+    Files REF selected for this run, grouped by data source.
+    For example, ``definition.datasets.to_pandas("cmip6")["path"]`` lists the local CMIP6 file paths.
     """
 
     output_directory: pathlib.Path

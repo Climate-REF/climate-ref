@@ -232,13 +232,10 @@ def _fetch_and_build_catalog(
         Tuple of (datasets, catalog_was_written)
     """
     from climate_ref.datasets import get_dataset_adapter
+    from climate_ref_core.catalog_yaml import save_datasets_to_yaml
     from climate_ref_core.datasets import SourceDatasetType
     from climate_ref_core.esgf import ESGFFetcher
-    from climate_ref_core.testing import (
-        TestCasePaths,
-        load_catalog_datasets,
-        save_datasets_to_yaml,
-    )
+    from climate_ref_core.testing import TestCasePaths, load_catalog_datasets
 
     fetcher = ESGFFetcher()
 

@@ -17,8 +17,9 @@ from climate_ref.datasets.netcdf_utils import (
     read_variable_attrs,
     read_vertical_levels,
 )
-from climate_ref.datasets.utils import build_instance_id, parse_cftime_dates
+from climate_ref.datasets.utils import build_instance_id
 from climate_ref.models.dataset import Dataset, Obs4MIPsDataset, Obs4REFDataset
+from climate_ref_core.catalog_times import parse_cftime_dates
 
 
 def in_collection_directory(paths: pd.Series, activity_id: str) -> pd.Series:

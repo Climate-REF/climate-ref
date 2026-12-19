@@ -19,9 +19,9 @@ from loguru import logger
 
 from climate_ref.data_catalog import DataCatalog
 from climate_ref.datasets import get_dataset_adapter
-from climate_ref.datasets.utils import coerce_catalog_times
 from climate_ref.provider_registry import ProviderRegistry
 from climate_ref.solver import ExecutionSolver, SolveFilterOptions
+from climate_ref_core.catalog_times import coerce_catalog_times
 from climate_ref_core.datasets import SourceDatasetType
 from climate_ref_core.providers import DiagnosticProvider
 

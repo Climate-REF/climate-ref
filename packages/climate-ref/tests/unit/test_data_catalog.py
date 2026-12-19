@@ -3,7 +3,7 @@ from unittest import mock
 import pandas as pd
 import pytest
 
-from climate_ref.data_catalog import DataCatalog
+from climate_ref.data_catalog import DataCatalog, catalog_from_database
 from climate_ref.datasets.base import DatasetAdapter
 from climate_ref.datasets.mixins import FinaliseableDatasetAdapterMixin
 from climate_ref.solver import apply_dataset_filters
@@ -170,3 +170,31 @@ class TestDataCatalogFinalise:
         # which now reflects the finalised state
         updated_cache = catalog.to_frame()
         assert updated_cache["finalised"].all()
+
+
+def test_database_catalog_scopes_before_reading(config, db_seeded, mocker, tmp_path):
+    catalog = catalog_from_database(config, db_seeded)
+    sources = catalog.sources()
+    model = sources[SourceDatasetType.CMIP6]
+    read = mocker.spy(model.adapter, "load_catalog")
+    other = mocker.spy(sources[SourceDatasetType.obs4REF].adapter, "load_catalog")
+    scoped = catalog.select("cmip6").filter(variable_id="tas")
+    with pytest.raises(ValueError, match="materialize"):
+        scoped.save(tmp_path / "catalog.yaml")
+    read.assert_not_called()
+    pinned = scoped.materialize()
+    assert set(pinned.to_pandas()["variable_id"]) == {"tas"}
+    read.assert_called_once()
+    other.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("source_type", "facet"), [("cmip6", "calendar"), ("cmip6", "source_type"), ("cmip7", "tracking_id")]
+)
+def test_catalog_rejects_lazy_filters_that_require_file_metadata(config, mock_db, mocker, source_type, facet):
+    catalog = catalog_from_database(config, mock_db).select(source_type)
+    source = catalog.sources()[SourceDatasetType(source_type)]
+    read = mocker.spy(source.adapter, "load_catalog")
+    with pytest.raises(ValueError, match=rf"{source_type}.*finalisation.*{facet}"):
+        catalog.filter(**{facet: "pending"})
+    read.assert_not_called()

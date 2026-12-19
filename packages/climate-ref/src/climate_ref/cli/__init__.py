@@ -3,7 +3,6 @@
 import functools
 import importlib
 import importlib.util
-import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
 from enum import StrEnum
@@ -17,6 +16,7 @@ from rich.console import Console
 from typer.core import TyperCommand, TyperGroup
 
 from climate_ref import __version__
+from climate_ref.cli.access import Access
 from climate_ref.config import Config
 from climate_ref.constants import CONFIG_FILENAME
 from climate_ref_core import __version__ as __core_version__
@@ -25,90 +25,6 @@ from climate_ref_core.logging import initialise_logging
 
 if TYPE_CHECKING:
     from climate_ref.database import Database
-
-# Registry of read-only command paths (group, command)
-# These commands skip database backup before migrations since they don't modify data
-_READ_ONLY_COMMANDS: set[tuple[str, str]] = {
-    ("config", "list"),
-    ("config", "get"),
-    ("config", "validate"),
-    ("datasets", "list"),
-    ("datasets", "list-columns"),
-    ("datasets", "stats"),
-    ("db", "status"),
-    ("db", "heads"),
-    ("db", "history"),
-    ("db", "tables"),
-    ("diagnostics", "list"),
-    ("executions", "list-groups"),
-    ("executions", "inspect"),
-    ("executions", "stats"),
-    ("executions", "values"),
-    ("executions", "resources"),
-    ("providers", "list"),
-    ("providers", "show"),
-    # test-cases commands operate on test artifacts (filesystem, native store, manifests).
-    # None persist diagnostic executions to the database, so they never need a pre-migration backup.
-    ("test-cases", "fetch"),
-    ("test-cases", "list"),
-    ("test-cases", "run"),
-    ("test-cases", "replay"),
-    ("test-cases", "mint"),
-    ("test-cases", "ci-gate"),
-}
-
-# Read-only commands that sit at the top level rather than inside a group.
-_READ_ONLY_TOP_LEVEL_COMMANDS: set[str] = {"doctor"}
-
-# Commands whose job is to create or inspect the configuration file, so they must
-# run even when that file is missing or malformed.
-_CONFIG_BOOTSTRAP_COMMANDS: set[tuple[str, str]] = {
-    ("config", "init"),
-    ("config", "validate"),
-}
-
-
-_VALUE_TAKING_OPTIONS: set[str] = {"--configuration-directory", "--log-level"}
-"""Options on the root callback that consume the argument after them."""
-
-
-def _command_argv() -> list[str]:
-    """Read the command path given on the command line, with options and their values removed."""
-    path = []
-    skip_value = False
-    for arg in sys.argv[1:]:
-        if skip_value:
-            skip_value = False
-            continue
-        if arg.startswith("-"):
-            skip_value = arg in _VALUE_TAKING_OPTIONS
-            continue
-        path.append(arg)
-    return path
-
-
-def _command_path_in_argv(command_paths: set[tuple[str, str]]) -> bool:
-    return tuple(_command_argv()[:2]) in command_paths
-
-
-def _is_read_only_command() -> bool:
-    """
-    Check if the current command is a read-only command by inspecting sys.argv.
-
-    This checks against a registry of known read-only command paths since
-    the Typer callback runs before nested commands are resolved.
-    """
-    # A top-level command is the first argument of the command path. Looking anywhere else would
-    # treat a path or an option value that happens to read as a command name as read-only.
-    command = _command_argv()
-    if command and command[0] in _READ_ONLY_TOP_LEVEL_COMMANDS:
-        return True
-    return _command_path_in_argv(_READ_ONLY_COMMANDS)
-
-
-def _is_config_bootstrap_command() -> bool:
-    """Check if the current command must tolerate missing or malformed config."""
-    return _command_path_in_argv(_CONFIG_BOOTSTRAP_COMMANDS)
 
 
 class LogLevel(StrEnum):
@@ -135,43 +51,34 @@ class CLIContext:
     console: Console
     configuration_directory: Path | None = None
     config_load_error: str | None = None
-    skip_backup: bool = False
+    access: Access | None = None
     _database: "Database | None" = field(default=None, alias="_database")
-    _database_unmigrated: "Database | None" = field(default=None, alias="_database_unmigrated")
 
     @property
     def database(self) -> "Database":
-        """
-        Get the database instance, creating it lazily if needed.
-
-        The database is created on first access, which triggers migrations.
-        Backup creation is skipped for read-only commands to reduce overhead.
-        """
+        """Open once using the resolved command's declared access."""
+        if self.access is None:
+            raise RuntimeError("Command must declare its database access")
         if self._database is None:
-            from climate_ref.database import Database
+            from climate_ref.database import Database, SchemaError
 
-            self._database = Database.from_config(self.config, skip_backup=self.skip_backup)
+            try:
+                self._database = Database.from_config(
+                    self.config,
+                    run_migrations=self.access is Access.READ_WRITE,
+                    read_only=self.access is Access.READ_ONLY,
+                )
+                if self.access is Access.READ_ONLY:
+                    self._database.require_current_schema(self.config)
+            except SchemaError as error:
+                logger.error(str(error))
+                raise typer.Exit(code=1) from error
         return self._database
-
-    @property
-    def database_unmigrated(self) -> "Database":
-        """
-        Get a database instance without running migrations.
-
-        Used by ``db`` subcommands that inspect or manage migration state directly.
-        """
-        if self._database_unmigrated is None:
-            from climate_ref.database import Database
-
-            self._database_unmigrated = Database.from_config(self.config, run_migrations=False)
-        return self._database_unmigrated
 
     def close(self) -> None:
         """Close the database connection if it was opened."""
         if self._database is not None:
             self._database.close()
-        if self._database_unmigrated is not None:
-            self._database_unmigrated.close()
 
 
 def _version_callback(value: bool) -> None:
@@ -396,10 +303,9 @@ def main(  # noqa: PLR0913
 
     logger.remove()
 
-    tolerate_config_problems = ctx.invoked_subcommand == "config" or _is_config_bootstrap_command()
     config, config_load_error = _load_config(
         configuration_directory,
-        tolerate_problems=tolerate_config_problems,
+        tolerate_problems=ctx.invoked_subcommand == "config",
     )
     if log_level is not None:
         config.log_level = log_level.value
@@ -417,16 +323,11 @@ def main(  # noqa: PLR0913
     if "celery" not in available_subcommands():
         logger.debug("Celery CLI not available")
 
-    # Create context with lazy database initialization
-    # The database is only created when first accessed
-    # Skip backup for read-only commands to reduce overhead
-    skip_backup = _is_read_only_command()
     cli_context = CLIContext(
         config=config,
         console=_create_console(),
         configuration_directory=configuration_directory,
         config_load_error=config_load_error,
-        skip_backup=skip_backup,
     )
     ctx.obj = cli_context
 

@@ -17,9 +17,8 @@ from climate_ref.datasets.base import DatasetAdapter, DatasetParsingFunction, Sk
 from climate_ref.datasets.catalog_builder import build_catalog, iter_built_catalogs
 from climate_ref.datasets.cmip7_parsers import parse_cmip7_complete, parse_cmip7_drs
 from climate_ref.datasets.mixins import FinaliseableDatasetAdapterMixin
-from climate_ref.datasets.utils import build_instance_id, clean_branch_time
+from climate_ref.datasets.utils import build_instance_id, clean_branch_time, parse_cftime_dates
 from climate_ref.models.dataset import CMIP7Dataset
-from climate_ref_core.catalog_times import parse_cftime_dates
 
 
 class CMIP7DatasetAdapter(FinaliseableDatasetAdapterMixin, DatasetAdapter):

@@ -3,6 +3,7 @@ from pathlib import Path
 import pandas
 import xarray
 
+from climate_ref_core.catalog import Catalog
 from climate_ref_core.constraints import (
     AddParentDataset,
     AddSupplementaryDataset,
@@ -10,7 +11,7 @@ from climate_ref_core.constraints import (
     RequireFacets,
     RequireOverlappingTimerange,
 )
-from climate_ref_core.datasets import ExecutionDatasetCollection, FacetFilter, SourceDatasetType
+from climate_ref_core.datasets import FacetFilter, SourceDatasetType
 from climate_ref_core.diagnostics import DataRequirement
 from climate_ref_core.esgf import CMIP6Request, CMIP7Request
 from climate_ref_core.metric_values.typing import FileDefinition, SeriesDefinition
@@ -206,7 +207,7 @@ class EquilibriumClimateSensitivity(ESMValToolDiagnostic):
     @staticmethod
     def format_result(
         result_dir: Path,
-        execution_dataset: ExecutionDatasetCollection,
+        execution_dataset: Catalog,
         metric_args: MetricBundleArgs,
         output_args: OutputBundleArgs,
     ) -> tuple[CMECMetric, CMECOutput]:

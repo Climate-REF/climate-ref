@@ -37,15 +37,10 @@ from climate_ref.models import Provider as ProviderModel
 from climate_ref.models.diagnostic import recompute_promoted_version
 from climate_ref.models.execution import Execution, ExecutionFailureReason
 from climate_ref.provider_registry import ProviderRegistry
-from climate_ref_core.catalog import finalise_selection
+from climate_ref_core.catalog import Catalog, DatasetCollection
+from climate_ref_core.catalog._model import finalise_selection
 from climate_ref_core.constraints import apply_constraint
-from climate_ref_core.datasets import (
-    DatasetCollection,
-    ExecutionDatasetCollection,
-    Selector,
-    SourceDatasetType,
-    version_sort_key,
-)
+from climate_ref_core.datasets import Selector, SourceDatasetType, version_sort_key
 from climate_ref_core.diagnostics import DataRequirement, Diagnostic, ExecutionDefinition
 from climate_ref_core.exceptions import InvalidDiagnosticException, InvalidExecutorException
 from climate_ref_core.executor import Executor, import_executor_cls
@@ -65,7 +60,7 @@ class DiagnosticExecution:
 
     provider: DiagnosticProvider
     diagnostic: Diagnostic
-    datasets: ExecutionDatasetCollection
+    datasets: Catalog
 
     def execution_slug(self) -> str:
         """
@@ -497,7 +492,7 @@ def _solve_from_data_requirements(
         yield DiagnosticExecution(
             provider=provider,
             diagnostic=diagnostic,
-            datasets=ExecutionDatasetCollection(
+            datasets=Catalog(
                 {
                     source_type: DatasetCollection(
                         datasets=dataset_groups[source_type][selector],

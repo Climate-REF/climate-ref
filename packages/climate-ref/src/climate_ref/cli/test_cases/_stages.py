@@ -45,7 +45,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterable
 
     from climate_ref.config import Config
-    from climate_ref_core.datasets import ExecutionDatasetCollection
+    from climate_ref_core.catalog import Catalog
     from climate_ref_core.diagnostics import Diagnostic, ExecutionResult
     from climate_ref_core.regression.manifest import Manifest, NativeEntry
     from climate_ref_core.regression.store import NativeStore
@@ -132,7 +132,7 @@ def stage_execute(  # noqa: PLR0913
     config: Config,
     diag: Diagnostic,
     tc: TestCase,
-    datasets: ExecutionDatasetCollection,
+    datasets: Catalog,
     slot: Path,
     execution_dir: Path | None,
     clean: bool,
@@ -188,7 +188,7 @@ def stage_rebuild_from_slot(
     The slot is its own output directory, so the placeholder map is bound to it
     (``placeholders.with_output(slot)``) before hydrating.
     """
-    from climate_ref_core.catalog_yaml import load_datasets_from_yaml
+    from climate_ref_core.testing import load_datasets_from_yaml
 
     placeholders.with_output(slot).hydrate(slot)
     datasets = load_datasets_from_yaml(paths.catalog, paths.catalog_paths)

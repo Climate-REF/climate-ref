@@ -4,8 +4,9 @@ from climate_ref_ilamb.standard import ILAMBStandard, _set_ilamb3_options
 from climate_ref_pmp import provider as ilamb_provider
 
 from climate_ref.solver import solve_executions
+from climate_ref_core.catalog import DatasetCollection
 from climate_ref_core.dataset_registry import dataset_registry_manager
-from climate_ref_core.datasets import DatasetCollection, SourceDatasetType
+from climate_ref_core.datasets import SourceDatasetType
 
 
 def test_standard_site(cmip6_data_catalog, definition_factory):

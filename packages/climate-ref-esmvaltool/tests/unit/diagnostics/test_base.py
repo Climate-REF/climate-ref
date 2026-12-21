@@ -14,7 +14,8 @@ from climate_ref_esmvaltool.diagnostics.regional_historical_changes import (
 )
 from climate_ref_esmvaltool.types import Recipe
 
-from climate_ref_core.datasets import DatasetCollection, ExecutionDatasetCollection, SourceDatasetType
+from climate_ref_core.catalog import Catalog, DatasetCollection
+from climate_ref_core.datasets import SourceDatasetType
 from climate_ref_core.diagnostics import CommandLineDiagnostic, ExecutionDefinition
 from climate_ref_core.metric_values import SeriesMetricValue as SeriesMetricValueType
 from climate_ref_core.metric_values.typing import SeriesDefinition
@@ -105,7 +106,7 @@ def test_build_cmd_with_selected_reference_data(mocker, tmp_path, metric_definit
     )
     datasets = dict(metric_definition.datasets.items())
     datasets[SourceDatasetType.ESMValToolReference] = reference
-    definition = attrs.evolve(metric_definition, datasets=ExecutionDatasetCollection(datasets))
+    definition = attrs.evolve(metric_definition, datasets=Catalog(datasets))
     output_dir = definition.output_directory
     output_dir.mkdir(parents=True)
 
@@ -142,7 +143,7 @@ def test_build_cmd_with_empty_selected_reference_data(mocker, tmp_path, metric_d
     )
     datasets = dict(metric_definition.datasets.items())
     datasets[SourceDatasetType.ESMValToolReference] = reference
-    definition = attrs.evolve(metric_definition, datasets=ExecutionDatasetCollection(datasets))
+    definition = attrs.evolve(metric_definition, datasets=Catalog(datasets))
     definition.output_directory.mkdir(parents=True)
     # A leftover tree from an earlier run must not disguise an empty selection.
     (definition.output_directory / "reference_data").mkdir()

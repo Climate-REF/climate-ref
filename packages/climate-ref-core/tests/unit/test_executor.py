@@ -2,7 +2,7 @@ import pytest
 from loguru import logger
 
 from climate_ref.executor import LocalExecutor
-from climate_ref_core.datasets import ExecutionDatasetCollection
+from climate_ref_core.catalog import Catalog
 from climate_ref_core.diagnostics import ExecutionDefinition, ExecutionResult
 from climate_ref_core.exceptions import CondaCommandError, DiagnosticError, InvalidExecutorException
 from climate_ref_core.executor import Executor, _is_system_error, execute_locally, import_executor_cls
@@ -18,7 +18,7 @@ def make_definition(tmp_path):
         return ExecutionDefinition(
             diagnostic=diagnostic,
             key="test-key",
-            datasets=ExecutionDatasetCollection({}),
+            datasets=Catalog({}),
             root_directory=tmp_path,
             output_directory=tmp_path / "output",
         )

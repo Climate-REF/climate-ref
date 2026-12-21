@@ -2,13 +2,14 @@ from pathlib import Path
 
 import pandas as pd
 
+from climate_ref_core.catalog import Catalog
 from climate_ref_core.constraints import (
     AddSupplementaryDataset,
     PartialDateTime,
     RequireFacets,
     RequireTimerange,
 )
-from climate_ref_core.datasets import ExecutionDatasetCollection, FacetFilter, SourceDatasetType
+from climate_ref_core.datasets import FacetFilter, SourceDatasetType
 from climate_ref_core.diagnostics import DataRequirement
 from climate_ref_core.esgf import CMIP6Request
 from climate_ref_core.metric_values.typing import FileDefinition
@@ -238,7 +239,7 @@ class ClimateAtGlobalWarmingLevels(ESMValToolDiagnostic):
     @staticmethod
     def format_result(
         result_dir: Path,
-        execution_dataset: ExecutionDatasetCollection,
+        execution_dataset: Catalog,
         metric_args: MetricBundleArgs,
         output_args: OutputBundleArgs,
     ) -> tuple[CMECMetric, CMECOutput]:

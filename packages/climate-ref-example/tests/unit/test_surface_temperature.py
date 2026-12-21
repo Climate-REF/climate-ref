@@ -14,11 +14,8 @@ from climate_ref_example.surface_temperature import (
     reference_global_mean_sst,
 )
 
-from climate_ref_core.datasets import (
-    DatasetCollection,
-    ExecutionDatasetCollection,
-    SourceDatasetType,
-)
+from climate_ref_core.catalog import Catalog, DatasetCollection
+from climate_ref_core.datasets import SourceDatasetType
 
 _LAT = np.array([-45.0, 45.0])
 _LON = np.array([0.0, 180.0])
@@ -179,7 +176,7 @@ def test_execute_end_to_end_cmip7(tmp_path, definition_factory):
     model_files = _make_model_files(tmp_path, years=range(2000, 2005), tos_celsius=18.0)
     reference_path = _make_obs_file(tmp_path, years=range(1990, 2010), ts_kelvin=288.15)
 
-    collection = ExecutionDatasetCollection(
+    collection = Catalog(
         {
             SourceDatasetType.CMIP7: _collection(
                 model_files,

@@ -34,11 +34,8 @@ from climate_ref.models.execution import (
 )
 from climate_ref.query.filters import ExecutionGroupFilter
 from climate_ref.results.executions import ExecutionsReader
-from climate_ref_core.datasets import (
-    Catalog,
-    DatasetCollection,
-    SourceDatasetType,
-)
+from climate_ref_core.catalog import Catalog, DatasetCollection
+from climate_ref_core.datasets import SourceDatasetType
 from climate_ref_core.diagnostics import ExecutionDefinition
 from climate_ref_core.output_files import SANITISED_FILE_GLOBS, rewrite_tree
 from climate_ref_core.paths import safe_path

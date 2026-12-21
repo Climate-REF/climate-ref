@@ -3,7 +3,8 @@ import pandas as pd
 import xarray as xr
 from climate_ref_esmvaltool.diagnostics.regional_historical_changes import RegionalHistoricalTrend
 
-from climate_ref_core.datasets import DatasetCollection, ExecutionDatasetCollection, SourceDatasetType
+from climate_ref_core.catalog import Catalog, DatasetCollection
+from climate_ref_core.datasets import SourceDatasetType
 from climate_ref_core.pycmec.metric import CMECMetric
 from climate_ref_core.pycmec.output import CMECOutput
 
@@ -21,7 +22,7 @@ def _write_trends(result_dir, variable_id, datasets, values):
 
 
 def _format_result(result_dir, source_id):
-    execution_dataset = ExecutionDatasetCollection(
+    execution_dataset = Catalog(
         {
             SourceDatasetType.CMIP6: DatasetCollection(
                 pd.DataFrame({"instance_id": ["a"], "source_id": [source_id]}), "instance_id"

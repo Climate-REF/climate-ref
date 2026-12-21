@@ -33,7 +33,7 @@ from climate_ref.models.diagnostic import Diagnostic as DiagnosticModel
 from climate_ref.models.execution import execution_datasets
 from climate_ref.models.provider import Provider as ProviderModel
 from climate_ref.solver import DiagnosticExecution, ExecutionSolver, SolveFilterOptions, matches_filter
-from climate_ref_core.datasets import ExecutionDatasetCollection
+from climate_ref_core.catalog import Catalog
 from climate_ref_core.diagnostics import DataRequirement, Diagnostic
 
 app = typer.Typer()
@@ -131,7 +131,7 @@ class Planner:
             buckets[f"{position} {outcome}"].add(execution_id)
         return buckets
 
-    def legacy_hash(self, datasets: ExecutionDatasetCollection) -> str:
+    def legacy_hash(self, datasets: Catalog) -> str:
         """Compute the ``dataset_hash`` these datasets had before migration ``d6e7f8a9b0c1``."""
         parts = []
         for source_type, collection in datasets.items():

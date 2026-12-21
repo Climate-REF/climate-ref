@@ -20,8 +20,8 @@ from loguru import logger
 
 from climate_ref import SAMPLE_DATA_VERSION
 from climate_ref.config import Config
+from climate_ref_core.catalog import Catalog
 from climate_ref_core.dataset_registry import dataset_registry_manager, fetch_all_files
-from climate_ref_core.datasets import ExecutionDatasetCollection
 from climate_ref_core.diagnostics import Diagnostic, ExecutionDefinition, ExecutionResult
 from climate_ref_core.env import env
 from climate_ref_core.exceptions import DatasetResolutionError, NoTestDataSpecError, TestCaseNotFoundError
@@ -334,7 +334,7 @@ class TestCaseRunner:
     """
 
     config: Config
-    datasets: ExecutionDatasetCollection | None = None
+    datasets: Catalog | None = None
 
     def run(
         self,

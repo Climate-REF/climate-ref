@@ -1,15 +1,16 @@
 import climate_ref_esmvaltool
 import pytest
 
-from climate_ref_core.datasets import DatasetCollection, ExecutionDatasetCollection, SourceDatasetType
+from climate_ref_core.catalog import Catalog, DatasetCollection
+from climate_ref_core.datasets import SourceDatasetType
 
 
 @pytest.fixture
-def execution_dataset(cmip6_data_catalog) -> ExecutionDatasetCollection:
+def execution_dataset(cmip6_data_catalog) -> Catalog:
     selected_dataset = cmip6_data_catalog[
         cmip6_data_catalog["instance_id"] == cmip6_data_catalog.instance_id.iloc[0]
     ]
-    return ExecutionDatasetCollection(
+    return Catalog(
         {
             SourceDatasetType.CMIP6: DatasetCollection(
                 selected_dataset,

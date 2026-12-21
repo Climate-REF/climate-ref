@@ -32,11 +32,8 @@ from climate_ref.cli.test_cases._common import _iter_test_cases
 from climate_ref.config import Config
 from climate_ref.provider_registry import ProviderRegistry
 from climate_ref.testing import TEST_DATA_DIR, TestCaseRunner
-from climate_ref_core.datasets import (
-    DatasetCollection,
-    ExecutionDatasetCollection,
-    SourceDatasetType,
-)
+from climate_ref_core.catalog import Catalog, DatasetCollection
+from climate_ref_core.datasets import SourceDatasetType
 from climate_ref_core.diagnostics import (
     DataRequirement,
     Diagnostic,
@@ -223,9 +220,9 @@ def _build_synthetic_provider() -> DiagnosticProvider:
     return provider
 
 
-def _build_synthetic_datasets() -> ExecutionDatasetCollection:
+def _build_synthetic_datasets() -> Catalog:
     """
-    Build a minimal :class:`ExecutionDatasetCollection` for the synthetic diagnostic.
+    Build a minimal :class:`Catalog` for the synthetic diagnostic.
 
     The synthetic ``execute`` reads no input files, so the dataset DataFrame only
     needs to satisfy the runner's ``path`` column check.
@@ -243,7 +240,7 @@ def _build_synthetic_datasets() -> ExecutionDatasetCollection:
         slug_column="instance_id",
         selector=(("source_id", "synthetic-model"),),
     )
-    return ExecutionDatasetCollection({SourceDatasetType.CMIP6: collection})
+    return Catalog({SourceDatasetType.CMIP6: collection})
 
 
 def _run_synthetic(tmp_path: Path) -> ExecutionResult:
@@ -566,7 +563,7 @@ class TestExampleSmokeRoundTrip:
                 "run `ref test-cases fetch --provider example` first; skipped"
             )
 
-        from climate_ref_core.catalog_yaml import load_datasets_from_yaml  # noqa: PLC0415
+        from climate_ref_core.testing import load_datasets_from_yaml  # noqa: PLC0415
 
         datasets = load_datasets_from_yaml(paths.catalog, paths.catalog_paths)
         for src_type, collection in datasets.items():
@@ -894,7 +891,7 @@ class TestCliMintReplay:
             return_value=registry,
         )
         mocker.patch("climate_ref_core.testing.TestCasePaths.from_diagnostic", return_value=paths)
-        mocker.patch("climate_ref_core.catalog_yaml.load_datasets_from_yaml", return_value=datasets)
+        mocker.patch("climate_ref_core.testing.load_datasets_from_yaml", return_value=datasets)
         mocker.patch("climate_ref_core.testing.validate_catalog_paths", return_value=datasets)
         mocker.patch("climate_ref_core.testing.get_catalog_hash", return_value=None)
 
@@ -943,7 +940,7 @@ class TestCliMintReplay:
             return_value=registry,
         )
         mocker.patch("climate_ref_core.testing.TestCasePaths.from_diagnostic", return_value=paths)
-        mocker.patch("climate_ref_core.catalog_yaml.load_datasets_from_yaml", return_value=datasets)
+        mocker.patch("climate_ref_core.testing.load_datasets_from_yaml", return_value=datasets)
         mocker.patch("climate_ref_core.testing.validate_catalog_paths", return_value=datasets)
         mocker.patch("climate_ref_core.testing.get_catalog_hash", return_value=None)
 

@@ -19,7 +19,10 @@ from climate_ref.database import Database
 from climate_ref.datasets import get_dataset_adapter
 from climate_ref.datasets.base import DatasetAdapter
 from climate_ref.datasets.mixins import FinaliseableDatasetAdapterMixin
-from climate_ref_core.catalog import Catalog, filter_frame
+from climate_ref_core.catalog import Catalog
+
+# One facet rule for the solver and Catalog.filter, so both select the same rows.
+from climate_ref_core.catalog._model import filter_frame
 from climate_ref_core.exceptions import RefException
 from climate_ref_core.source_types import SourceDatasetType
 

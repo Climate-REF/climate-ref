@@ -74,6 +74,9 @@ See [Find the files for one run](how-to-guides/adding_custom_diagnostics.md#find
 | Save or load a list of files and dataset versions | `catalog.save(path)`, `Catalog.load(path)` |
 | Find local copies of the files in a saved catalog | `catalog.resolve(locate)` |
 
+`Catalog`, `DatasetCollection` and the `CatalogSource` protocol are the public names in `climate_ref_core.catalog`.
+The modules beneath it (`_model`, `_io`, `_times`) are internal.
+
 These behaviours are part of the interface:
 
 - A source is named by a `SourceDatasetType` or its string value.
@@ -102,8 +105,8 @@ New code should use the methods above.
 | Symbol                       | Kind          | Description                                            |
 | ---------------------------- | ------------- | ------------------------------------------------------ |
 | `SourceDatasetType`          | Enum          | Enum of source types (CMIP6, obs4MIPs, PMPClimatology) |
-| `DatasetCollection`          | Class (attrs) | A collection of datasets of one source type            |
-| `ExecutionDatasetCollection` | Alias         | Previous name for `climate_ref_core.catalog.Catalog`   |
+| `DatasetCollection`          | Deprecated    | Moved to `climate_ref_core.catalog`. Removed in 0.23.0 |
+| `ExecutionDatasetCollection` | Deprecated    | Previous name for `climate_ref_core.catalog.Catalog`. Removed in 0.23.0 |
 | `FacetFilter`                | Class (attrs) | Filter datasets by facet values                        |
 | `Selector`                   | TypeAlias     | `tuple[tuple[str, str], ...]`                          |
 
@@ -173,8 +176,8 @@ and defaults to `None`, so a provider that never sets it stays valid.
 | `TestDataSpecification`    | Class (attrs) | Collection of test cases for a diagnostic       |
 | `TestCasePaths`            | Class (attrs) | Path resolver for test case data                |
 | `collect_test_case_params` | Function      | Collect pytest parametrize params from provider |
-| `load_datasets_from_yaml`  | Alias         | Kept for existing imports. Use `Catalog.load`   |
-| `save_datasets_to_yaml`    | Alias         | Kept for existing imports. Use `Catalog.save`   |
+| `load_datasets_from_yaml`  | Function      | Load a catalog plus its local-paths sidecar     |
+| `save_datasets_to_yaml`    | Function      | Save a catalog plus its local-paths sidecar     |
 
 ---
 

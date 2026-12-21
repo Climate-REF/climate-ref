@@ -157,8 +157,9 @@ area_files = cmip6.filter(variable_id="areacella").to_pandas()["path"].tolist()
 When you filter on several fields, each row must match all the fields present in its source.
 A source without a given field ignores that filter, so use `select()` to restrict the sources first.
 
-Existing providers can still use `definition.datasets["cmip6"].datasets` and import
-`ExecutionDatasetCollection` as an alias for `Catalog`.
+Existing providers can still use `definition.datasets["cmip6"].datasets`.
+Importing `ExecutionDatasetCollection` from `climate_ref_core.datasets` still works as an alias for `Catalog`,
+but emits a `DeprecationWarning` and will be removed in climate-ref-core 0.23.0.
 
 ### Compare model output with observations
 

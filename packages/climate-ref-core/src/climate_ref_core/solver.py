@@ -6,7 +6,8 @@ from typing import Literal
 import pandas as pd
 from attrs import frozen
 
-from climate_ref_core.catalog import Catalog, CatalogSource, DatasetCollection, finalise_selection
+from climate_ref_core.catalog import Catalog, CatalogSource, DatasetCollection
+from climate_ref_core.catalog._model import finalise_selection
 from climate_ref_core.constraints import (
     ConstraintFailure,
     ConstraintResult,

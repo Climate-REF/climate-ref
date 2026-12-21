@@ -7,9 +7,10 @@ import cftime
 import pandas as pd
 import pytest
 
-from climate_ref_core.catalog import Catalog, DatasetCollection, finalise_selection
-from climate_ref_core.catalog_yaml import load_datasets_from_yaml, save_datasets_to_yaml
-from climate_ref_core.datasets import ExecutionDatasetCollection, SourceDatasetType
+from climate_ref_core.catalog import Catalog, DatasetCollection
+from climate_ref_core.catalog._model import finalise_selection
+from climate_ref_core.datasets import SourceDatasetType
+from climate_ref_core.testing import load_datasets_from_yaml, save_datasets_to_yaml
 
 CMIP6 = SourceDatasetType.CMIP6
 OBS = SourceDatasetType.obs4MIPs
@@ -53,7 +54,7 @@ def test_pinned_selection(rows, tmp_path):
     pinned.save(path)
     assert "/old/" not in path.read_text()
     offline = Catalog.load(path)
-    assert isinstance(offline, ExecutionDatasetCollection)
+    assert isinstance(offline, Catalog)
     assert offline.selectors == {"cmip6": selector}
     assert offline.hash == pinned.hash
     assert offline.to_pandas()["filename"].tolist() == ["b.nc", "a.nc"]

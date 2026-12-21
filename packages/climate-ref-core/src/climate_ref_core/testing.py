@@ -16,12 +16,9 @@ import yaml
 from attrs import field, frozen
 from loguru import logger
 
-from climate_ref_core import catalog_yaml
+from climate_ref_core.catalog import Catalog, _io
 from climate_ref_core.data import resolve_cache_dir
-from climate_ref_core.datasets import (
-    Catalog,
-    SourceDatasetType,
-)
+from climate_ref_core.datasets import SourceDatasetType
 from climate_ref_core.esgf.base import ESGFRequest
 from climate_ref_core.paths import safe_path
 from climate_ref_core.regression.manifest import COMMITTED_DIRNAME, Manifest
@@ -33,10 +30,10 @@ if TYPE_CHECKING:
     from climate_ref_core.providers import DiagnosticProvider
 
 
-# Deprecated re-exports. Use Catalog.save and Catalog.load for portable snapshots.
-# Import the sidecar helpers from climate_ref_core.catalog_yaml until these aliases are removed.
-load_datasets_from_yaml = catalog_yaml.load_datasets_from_yaml
-save_datasets_to_yaml = catalog_yaml.save_datasets_to_yaml
+# Catalog.save and Catalog.load write portable snapshots.
+# These keep the local-paths sidecar that test cases need.
+load_datasets_from_yaml = _io.load_datasets_from_yaml
+save_datasets_to_yaml = _io.save_datasets_to_yaml
 
 
 def excluded_test_case_diagnostics() -> set[str]:
@@ -355,7 +352,7 @@ def load_catalog_datasets(path: Path) -> dict[str, tuple[dict[str, Any], ...]]:
         several files is returned once. Source types without any recorded datasets are
         left out.
     """
-    data = catalog_yaml.read_catalog_data(path) or {}
+    data = _io.read_catalog_data(path) or {}
 
     datasets: dict[str, tuple[dict[str, Any], ...]] = {}
     for source_type_str, source_data in data.items():
@@ -403,7 +400,7 @@ def validate_catalog_paths(path: Path, paths_file: Path) -> Catalog:
     from climate_ref_core.exceptions import DatasetResolutionError  # noqa: PLC0415
 
     try:
-        datasets = catalog_yaml.load_datasets_from_yaml(path, paths_file)
+        datasets = load_datasets_from_yaml(path, paths_file)
     except Exception as e:
         raise DatasetResolutionError(f"Could not load catalog paths for {path}: {e}") from e
 
@@ -420,7 +417,7 @@ def validate_catalog_paths(path: Path, paths_file: Path) -> Catalog:
         for _, dataset in collection.datasets.iterrows():
             instance_id = dataset.get(collection.slug_column)
             filename = dataset.get("filename")
-            key = catalog_yaml.paths_key(instance_id, filename) if instance_id and filename else instance_id
+            key = _io.paths_key(instance_id, filename) if instance_id and filename else instance_id
             resolved_path = dataset.get("path")
             label = f"{source_type.value}:{key or '<unknown dataset>'}"
             if not isinstance(resolved_path, (str, Path)) or not str(resolved_path):

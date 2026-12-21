@@ -7,7 +7,8 @@ import cftime
 import pandas as pd
 import pytest
 
-from climate_ref_core.datasets import DatasetCollection, ExecutionDatasetCollection, SourceDatasetType
+from climate_ref_core.catalog import Catalog, DatasetCollection
+from climate_ref_core.datasets import SourceDatasetType
 from climate_ref_core.diagnostics import ExecutionDefinition, ExecutionResult
 from climate_ref_core.exceptions import InvalidProviderException
 from climate_ref_core.serialisation import from_wire, to_wire
@@ -140,9 +141,7 @@ def test_definition_roundtrip_preserves_every_field(cmip6_data_catalog):
         diagnostic=None,
         diagnostic_full_slug="example/global-mean-timeseries",
         key="key",
-        datasets=ExecutionDatasetCollection(
-            {SourceDatasetType.CMIP6: DatasetCollection(cmip6_data_catalog, "instance_id")}
-        ),
+        datasets=Catalog({SourceDatasetType.CMIP6: DatasetCollection(cmip6_data_catalog, "instance_id")}),
         root_directory=pathlib.Path("/scratch"),
         output_directory=pathlib.Path("/scratch/fragment"),
     )
@@ -158,7 +157,7 @@ def test_definition_roundtrip_preserves_every_field(cmip6_data_catalog):
     for field in attrs.fields(ExecutionDefinition):
         original = getattr(definition, field.name)
         restored = getattr(decoded, field.name)
-        if isinstance(original, ExecutionDatasetCollection):
+        if isinstance(original, Catalog):
             assert restored.hash == original.hash, field.name
         else:
             assert restored == original, field.name
@@ -195,9 +194,7 @@ def test_definitions_differing_only_in_diagnostic_are_not_equal(cmip6_data_catal
     Its slug has to stand in for it,
     otherwise two definitions running different diagnostics over the same datasets compare equal.
     """
-    datasets = ExecutionDatasetCollection(
-        {SourceDatasetType.CMIP6: DatasetCollection(cmip6_data_catalog, "instance_id")}
-    )
+    datasets = Catalog({SourceDatasetType.CMIP6: DatasetCollection(cmip6_data_catalog, "instance_id")})
     common = {
         "key": "key",
         "datasets": datasets,
@@ -230,9 +227,7 @@ def test_definition_resolves_its_diagnostic_lazily(cmip6_data_catalog):
     definition = ExecutionDefinition(
         diagnostic=diagnostic,
         key="key",
-        datasets=ExecutionDatasetCollection(
-            {SourceDatasetType.CMIP6: DatasetCollection(cmip6_data_catalog, "instance_id")}
-        ),
+        datasets=Catalog({SourceDatasetType.CMIP6: DatasetCollection(cmip6_data_catalog, "instance_id")}),
         root_directory=pathlib.Path("/scratch"),
         output_directory=pathlib.Path("/scratch/fragment"),
     )
@@ -253,9 +248,7 @@ def test_unregistered_provider_reports_what_is_available(cmip6_data_catalog):
         diagnostic=None,
         diagnostic_full_slug="not-a-provider/some-diagnostic",
         key="key",
-        datasets=ExecutionDatasetCollection(
-            {SourceDatasetType.CMIP6: DatasetCollection(cmip6_data_catalog, "instance_id")}
-        ),
+        datasets=Catalog({SourceDatasetType.CMIP6: DatasetCollection(cmip6_data_catalog, "instance_id")}),
         root_directory=pathlib.Path("/scratch"),
         output_directory=pathlib.Path("/scratch/fragment"),
     )
@@ -273,9 +266,7 @@ def test_definition_requires_a_diagnostic_or_a_slug(cmip6_data_catalog):
     definition = ExecutionDefinition(
         diagnostic=None,
         key="key",
-        datasets=ExecutionDatasetCollection(
-            {SourceDatasetType.CMIP6: DatasetCollection(cmip6_data_catalog, "instance_id")}
-        ),
+        datasets=Catalog({SourceDatasetType.CMIP6: DatasetCollection(cmip6_data_catalog, "instance_id")}),
         root_directory=pathlib.Path("/scratch"),
         output_directory=pathlib.Path("/scratch/fragment"),
     )
@@ -291,9 +282,7 @@ def test_unregistered_diagnostic_can_still_build_a_definition(cmip6_data_catalog
     definition = ExecutionDefinition(
         diagnostic=GlobalMeanTimeseries(),
         key="key",
-        datasets=ExecutionDatasetCollection(
-            {SourceDatasetType.CMIP6: DatasetCollection(cmip6_data_catalog, "instance_id")}
-        ),
+        datasets=Catalog({SourceDatasetType.CMIP6: DatasetCollection(cmip6_data_catalog, "instance_id")}),
         root_directory=pathlib.Path("/scratch"),
         output_directory=pathlib.Path("/scratch/fragment"),
     )
@@ -317,9 +306,7 @@ def test_a_diagnostic_that_skips_the_base_init_can_still_build_a_definition(cmip
     definition = ExecutionDefinition(
         diagnostic=SkipsTheBaseInit(),
         key="key",
-        datasets=ExecutionDatasetCollection(
-            {SourceDatasetType.CMIP6: DatasetCollection(cmip6_data_catalog, "instance_id")}
-        ),
+        datasets=Catalog({SourceDatasetType.CMIP6: DatasetCollection(cmip6_data_catalog, "instance_id")}),
         root_directory=pathlib.Path("/scratch"),
         output_directory=pathlib.Path("/scratch/fragment"),
     )
@@ -358,9 +345,7 @@ def test_failed_result_roundtrips(metric_definition):
 
 
 def test_execution_dataset_collection_roundtrips_every_source_type(cmip6_data_catalog):
-    collection = ExecutionDatasetCollection(
-        {SourceDatasetType.CMIP6: DatasetCollection(cmip6_data_catalog, "instance_id")}
-    )
+    collection = Catalog({SourceDatasetType.CMIP6: DatasetCollection(cmip6_data_catalog, "instance_id")})
     definition = ExecutionDefinition(
         diagnostic=None,
         diagnostic_full_slug="example/global-mean-timeseries",

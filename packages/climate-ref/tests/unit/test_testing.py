@@ -15,7 +15,7 @@ from climate_ref.testing import (
     create_no_drift_test,
     log_resources,
 )
-from climate_ref_core.datasets import DatasetCollection, ExecutionDatasetCollection
+from climate_ref_core.catalog import Catalog, DatasetCollection
 from climate_ref_core.exceptions import (
     DatasetResolutionError,
     NoTestDataSpecError,
@@ -128,7 +128,7 @@ class TestTestCaseRunnerClass:
 
     def test_run_uses_default_output_dir(self, config):
         """Test that run uses default output directory when not provided."""
-        mock_datasets = MagicMock(spec=ExecutionDatasetCollection)
+        mock_datasets = MagicMock(spec=Catalog)
         runner = TestCaseRunner(config=config, datasets=mock_datasets)
 
         mock_diagnostic = MagicMock()
@@ -151,7 +151,7 @@ class TestTestCaseRunnerClass:
 
     def test_run_with_explicit_datasets(self, config, tmp_path):
         """Test running with explicit datasets provided to runner."""
-        mock_datasets = MagicMock(spec=ExecutionDatasetCollection)
+        mock_datasets = MagicMock(spec=Catalog)
         runner = TestCaseRunner(config=config, datasets=mock_datasets)
 
         # Create mock diagnostic with test case
@@ -183,7 +183,7 @@ class TestTestCaseRunnerClass:
 
     def test_run_without_paths(self, config, tmp_path):
         """Test running with explicit datasets provided to runner."""
-        mock_datasets = ExecutionDatasetCollection(
+        mock_datasets = Catalog(
             {
                 # No 'path' column in the datasets DataFrame
                 SourceDatasetType.CMIP6: DatasetCollection(
@@ -200,7 +200,7 @@ class TestTestCaseRunnerClass:
 
     def test_run_clean_removes_existing_output_dir(self, config, tmp_path):
         """``clean=True`` wipes a pre-existing output directory before running."""
-        mock_datasets = MagicMock(spec=ExecutionDatasetCollection)
+        mock_datasets = MagicMock(spec=Catalog)
         mock_datasets.items.return_value = []
         runner = TestCaseRunner(config=config, datasets=mock_datasets)
 

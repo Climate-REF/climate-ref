@@ -11,8 +11,8 @@ import pandas as pd
 import yaml
 from loguru import logger
 
-from climate_ref_core.catalog import Catalog, DatasetCollection, _validate_filename
-from climate_ref_core.catalog_times import coerce_catalog_times
+from climate_ref_core.catalog._model import Catalog, DatasetCollection, _validate_filename
+from climate_ref_core.catalog._times import coerce_catalog_times
 from climate_ref_core.serialisation import TAG, from_wire, to_wire
 from climate_ref_core.source_types import Selector, SourceDatasetType
 

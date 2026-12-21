@@ -6,8 +6,9 @@ from typing import Any
 import pandas as pd
 from loguru import logger
 
+from climate_ref_core.catalog import DatasetCollection
 from climate_ref_core.constraints import AddSupplementaryDataset, SelectSingleGrid
-from climate_ref_core.datasets import DatasetCollection, FacetFilter, SourceDatasetType
+from climate_ref_core.datasets import FacetFilter, SourceDatasetType
 from climate_ref_core.diagnostics import (
     CommandLineDiagnostic,
     DataRequirement,

@@ -58,7 +58,8 @@ from climate_ref.testing import (
 )
 from climate_ref.testing._files import build_cached_file as _build_cached_file
 from climate_ref.testing._files import exclusive_file_lock as _exclusive_file_lock
-from climate_ref_core.datasets import DatasetCollection, ExecutionDatasetCollection, SourceDatasetType
+from climate_ref_core.catalog import Catalog, DatasetCollection
+from climate_ref_core.datasets import SourceDatasetType
 from climate_ref_core.diagnostics import DataRequirement, Diagnostic, ExecutionDefinition, ExecutionResult
 from climate_ref_core.logging import add_log_handler, remove_log_handler
 from climate_ref_core.providers import DiagnosticProvider
@@ -429,7 +430,7 @@ def definition_factory(tmp_path: Path, config: Config) -> Callable[..., Executio
     def _create_definition(
         *,
         diagnostic: Diagnostic,
-        execution_dataset_collection: ExecutionDatasetCollection | None = None,
+        execution_dataset_collection: Catalog | None = None,
         cmip6: DatasetCollection | None = None,
         obs4mips: DatasetCollection | None = None,
         pmp_climatology: DatasetCollection | None = None,
@@ -442,7 +443,7 @@ def definition_factory(tmp_path: Path, config: Config) -> Callable[..., Executio
                 datasets[SourceDatasetType.obs4MIPs] = obs4mips
             if pmp_climatology:
                 datasets[SourceDatasetType.PMPClimatology] = pmp_climatology
-            execution_dataset_collection = ExecutionDatasetCollection(datasets)
+            execution_dataset_collection = Catalog(datasets)
 
         return ExecutionDefinition(
             diagnostic=diagnostic,
@@ -470,7 +471,7 @@ def metric_definition(
             }
         )
     ]
-    collection = ExecutionDatasetCollection(
+    collection = Catalog(
         {
             SourceDatasetType.CMIP6: DatasetCollection(
                 selected_dataset,

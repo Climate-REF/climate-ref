@@ -1,32 +1,54 @@
 """
-Dataset management and filtering
+Dataset filtering and version selection.
+
+The catalog classes that used to live here moved to :mod:`climate_ref_core.catalog`.
+Importing them from this module still works but emits a ``DeprecationWarning``.
+The aliases will be removed in climate-ref-core 0.23.0.
 """
 
 import re
+import warnings
 from collections.abc import Sequence
+from typing import Any
 
 import pandas as pd
 from attrs import field, frozen
 
-from climate_ref_core.catalog import Catalog, DatasetCollection, _clean_facets, sort_selector
+from climate_ref_core.catalog._model import _clean_facets
 
 # Import and re-export from source_types for backward compatibility
 from climate_ref_core.source_types import Selector, SourceDatasetType
 
-# Keep existing diagnostic imports and hooks working during the transition.
-ExecutionDatasetCollection = Catalog
-
 __all__ = [
-    "Catalog",
-    "DatasetCollection",
-    "ExecutionDatasetCollection",
     "FacetFilter",
     "Selector",
     "SourceDatasetType",
     "select_latest_version",
-    "sort_selector",
     "version_sort_key",
 ]
+
+_PUBLIC_REPLACEMENT = "Import {target} from climate_ref_core.catalog instead."
+_MOVED_TO_CATALOG: dict[str, tuple[str, str]] = {
+    "Catalog": ("Catalog", _PUBLIC_REPLACEMENT),
+    "DatasetCollection": ("DatasetCollection", _PUBLIC_REPLACEMENT),
+    "ExecutionDatasetCollection": ("Catalog", _PUBLIC_REPLACEMENT),
+    "sort_selector": ("sort_selector", "DatasetCollection sorts its selector on construction."),
+}
+
+
+def __getattr__(name: str) -> Any:
+    if name not in _MOVED_TO_CATALOG:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    from climate_ref_core.catalog import _model  # noqa: PLC0415
+
+    target, advice = _MOVED_TO_CATALOG[name]
+    warnings.warn(
+        f"climate_ref_core.datasets.{name} is deprecated and will be removed in climate-ref-core 0.23.0. "
+        + advice.format(target=target),
+        DeprecationWarning,
+        stacklevel=2,
+    )
+    return getattr(_model, target)
 
 
 _VERSION_NUMERIC_RE = re.compile(r"^v(\d+)$")

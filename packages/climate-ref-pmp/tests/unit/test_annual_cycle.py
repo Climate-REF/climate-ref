@@ -9,7 +9,8 @@ from climate_ref_pmp.diagnostics.annual_cycle import _transform_results
 from climate_ref_pmp.pmp_driver import _get_resource
 
 from climate_ref.solver import solve_executions
-from climate_ref_core.datasets import DatasetCollection, SourceDatasetType
+from climate_ref_core.catalog import DatasetCollection
+from climate_ref_core.datasets import SourceDatasetType
 from climate_ref_core.diagnostics import ExecutionDefinition
 from climate_ref_core.pycmec.output import CMECOutput
 

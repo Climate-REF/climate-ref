@@ -35,11 +35,8 @@ from climate_ref.models import Provider as ProviderModel
 from climate_ref.models.diagnostic import recompute_promoted_version
 from climate_ref.models.execution import Execution, ExecutionFailureReason
 from climate_ref.provider_registry import ProviderRegistry
-from climate_ref_core.datasets import (
-    ExecutionDatasetCollection,
-    Selector,
-    SourceDatasetType,
-)
+from climate_ref_core.catalog import Catalog
+from climate_ref_core.datasets import Selector, SourceDatasetType
 from climate_ref_core.diagnostics import Diagnostic, ExecutionDefinition
 from climate_ref_core.exceptions import InvalidDiagnosticException, InvalidExecutorException
 from climate_ref_core.executor import Executor, import_executor_cls
@@ -65,7 +62,7 @@ class DiagnosticExecution:
 
     provider: DiagnosticProvider
     diagnostic: Diagnostic
-    datasets: ExecutionDatasetCollection
+    datasets: Catalog
 
     def execution_slug(self) -> str:
         """

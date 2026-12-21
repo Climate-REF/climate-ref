@@ -12,12 +12,20 @@ from typing import Any
 import pandas as pd
 from loguru import logger
 
-from climate_ref_core import catalog_times
+# The date parser lives in core so saved catalogs decode the same way adapters do.
+from climate_ref_core.catalog._times import _is_na, coerce_catalog_times, parse_cftime_dates
 
-# Deprecated re-exports. Import from climate_ref_core.catalog_times instead.
-# Remove these aliases once downstream callers have migrated.
-coerce_catalog_times = catalog_times.coerce_catalog_times
-parse_cftime_dates = catalog_times.parse_cftime_dates
+__all__ = [
+    "_is_na",
+    "build_instance_id",
+    "clean_branch_time",
+    "coerce_catalog_times",
+    "extract_version_from_path",
+    "parse_cftime_dates",
+    "parse_drs_daterange",
+    "sort_data_catalog",
+    "validate_path",
+]
 
 
 def _to_db_str(value: Any) -> str | None:
@@ -206,7 +214,7 @@ def build_instance_id(
         parts: list[str] = []
         valid = True
         for item, val in zip(drs_items, values):
-            if catalog_times._is_na(val):
+            if _is_na(val):
                 valid = False
                 break
             parts.append(transform(item, val) if transform else str(val))
@@ -226,7 +234,7 @@ def build_instance_id(
     invalid_cols = list(drs_items) + (["path"] if "path" in datasets.columns else [])
     invalid_rows = datasets.loc[invalid_mask, invalid_cols]
     for _, row in invalid_rows.iterrows():
-        missing = [c for c in drs_items if catalog_times._is_na(row[c])]
+        missing = [c for c in drs_items if _is_na(row[c])]
         path = row.get("path", "<unknown>") if "path" in invalid_rows.columns else "<unknown>"
         logger.warning(f"Skipping {path}: missing required DRS components for instance_id: {missing}")
     return datasets.loc[~invalid_mask]

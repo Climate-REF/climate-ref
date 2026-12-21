@@ -290,21 +290,17 @@ packages/climate-ref-{provider}/tests/test-data/
             └── output.json
 ```
 
-The catalog is split into two files, which live in different places:
+REF keeps the list of files with the test and their local paths in the cache.
 
-- **`catalog.yaml`**: Contains dataset metadata (instance IDs, facets, selectors).
-It sits beside the test case, is version-controlled, and is portable across machines.
-- **`catalog.paths.yaml`**: Contains the local file path for each dataset.
-It lives under the dataset cache, at
-`$REF_DATASET_CACHE_DIR/test-case-paths/{provider}/{diagnostic}/{test_case}/`.
+- **`catalog.yaml`** lists the files REF selected, with one row per file.
+  It records filenames, dataset versions and other metadata.
+  Commit this file with the test so other people can run it with the same data.
+- **`catalog.paths.yaml`** maps each dataset ID and filename to a local path.
+  REF stores it under `$REF_DATASET_CACHE_DIR/test-case-paths/{provider}/{diagnostic}/{test_case}/`.
+  Checkouts that share a cache can use the same paths.
 
-The paths it records are machine-specific.
-They point into the caches that hold the data, mostly the intake-esgf cache and the dataset cache,
-so the sidecar belongs with those caches rather than with a checkout.
-This means it is shared by every checkout on the machine,
-and a fresh checkout cannot lose it.
-`ref test-cases fetch` refreshes it after each successful fetch, even when the catalog
-metadata is unchanged. This repairs partial path maps and paths to old cache locations.
+Each successful `ref test-cases fetch` refreshes `catalog.paths.yaml`, even when the file list is unchanged.
+This repairs missing paths and paths to old cache locations.
 The fetch, run and mint commands and the no-drift tests check that every catalog row
 resolves to an existing file before running a diagnostic.
 

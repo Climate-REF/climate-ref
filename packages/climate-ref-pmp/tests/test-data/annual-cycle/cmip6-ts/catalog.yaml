@@ -1,4 +1,5 @@
 _metadata:
+  format_version: 1
   hash: 99a269b380775f35b86d63a397ebb9b91d4bf034
 pmp-climatology:
   slug_column: instance_id
@@ -7,7 +8,11 @@ pmp-climatology:
     variable_id: ts
   datasets:
   - activity_id: obs4MIPs
-    end_time: '0001-12-01 00:00:00'
+    end_time:
+      __ref_type__: cftime
+      value: '0001-12-01T00:00:00'
+      calendar: standard
+      has_year_zero: false
     filename: ts_mon_ERA-5_PCMDI_gr_198101-200412_AC_v20250224_2.5x2.5.nc
     finalised: true
     frequency: mon
@@ -22,7 +27,11 @@ pmp-climatology:
     source_id: ERA-5
     source_type: reanalysis
     source_version_number: '1.0'
-    start_time: '0001-01-01 00:00:00'
+    start_time:
+      __ref_type__: cftime
+      value: '0001-01-01T00:00:00'
+      calendar: standard
+      has_year_zero: false
     time_range: 0001-01-01 00:00:00-0001-12-01 00:00:00
     units: K
     variable_id: ts

@@ -2,7 +2,7 @@
 Catalog construction helpers shared by the ``fetch`` and ``run`` commands.
 
 These turn a diagnostic's test-data requests into a solved
-:class:`~climate_ref_core.datasets.ExecutionDatasetCollection` and persist the
+:class:`~climate_ref_core.catalog.Catalog` and persist the
 input catalog YAML next to the test case.
 """
 
@@ -21,7 +21,8 @@ if TYPE_CHECKING:
     import pandas as pd
 
     from climate_ref.datasets import DatasetAdapter
-    from climate_ref_core.datasets import ExecutionDatasetCollection, SourceDatasetType
+    from climate_ref_core.catalog import Catalog
+    from climate_ref_core.datasets import SourceDatasetType
     from climate_ref_core.diagnostics import Diagnostic
     from climate_ref_core.esgf import ESGFRequest
     from climate_ref_core.testing import TestCase
@@ -172,7 +173,7 @@ def _check_pinned_datasets_found(
 def _solve_test_case(
     diagnostic: Diagnostic,
     data_catalog: dict[SourceDatasetType, pd.DataFrame],
-) -> ExecutionDatasetCollection:
+) -> Catalog:
     """
     Solve for test case datasets by applying the diagnostic's data requirements.
 
@@ -195,7 +196,7 @@ def _fetch_and_build_catalog(
     *,
     force: bool = False,
     regen: bool = False,
-) -> tuple[ExecutionDatasetCollection, bool]:
+) -> tuple[Catalog, bool]:
     """
     Fetch test data and build catalog.
 
@@ -234,11 +235,7 @@ def _fetch_and_build_catalog(
     from climate_ref.datasets import get_dataset_adapter
     from climate_ref_core.datasets import SourceDatasetType
     from climate_ref_core.esgf import ESGFFetcher
-    from climate_ref_core.testing import (
-        TestCasePaths,
-        load_catalog_datasets,
-        save_datasets_to_yaml,
-    )
+    from climate_ref_core.testing import TestCasePaths, load_catalog_datasets, save_datasets_to_yaml
 
     fetcher = ESGFFetcher()
 

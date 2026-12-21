@@ -5,7 +5,7 @@ from pathlib import Path
 import pandas as pd
 import pooch
 
-from climate_ref_core.datasets import DatasetCollection
+from climate_ref_core.catalog import DatasetCollection
 
 
 def registry_to_collection(registry: pooch.Pooch) -> DatasetCollection:

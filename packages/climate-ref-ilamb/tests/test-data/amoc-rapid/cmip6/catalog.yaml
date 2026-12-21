@@ -1,4 +1,5 @@
 _metadata:
+  format_version: 1
   hash: 4f5835b13d6da322b4199f90f0eec764e26d670d
 cmip6:
   slug_column: instance_id
@@ -140,7 +141,11 @@ obs4mips:
     version: v20250902
   datasets:
   - activity_id: obs4MIPs
-    end_time: '2023-02-15 00:00:00'
+    end_time:
+      __ref_type__: cftime
+      value: '2023-02-15T00:00:00'
+      calendar: standard
+      has_year_zero: false
     filename: msftmz_mon_RAPID-2023-1a_REF_gm_200404-202302.nc
     finalised: true
     frequency: mon
@@ -155,7 +160,11 @@ obs4mips:
     source_id: RAPID-2023-1a
     source_type: insitu
     source_version_number: 2023.1a
-    start_time: '2004-04-16 00:00:00'
+    start_time:
+      __ref_type__: cftime
+      value: '2004-04-16T00:00:00'
+      calendar: standard
+      has_year_zero: false
     time_range: 2004-04-16 00:00:00-2023-02-15 00:00:00
     units: Sv
     variable_id: msftmz

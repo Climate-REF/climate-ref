@@ -1,4 +1,5 @@
 _metadata:
+  format_version: 1
   hash: 8500ed87217a58e06c4171d8f5cd3b97b7f6ad9b
 cmip6:
   slug_column: instance_id
@@ -140,7 +141,11 @@ obs4mips:
     version: v20251024
   datasets:
   - activity_id: obs4MIPs
-    end_time: '1988-12-15 00:00:00'
+    end_time:
+      __ref_type__: cftime
+      value: '1988-12-15T00:00:00'
+      calendar: standard
+      has_year_zero: false
     filename: so_monC_WOA-23_REF_gn_200501-202212.nc
     finalised: true
     frequency: monC
@@ -156,7 +161,11 @@ obs4mips:
     source_id: WOA-23
     source_type: gridded_insitu
     source_version_number: '1.0'
-    start_time: '1988-01-15 00:00:00'
+    start_time:
+      __ref_type__: cftime
+      value: '1988-01-15T00:00:00'
+      calendar: standard
+      has_year_zero: false
     time_range: 1988-01-15 00:00:00-1988-12-15 00:00:00
     units: psu
     variable_id: so

@@ -19,11 +19,7 @@ from loguru import logger
 
 from climate_ref.datasets.base import DatasetAdapter, SkipFunction
 from climate_ref.datasets.catalog_builder import build_catalog, iter_built_catalogs
-from climate_ref.datasets.utils import (
-    build_instance_id,
-    parse_cftime_dates,
-    parse_drs_daterange,
-)
+from climate_ref.datasets.utils import build_instance_id, parse_cftime_dates, parse_drs_daterange
 from climate_ref.models.dataset import Dataset, ESMValToolReferenceDataset
 from climate_ref_core.esmvaltool_reference import parse_reference_path
 

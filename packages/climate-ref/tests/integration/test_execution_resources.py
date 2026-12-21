@@ -23,7 +23,8 @@ from climate_ref.models import Execution, ExecutionGroup
 from climate_ref.models import Provider as ProviderModel
 from climate_ref.provider_registry import _register_provider
 from climate_ref.results import Reader, ResourceFilter
-from climate_ref_core.datasets import ExecutionDatasetCollection, SourceDatasetType
+from climate_ref_core.catalog import Catalog
+from climate_ref_core.datasets import SourceDatasetType
 from climate_ref_core.diagnostics import (
     DataRequirement,
     Diagnostic,
@@ -135,7 +136,7 @@ def build_definition(config, diagnostic, scratch_dir: Path, key: str) -> Executi
     return ExecutionDefinition(
         diagnostic=diagnostic,
         key=key,
-        datasets=ExecutionDatasetCollection({}),
+        datasets=Catalog({}),
         root_directory=config.paths.scratch,
         output_directory=scratch_dir,
     )

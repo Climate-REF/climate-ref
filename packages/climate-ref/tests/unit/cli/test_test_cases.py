@@ -1846,7 +1846,7 @@ def _setup_real_run(mocker, tmp_path, *, runner_result="success", regression_fil
     test_case_dir = tmp_path / "td" / "test-diag" / "default"
     test_case_dir.mkdir(parents=True)
     # A minimal but valid catalog so the real load_datasets_from_yaml returns an empty
-    # ExecutionDatasetCollection. The slot stages load the catalog directly (via the stages
+    # Catalog. The slot stages load the catalog directly (via the stages
     # module's own binding), so patching only climate_ref_core.testing would not reach them.
     (test_case_dir / "catalog.yaml").write_text("_metadata:\n  hash: abc123\n")
     paths = TestCasePaths(root=test_case_dir, provider_slug="example")

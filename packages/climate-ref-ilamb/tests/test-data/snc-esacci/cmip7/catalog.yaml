@@ -1,4 +1,5 @@
 _metadata:
+  format_version: 1
   hash: 33226421db5c861010ce549574fcd9bef260bc20
 cmip7:
   slug_column: instance_id
@@ -757,7 +758,11 @@ obs4mips:
     version: v20250519
   datasets:
   - activity_id: obs4MIPs
-    end_time: '2019-06-15 00:00:00'
+    end_time:
+      __ref_type__: cftime
+      value: '2019-06-15T00:00:00'
+      calendar: standard
+      has_year_zero: false
     filename: snc_mon_CCI-CryoClim-FSC-1_BE_gn_198201-201906.nc
     finalised: true
     frequency: mon
@@ -772,7 +777,11 @@ obs4mips:
     source_id: CCI-CryoClim-FSC-1
     source_type: satellite_retrieval
     source_version_number: '1'
-    start_time: '1982-01-15 00:00:00'
+    start_time:
+      __ref_type__: cftime
+      value: '1982-01-15T00:00:00'
+      calendar: standard
+      has_year_zero: false
     time_range: 1982-01-15 00:00:00-2019-06-15 00:00:00
     units: percent
     variable_id: snc

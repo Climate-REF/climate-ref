@@ -1,4 +1,5 @@
 _metadata:
+  format_version: 1
   hash: 4759bade121d696f2128238322f1974cea295500
 cmip7:
   slug_column: instance_id
@@ -51,7 +52,11 @@ obs4mips:
     source_id: C3S-GTO-ECV-9-0
   datasets:
   - activity_id: obs4MIPs
-    end_time: '2022-04-16 00:00:00'
+    end_time:
+      __ref_type__: cftime
+      value: '2022-04-16T00:00:00'
+      calendar: standard
+      has_year_zero: false
     filename: toz_mon_C3S-GTO-ECV-9-0_BE_gn_199507-202204.nc
     finalised: true
     frequency: mon
@@ -66,7 +71,11 @@ obs4mips:
     source_id: C3S-GTO-ECV-9-0
     source_type: satellite_retrieval
     source_version_number: '9.0'
-    start_time: '1995-07-16 12:00:00'
+    start_time:
+      __ref_type__: cftime
+      value: '1995-07-16T12:00:00'
+      calendar: standard
+      has_year_zero: false
     time_range: 1995-07-16 12:00:00-2022-04-16 00:00:00
     units: m
     variable_id: toz

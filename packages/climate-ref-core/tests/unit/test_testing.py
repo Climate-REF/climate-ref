@@ -5,7 +5,9 @@ import pandas as pd
 import pytest
 import yaml
 
-from climate_ref_core.datasets import DatasetCollection, ExecutionDatasetCollection, SourceDatasetType
+from climate_ref_core import testing
+from climate_ref_core.catalog import Catalog, DatasetCollection
+from climate_ref_core.datasets import SourceDatasetType
 from climate_ref_core.exceptions import DatasetResolutionError
 from climate_ref_core.regression.manifest import SCHEMA_VERSION, Manifest
 from climate_ref_core.testing import (
@@ -21,6 +23,11 @@ from climate_ref_core.testing import (
     save_datasets_to_yaml,
     validate_catalog_paths,
 )
+
+
+def test_legacy_catalog_imports():
+    assert testing.load_datasets_from_yaml is load_datasets_from_yaml
+    assert testing.save_datasets_to_yaml is save_datasets_to_yaml
 
 
 def _paths_file(catalog: Path) -> Path:
@@ -201,7 +208,7 @@ class TestYamlSerialization:
             selector=(("source_id", "MODEL1"),),
         )
 
-        datasets = ExecutionDatasetCollection({SourceDatasetType.CMIP6: collection})
+        datasets = Catalog({SourceDatasetType.CMIP6: collection})
 
         # Save to YAML
         yaml_path = tmp_path / "test_datasets.yaml"
@@ -246,7 +253,7 @@ class TestYamlSerialization:
             selector=(("source_id", "MODEL1"),),
         )
 
-        datasets = ExecutionDatasetCollection({SourceDatasetType.CMIP6: collection})
+        datasets = Catalog({SourceDatasetType.CMIP6: collection})
 
         # Save to YAML
         yaml_path = tmp_path / "test_datasets.yaml"
@@ -282,7 +289,7 @@ class TestYamlSerialization:
         """Test that save creates parent directories if needed."""
         df = pd.DataFrame({"instance_id": ["test"], "path": ["/test.nc"]})
         collection = DatasetCollection(datasets=df, slug_column="instance_id", selector=())
-        datasets = ExecutionDatasetCollection({SourceDatasetType.CMIP6: collection})
+        datasets = Catalog({SourceDatasetType.CMIP6: collection})
 
         yaml_path = tmp_path / "nested" / "deep" / "test.yaml"
         assert not yaml_path.parent.exists()
@@ -299,7 +306,7 @@ class TestYamlSerialization:
             slug_column="instance_id",
             selector=(),
         )
-        datasets = ExecutionDatasetCollection({SourceDatasetType.CMIP6: collection})
+        datasets = Catalog({SourceDatasetType.CMIP6: collection})
 
         with pytest.raises(ValueError, match="missing the required 'path' field"):
             save_datasets_to_yaml(datasets, tmp_path / "catalog.yaml", tmp_path / "paths.yaml")
@@ -310,7 +317,7 @@ class TestYamlSerialization:
             slug_column="instance_id",
             selector=(),
         )
-        datasets = ExecutionDatasetCollection({SourceDatasetType.CMIP6: collection})
+        datasets = Catalog({SourceDatasetType.CMIP6: collection})
 
         with pytest.raises(ValueError, match="missing the required 'instance_id' identity field"):
             save_datasets_to_yaml(datasets, tmp_path / "catalog.yaml", tmp_path / "paths.yaml")
@@ -323,7 +330,7 @@ class TestYamlSerialization:
         """
         df = pd.DataFrame({"instance_id": ["CMIP6.test.ds"], "path": ["/path/to/file.nc"]})
         collection = DatasetCollection(datasets=df, slug_column="instance_id", selector=())
-        datasets = ExecutionDatasetCollection({SourceDatasetType.CMIP6: collection})
+        datasets = Catalog({SourceDatasetType.CMIP6: collection})
 
         yaml_path = tmp_path / "catalog.yaml"
         paths_file = yaml_path.with_suffix(".paths.yaml")
@@ -355,7 +362,7 @@ class TestYamlSerialization:
                 "path": [str(file_one), str(file_two)],
             }
         )
-        datasets = ExecutionDatasetCollection(
+        datasets = Catalog(
             {SourceDatasetType.CMIP6: DatasetCollection(datasets=df, slug_column="instance_id", selector=())}
         )
         yaml_path = tmp_path / "catalog.yaml"
@@ -380,7 +387,7 @@ class TestYamlSerialization:
 
         def _save(**extra):
             df = pd.DataFrame({"instance_id": ["CMIP6.test.ds"], "path": ["/path/to/file.nc"], **extra})
-            datasets = ExecutionDatasetCollection(
+            datasets = Catalog(
                 {
                     SourceDatasetType.CMIP6: DatasetCollection(
                         datasets=df, slug_column="instance_id", selector=()
@@ -456,7 +463,7 @@ class TestYamlSerialization:
         """
         df = pd.DataFrame({"instance_id": ["CMIP6.test.ds"], "path": ["/data/cache/file.nc"]})
         collection = DatasetCollection(datasets=df, slug_column="instance_id", selector=())
-        datasets = ExecutionDatasetCollection({SourceDatasetType.CMIP6: collection})
+        datasets = Catalog({SourceDatasetType.CMIP6: collection})
 
         # The writer job: catalog in its workspace, sidecar in the shared cache.
         writer_catalog = tmp_path / "writer-workspace" / "catalog.yaml"
@@ -570,7 +577,7 @@ cmip6:
             }
         )
         collection = DatasetCollection(datasets=df, slug_column="instance_id", selector=())
-        datasets = ExecutionDatasetCollection({SourceDatasetType.CMIP6: collection})
+        datasets = Catalog({SourceDatasetType.CMIP6: collection})
 
         yaml_path = tmp_path / "test.yaml"
         save_datasets_to_yaml(datasets, yaml_path, _paths_file(yaml_path))
@@ -592,7 +599,7 @@ cmip6:
             }
         )
         collection = DatasetCollection(datasets=df, slug_column="instance_id", selector=())
-        datasets = ExecutionDatasetCollection({SourceDatasetType.CMIP6: collection})
+        datasets = Catalog({SourceDatasetType.CMIP6: collection})
 
         yaml_path = tmp_path / "test.yaml"
 
@@ -620,7 +627,7 @@ cmip6:
             }
         )
         collection1 = DatasetCollection(datasets=df1, slug_column="instance_id", selector=())
-        datasets1 = ExecutionDatasetCollection({SourceDatasetType.CMIP6: collection1})
+        datasets1 = Catalog({SourceDatasetType.CMIP6: collection1})
 
         df2 = pd.DataFrame(
             {
@@ -629,7 +636,7 @@ cmip6:
             }
         )
         collection2 = DatasetCollection(datasets=df2, slug_column="instance_id", selector=())
-        datasets2 = ExecutionDatasetCollection({SourceDatasetType.CMIP6: collection2})
+        datasets2 = Catalog({SourceDatasetType.CMIP6: collection2})
 
         yaml_path = tmp_path / "test.yaml"
 
@@ -654,7 +661,7 @@ cmip6:
             }
         )
         collection = DatasetCollection(datasets=df, slug_column="instance_id", selector=())
-        datasets = ExecutionDatasetCollection({SourceDatasetType.CMIP6: collection})
+        datasets = Catalog({SourceDatasetType.CMIP6: collection})
 
         yaml_path = tmp_path / "test.yaml"
 

@@ -3,26 +3,20 @@
 /// admonition | Caveat
     type: warning
 
-This workflow is currently untested,
-as the core development team focuses on Assessment Fast Track providers.
-If you add custom diagnostics, please contribute improvements to this documentation or even better open-source your provider package.
+The core team tests the Assessment Fast Track providers.
+The full workflow for creating a new provider has yet to be tested end to end.
 
 ///
 
-The REF delegates all calculations to diagnostic providers.
-To add your own diagnostics, you must create a provider package
-and implement one or more classes based on the [Diagnostic][climate_ref_core.diagnostics.AbstractDiagnostic] protocol.
+A diagnostic provider is a Python package that tells REF which datasets a calculation needs
+and how to run it.
+The example below shows how to select files for an annual global mean calculation.
+For each model, REF finds the files for one variable, experiment and ensemble member.
+It also looks for a file containing the area of each grid cell so the calculation can weight the mean.
 
-This protocol defines the interface that all diagnostics must implement, including:
-
-- `slug`: A unique identifier for the diagnostic.
-- `name`: A human-readable name for the diagnostic.
-- `data_requirements`: A collection of data requirements needed to run the diagnostic.
-- `facets`: The facets that this diagnostic provides metric values for.
-- `def execute(self, definition: ExecutionDefinition) -> None`:
-  The method that executes the diagnostic logic, taking an `ExecutionDefinition` object as input.
-- `def build_execution_result(self, definition: ExecutionDefinition) -> ExecutionResult`:
-  The method that builds the execution result, returning an `ExecutionResult` object.
+You declare these rules in `data_requirements`.
+Inside `execute(definition)`, use [`definition.datasets`](#find-the-files-for-one-run)
+to find the files REF selected for that run.
 
 ## 1. Scaffold a new provider
 
@@ -37,13 +31,11 @@ Rename modules and `pyproject.toml` metadata to match your provider name (e.g., 
 
 ## 2. Provider dependencies
 
-You can also install any additional dependencies your diagnostics require in the `pyproject.toml` file.
-These dependencies will be installed with the other provider dependencies when the REF is installed.
-Instead, it is recommended to use a `conda` environment for your provider.
+We recommend using a separate Conda environment for your provider.
+Dependencies you list in `pyproject.toml` share REF's Python environment with the other providers.
 
-This involves creating an `environment.yml` file that is used to generate a `conda-lock.yml` lock file.
-This lock file contains the exact versions of all dependencies required to run your diagnostics on the different
-support environments. The [ESMValTool provider](https://github.com/Climate-REF/climate-ref/tree/main/packages/climate-ref-esmvaltool/src/climate_ref_esmvaltool/requirements) has an example of a `environment.yml` file.
+List your dependencies in `environment.yml`, then generate `conda-lock.yml` to pin their versions for each platform.
+The [ESMValTool provider](https://github.com/Climate-REF/climate-ref/tree/main/packages/climate-ref-esmvaltool/src/climate_ref_esmvaltool/requirements) has an example `environment.yml` file.
 
 This lockfile can be generated using the `uvx` command line tool, which is part of the `uv` package manager (see the [Development Docs](../development.md) for more information on how to install `uv`).
 
@@ -52,9 +44,12 @@ uvx conda-lock -p linux-64 -p osx-64 -p osx-arm64 -f packages/climate-ref-myprov
 mv conda-lock.yml packages/climate-ref-myprovider/src/climate_ref_myprovider/requirements/conda-lock.yml
 ```
 
-## 3. Implement Diagnostic classes
+## 3. Implement a diagnostic
 
-Inside your provider package, create classes that implement the [Diagnostic protocol][climate_ref_core.diagnostics.AbstractDiagnostic].
+Create a class that implements the [Diagnostic protocol][climate_ref_core.diagnostics.AbstractDiagnostic].
+Give it a human-readable `name` and a unique `slug`.
+Declare the datasets it needs in `data_requirements` and the dimensions of the results in `facets`.
+Use `execute()` to run the calculation and `build_execution_result()` to return the results to REF.
 
 /// admonition | Offline execution requirement
     type: warning
@@ -62,13 +57,9 @@ Inside your provider package, create classes that implement the [Diagnostic prot
 Diagnostics **must not** make network calls during `execute()` or `build_execution_result()`.
 The REF is designed to run on HPC compute nodes that typically lack internet access.
 
-All required data must be either:
-
-- Provided via the `definition.datasets` (input data from CMIP6, obs4MIPs, etc.)
-- Pre-fetched during provider setup via `fetch_data()` lifecycle hook
-
-If your diagnostic needs reference datasets, climatologies, or auxiliary files,
-implement the `fetch_data()` hook on your provider (see [Section 5](#5-provider-lifecycle-hooks-optional)).
+REF provides the paths to the selected datasets in `definition.datasets`.
+If the calculation needs other files, such as a land mask, download them during provider setup
+with the [`fetch_data()` hook](#5-provider-lifecycle-hooks-optional).
 
 ///
 
@@ -82,7 +73,7 @@ from climate_ref_core.pycmec.output import CMECOutput
 
 class GlobalMeanTimeseries(Diagnostic):
     """
-    Calculate the annual mean global mean timeseries for a dataset
+    Calculate an area-weighted global mean for each simulated year.
     """
 
     name = "Global Mean Timeseries"
@@ -104,25 +95,11 @@ class GlobalMeanTimeseries(Diagnostic):
     facets = ("region", "metric", "statistic")
 
     def execute(self, definition: ExecutionDefinition) -> None:
-        """
-        Run a diagnostic
-
-        Parameters
-        ----------
-        definition
-            A description of the information needed for this execution of the diagnostic
-        """
-        # This is where one would hook into however they want to run
-        # their benchmarking packages.
-        # cmec-driver, python calls, subprocess calls all would work
-
-        input_datasets = definition.datasets[SourceDatasetType.CMIP6]
-
-        # calculation_function would be your own function to process the data
-        # calculate_annual_mean_timeseries(input_files=input_datasets.path.to_list()).to_netcdf(
-        #     definition.output_directory / "annual_mean_global_mean_timeseries.nc"
-        # )
-        pass  # Replace with your calculation logic
+        """Pass the selected file paths to your calculation."""
+        files = definition.datasets.to_pandas("cmip6")
+        # Replace this example call with your own calculation.
+        # result = calculate_annual_mean_timeseries(input_files=files["path"].tolist())
+        # result.to_netcdf(definition.output_directory / "annual_mean_global_mean_timeseries.nc")
 
     def build_execution_result(self, definition: ExecutionDefinition) -> ExecutionResult:
         """
@@ -144,6 +121,47 @@ class GlobalMeanTimeseries(Diagnostic):
             cmec_metric_bundle=CMECMetric.create_template(),
         )
 ```
+
+### Find the files for one run
+
+Suppose REF finds near-surface air temperature (`tas`) for one model's historical experiment.
+The time series spans two NetCDF files, one for 1850 and one for 1851.
+REF groups them into one run and adds the matching grid-cell area file (`areacella`) if available.
+
+`definition.datasets` is a **catalog** of the files REF selected for that run.
+Each row describes one file.
+For example, `definition.datasets.to_pandas("cmip6")` might return these rows, shown here with
+shortened identifiers and paths.
+
+| `variable_id` | `instance_id` | `path` |
+| --- | --- | --- |
+| `tas` | `tas.v1` | `/data/tas_1850.nc` |
+| `tas` | `tas.v1` | `/data/tas_1851.nc` |
+| `areacella` | `areacella.v1` | `/data/areacella.nc` |
+
+The two temperature files share an `instance_id` because they belong to the same dataset version.
+Keep both paths when you read the time series.
+Identify each local file by its `instance_id` and `path`.
+The pandas row index can change when you filter or copy the table.
+
+If your calculation takes temperature and grid-cell area files separately,
+select the CMIP6 files first and then filter by variable.
+
+```python
+cmip6 = definition.datasets.select("cmip6")
+temperature_files = cmip6.filter(variable_id="tas").to_pandas()["path"].tolist()
+area_files = cmip6.filter(variable_id="areacella").to_pandas()["path"].tolist()
+```
+
+`to_pandas()` returns a copy of the metadata and leaves the NetCDF files unopened.
+When you filter on several fields, each row must match all the fields present in its source.
+A source without a given field ignores that filter, so use `select()` to restrict the sources first.
+
+Existing providers can still use `definition.datasets["cmip6"].datasets`.
+Importing `ExecutionDatasetCollection` from `climate_ref_core.datasets` still works as an alias for `Catalog`,
+but emits a `DeprecationWarning` and will be removed in climate-ref-core 0.23.0.
+
+### Compare model output with observations
 
 A diagnostic that compares against observations adds a reference requirement.
 The obs4REF registry carries the datasets obs4MIPs has not published yet,
@@ -186,10 +204,8 @@ provider.register(GlobalMeanTimeseries())
 # provider.register(AnotherMetric())
 ```
 
-The REF will discover providers listed under the `"climate-ref.providers`
-entrypoint group in `pyproject.toml`. For example, if your provider module is named
-`climate_ref_myprovider` and the provider instance is named `provider`
-as in the examples above, you would add the following to your `pyproject.toml`:
+REF discovers providers through the `climate-ref.providers` entry point group.
+For the `provider` object in `climate_ref_myprovider`, add this entry to `pyproject.toml`.
 
 ```toml
 [project.entry-points."climate-ref.providers"]
@@ -298,43 +314,91 @@ ref providers setup --validate-only
 
 ## 6. Write basic tests
 
-Add unit tests under `packages/climate-ref-myprovider/tests/` to verify the data requirements and execution logic of your diagnostics.
+### Check which files REF selects
 
-An example test to check that the data requirements are correct might look like this:
+You can test the example's data requirements without opening any NetCDF files.
+Create a small table of available files and check that REF produces one run with both
+temperature files and the grid-cell area file.
+The precipitation file (`pr`) should be left out.
 
 ```python
 import pandas as pd
-from climate_ref_myprovider import GlobalMeanTimeseries
-from climate_ref_myprovider import provider as myprovider_provider
+from climate_ref_myprovider import GlobalMeanTimeseries, provider
 
 from climate_ref.solver import solve_executions
 from climate_ref_core.datasets import SourceDatasetType
 
 
-def test_expected_executions():
-    diagnostic = GlobalMeanTimeseries()
-    data_catalog = {
-        SourceDatasetType.CMIP6: pd.DataFrame(
-            [
-                ["ts", "ACCESS-ESM1-5", "historical", "r1i1p1f1", "mon", "gn"],
-                ["ts", "ACCESS-ESM1-5", "ssp119", "r1i1p1f1", "mon", "gn"],
-                ["ts", "ACCESS-ESM1-5", "historical", "r2i1p1f1", "mon", "gn"],
-                ["pr", "ACCESS-ESM1-5", "historical", "r1i1p1f1", "mon", "gn"],
-            ],
-            columns=("variable_id", "source_id", "experiment_id", "member_id", "frequency", "grid_label"),
-        ),
-    }
-    executions = list(solve_executions(data_catalog, diagnostic, provider=myprovider_provider))
-    assert len(executions) == 3
-
-    # ts
-    assert executions[0].datasets[SourceDatasetType.CMIP6].selector == (
-        ("experiment_id", "historical"),
-        ("member_id", "r1i1p1f1"),
-        ("source_id", "ACCESS-ESM1-5"),
-        ("variable_id", "ts"),
+def test_selected_files():
+    files = pd.DataFrame(
+        [
+            ("tas", "tas.v1", "Amon", "/data/tas_1850.nc", "1850-01-01", "1850-12-31"),
+            ("tas", "tas.v1", "Amon", "/data/tas_1851.nc", "1851-01-01", "1851-12-31"),
+            ("areacella", "areacella.v1", "fx", "/data/areacella.nc", None, None),
+            ("pr", "pr.v1", "Amon", "/data/pr.nc", "1850-01-01", "1851-12-31"),
+        ],
+        columns=["variable_id", "instance_id", "table_id", "path", "start_time", "end_time"],
+    ).assign(
+        source_id="ACCESS-ESM1-5",
+        experiment_id="historical",
+        variant_label="r1i1p1f1",
+        member_id="r1i1p1f1",
+        grid_label="gn",
+        version="v1",
     )
+    for column in ("start_time", "end_time"):
+        files[column] = pd.to_datetime(files[column])
+
+    available = {SourceDatasetType.CMIP6: files}
+    (run,) = solve_executions(available, GlobalMeanTimeseries(), provider)
+    selected = run.datasets.to_pandas("cmip6")
+    assert sorted(selected["path"]) == [
+        "/data/areacella.nc",
+        "/data/tas_1850.nc",
+        "/data/tas_1851.nc",
+    ]
 ```
+
+### Reuse the same files in a test
+
+To record the files REF selected for a run, save `definition.datasets` from inside `execute()`.
+Use a `.yaml` or `.json` extension to choose the format.
+
+```python
+snapshot = definition.output_directory / "catalog.yaml"
+definition.datasets.materialize().save(snapshot)
+```
+
+`materialize()` captures the selected rows without opening the data files.
+The YAML or JSON snapshot records filenames and dataset versions but omits local paths.
+You can inspect it on another machine without a REF database.
+Loading it keeps the recorded versions even if newer ones are available.
+
+To open the files on that machine, tell REF where to find each one.
+For example, suppose you copied the snapshot to your test directory and the three files to `/data`.
+
+```python
+from pathlib import Path
+
+from climate_ref_core.catalog import Catalog
+
+
+def locate(source, instance_id, filename):
+    return Path("/data") / filename
+
+
+saved = Catalog.load(Path("catalog.yaml"))
+local = saved.resolve(locate)
+paths = local.to_pandas("cmip6")["path"].tolist()
+```
+
+If filenames repeat across datasets, use `source` and `instance_id` to choose the directory.
+REF raises an error if a file is missing or a lookup is ambiguous.
+
+You can also create a catalog directly from the table in the test above.
+`Catalog.from_frames({"cmip6": selected})` keeps every row, including both temperature files.
+
+### Check the calculation results
 
 We also recommend pinning each diagnostic to a **regression baseline** so that an
 unintended change in its output is caught in CI.
@@ -351,7 +415,8 @@ Baselines are managed with the `ref test-cases` CLI rather than by hand:
 
     This writes the small, git-tracked committed bundle
     (`series.json`, `diagnostic.json`, `output.json`)
-    plus a `manifest.json` and `catalog.yaml` into the test case's `regression/` directory.
+    in the test case's `regression/` directory.
+    The [test case directory](testing-diagnostics.md) holds `manifest.json` and `catalog.yaml`.
 3. Commit those files.
    The shared `test_validate_test_case_regression` and `test_run_test_cases` tests
    (provided in each provider's `tests/integration/test_diagnostics.py`)

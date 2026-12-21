@@ -12,8 +12,9 @@ import xarray as xr
 import yaml
 from loguru import logger
 
+from climate_ref_core.catalog import Catalog
 from climate_ref_core.dataset_registry import dataset_registry_manager
-from climate_ref_core.datasets import ExecutionDatasetCollection, SourceDatasetType
+from climate_ref_core.datasets import SourceDatasetType
 from climate_ref_core.diagnostics import (
     CommandLineDiagnostic,
     ExecutionDefinition,
@@ -177,7 +178,7 @@ class ESMValToolDiagnostic(CommandLineDiagnostic):
     @staticmethod
     def format_result(
         result_dir: Path,
-        execution_dataset: ExecutionDatasetCollection,
+        execution_dataset: Catalog,
         metric_args: MetricBundleArgs,
         output_args: OutputBundleArgs,
     ) -> tuple[CMECMetric, CMECOutput]:

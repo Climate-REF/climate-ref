@@ -13,9 +13,10 @@ from climate_ref.datasets import (
     ingest_provider_data,
 )
 from climate_ref.datasets import base as base_module
-from climate_ref.datasets.base import DatasetAdapter, _is_na
+from climate_ref.datasets.base import DatasetAdapter
 from climate_ref.datasets.cmip6 import CMIP6DatasetAdapter
 from climate_ref.datasets.pmp_climatology import PMPClimatologyDatasetAdapter
+from climate_ref.datasets.utils import _is_na
 from climate_ref.models.dataset import CMIP6Dataset, Dataset, DatasetFile, _sync_version_key
 from climate_ref_core.datasets import SourceDatasetType
 from climate_ref_core.exceptions import RefException

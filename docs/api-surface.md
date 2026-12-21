@@ -1,8 +1,11 @@
 # climate-ref-core Public API Surface
 
-This document catalogues the public API of `climate-ref-core` that diagnostic
-provider packages depend on. Any breaking change to these interfaces requires
-a major version bump and a migration guide.
+This page lists the public interfaces that diagnostic providers use in `climate-ref-core`.
+Any breaking change to these interfaces requires a major version bump and a migration guide.
+
+Note that the package versions are still pre-1.0 so this is not yet in effect.
+We will document any breaking changes to help users migrate,
+but will be reworking the public interfaces to make it clearer what is public.
 
 ## Stability Tiers
 
@@ -56,13 +59,54 @@ The primary module providers interact with.
 
 ---
 
+## `climate_ref_core.catalog` (Stable)
+
+`Catalog` groups file metadata by source, such as CMIP6 or obs4MIPs.
+In `execute(definition)`, `definition.datasets` lists the files REF selected for that run.
+See [Find the files for one run](how-to-guides/adding_custom_diagnostics.md#find-the-files-for-one-run).
+
+| Task | Method |
+| --- | --- |
+| Build a catalog from one pandas DataFrame per source | `Catalog.from_frames(frames)` |
+| Choose sources and filter files by metadata | `catalog.select("cmip6").filter(variable_id="tas")` |
+| Get a copy of the file metadata for one source | `catalog.to_pandas("cmip6")` |
+| Keep the selected rows independently of the database | `catalog.materialize()` |
+| Save or load a list of files and dataset versions | `catalog.save(path)`, `Catalog.load(path)` |
+| Find local copies of the files in a saved catalog | `catalog.resolve(locate)` |
+
+`Catalog`, `DatasetCollection` and the `CatalogSource` protocol are the public names in `climate_ref_core.catalog`.
+The modules beneath it (`_model`, `_io`, `_times`) are internal.
+
+These behaviours are part of the interface:
+
+- A source is named by a `SourceDatasetType` or its string value.
+- A catalog has one row per file. Repeated rows and pinned dataset versions are kept.
+- `filter` keeps rows that match every facet given. A source without that column is left unfiltered.
+- `to_pandas` returns a copy, so changing it does not change the catalog.
+- `materialize` does not open any data file.
+- `save` writes no local paths. The file it writes is described in [Catalog file format](background/catalog-format.md).
+
+### Compatibility
+
+Some existing providers use an older interface that will be removed in future.
+New code should use the methods above.
+
+| Symbol | Notes |
+| --- | --- |
+| `catalog[source]`, `source in catalog`, iteration, `keys()`, `values()`, `items()` | Mapping access to one `DatasetCollection` per source |
+| `catalog.hash`, `catalog.selectors` | The identifier of the selection and the facets that defined it |
+| `DatasetCollection` | `datasets`, `slug_column`, `selector`, `selector_dict()` and `to_pandas()` |
+| `DatasetCollection.datasets` and pandas attribute forwarding, e.g. `collection.path` | Returns the underlying DataFrame, not a copy. Do not modify it |
+
+---
+
 ## `climate_ref_core.datasets` (Stable)
 
 | Symbol                       | Kind          | Description                                            |
 | ---------------------------- | ------------- | ------------------------------------------------------ |
 | `SourceDatasetType`          | Enum          | Enum of source types (CMIP6, obs4MIPs, PMPClimatology) |
-| `DatasetCollection`          | Class (attrs) | A collection of datasets of one source type            |
-| `ExecutionDatasetCollection` | Class (attrs) | Multi-source-type dataset bundle                       |
+| `DatasetCollection`          | Deprecated    | Moved to `climate_ref_core.catalog`. Removed in 0.23.0 |
+| `ExecutionDatasetCollection` | Deprecated    | Previous name for `climate_ref_core.catalog.Catalog`. Removed in 0.23.0 |
 | `FacetFilter`                | Class (attrs) | Filter datasets by facet values                        |
 | `Selector`                   | TypeAlias     | `tuple[tuple[str, str], ...]`                          |
 
@@ -132,8 +176,8 @@ and defaults to `None`, so a provider that never sets it stays valid.
 | `TestDataSpecification`    | Class (attrs) | Collection of test cases for a diagnostic       |
 | `TestCasePaths`            | Class (attrs) | Path resolver for test case data                |
 | `collect_test_case_params` | Function      | Collect pytest parametrize params from provider |
-| `load_datasets_from_yaml`  | Function      | Load ExecutionDatasetCollection from YAML       |
-| `save_datasets_to_yaml`    | Function      | Save ExecutionDatasetCollection to YAML         |
+| `load_datasets_from_yaml`  | Function      | Load a catalog plus its local-paths sidecar     |
+| `save_datasets_to_yaml`    | Function      | Save a catalog plus its local-paths sidecar     |
 
 ---
 

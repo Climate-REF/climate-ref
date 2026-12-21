@@ -1,4 +1,5 @@
 _metadata:
+  format_version: 1
   hash: b6c3572c1be69fe99e6038299beebb09b42778c5
 obs4mips:
   slug_column: instance_id
@@ -6,7 +7,11 @@ obs4mips:
     activity_id: obs4MIPs
   datasets:
   - activity_id: obs4MIPs
-    end_time: '2017-07-16 12:00:00'
+    end_time:
+      __ref_type__: cftime
+      value: '2017-07-16T12:00:00'
+      calendar: standard
+      has_year_zero: false
     filename: hfls_mon_TropFlux-1-0_PCMDI_gn_197901-201707.nc
     finalised: true
     frequency: mon
@@ -21,7 +26,11 @@ obs4mips:
     source_id: TropFlux-1-0
     source_type: satellite_blended
     source_version_number: '1.0'
-    start_time: '1979-01-16 12:00:00'
+    start_time:
+      __ref_type__: cftime
+      value: '1979-01-16T12:00:00'
+      calendar: standard
+      has_year_zero: false
     time_range: 1979-01-16 12:00:00-2017-07-16 12:00:00
     units: W m-2
     variable_id: hfls
@@ -29,7 +38,11 @@ obs4mips:
     version: v20250415
     vertical_levels: 1
   - activity_id: obs4MIPs
-    end_time: '2017-07-16 12:00:00'
+    end_time:
+      __ref_type__: cftime
+      value: '2017-07-16T12:00:00'
+      calendar: standard
+      has_year_zero: false
     filename: hfss_mon_TropFlux-1-0_PCMDI_gn_197901-201707.nc
     finalised: true
     frequency: mon
@@ -44,7 +57,11 @@ obs4mips:
     source_id: TropFlux-1-0
     source_type: satellite_blended
     source_version_number: '1.0'
-    start_time: '1979-01-16 12:00:00'
+    start_time:
+      __ref_type__: cftime
+      value: '1979-01-16T12:00:00'
+      calendar: standard
+      has_year_zero: false
     time_range: 1979-01-16 12:00:00-2017-07-16 12:00:00
     units: W m-2
     variable_id: hfss
@@ -52,7 +69,11 @@ obs4mips:
     version: v20250415
     vertical_levels: 1
   - activity_id: obs4MIPs
-    end_time: '2017-07-16 12:00:00'
+    end_time:
+      __ref_type__: cftime
+      value: '2017-07-16T12:00:00'
+      calendar: standard
+      has_year_zero: false
     filename: tauu_mon_TropFlux-1-0_PCMDI_gn_197901-201707.nc
     finalised: true
     frequency: mon
@@ -67,7 +88,11 @@ obs4mips:
     source_id: TropFlux-1-0
     source_type: satellite_blended
     source_version_number: '1.0'
-    start_time: '1979-01-16 12:00:00'
+    start_time:
+      __ref_type__: cftime
+      value: '1979-01-16T12:00:00'
+      calendar: standard
+      has_year_zero: false
     time_range: 1979-01-16 12:00:00-2017-07-16 12:00:00
     units: Pa
     variable_id: tauu
@@ -75,7 +100,11 @@ obs4mips:
     version: v20250415
     vertical_levels: 1
   - activity_id: obs4MIPs
-    end_time: '2017-07-15 12:00:00'
+    end_time:
+      __ref_type__: cftime
+      value: '2017-07-15T12:00:00'
+      calendar: standard
+      has_year_zero: false
     filename: ts_mon_TropFlux-1-0_PCMDI_gn_197901-201707.nc
     finalised: true
     frequency: mon
@@ -90,7 +119,11 @@ obs4mips:
     source_id: TropFlux-1-0
     source_type: satellite_blended
     source_version_number: '1.0'
-    start_time: '1979-01-15 00:00:00'
+    start_time:
+      __ref_type__: cftime
+      value: '1979-01-15T00:00:00'
+      calendar: standard
+      has_year_zero: false
     time_range: 1979-01-15 00:00:00-2017-07-15 12:00:00
     units: K
     variable_id: ts
@@ -98,7 +131,11 @@ obs4mips:
     version: v20210727
     vertical_levels: 1
   - activity_id: obs4MIPs
-    end_time: '2025-01-16 12:00:00'
+    end_time:
+      __ref_type__: cftime
+      value: '2025-01-16T12:00:00'
+      calendar: standard
+      has_year_zero: false
     filename: ts_mon_HadISST-1-1_PCMDI_gn_187001-202501.nc
     finalised: true
     frequency: mon
@@ -113,7 +150,11 @@ obs4mips:
     source_id: HadISST-1-1
     source_type: satellite_blended
     source_version_number: 1-1
-    start_time: '1870-01-16 12:00:00'
+    start_time:
+      __ref_type__: cftime
+      value: '1870-01-16T12:00:00'
+      calendar: standard
+      has_year_zero: false
     time_range: 1870-01-16 12:00:00-2025-01-16 12:00:00
     units: K
     variable_id: ts
@@ -121,7 +162,11 @@ obs4mips:
     version: v20250415
     vertical_levels: 1
   - activity_id: obs4MIPs
-    end_time: '2023-09-16 00:00:00'
+    end_time:
+      __ref_type__: cftime
+      value: '2023-09-16T00:00:00'
+      calendar: standard
+      has_year_zero: false
     filename: rlds_mon_CERES-EBAF-4-2_RSS_gn_200003-202309.nc
     finalised: true
     frequency: mon
@@ -136,7 +181,11 @@ obs4mips:
     source_id: CERES-EBAF-4-2
     source_type: satellite_blended
     source_version_number: '4.2'
-    start_time: '2000-03-16 12:00:00'
+    start_time:
+      __ref_type__: cftime
+      value: '2000-03-16T12:00:00'
+      calendar: standard
+      has_year_zero: false
     time_range: 2000-03-16 12:00:00-2023-09-16 00:00:00
     units: W m-2
     variable_id: rlds
@@ -144,7 +193,11 @@ obs4mips:
     version: v20230209
     vertical_levels: 1
   - activity_id: obs4MIPs
-    end_time: '2023-09-16 00:00:00'
+    end_time:
+      __ref_type__: cftime
+      value: '2023-09-16T00:00:00'
+      calendar: standard
+      has_year_zero: false
     filename: rlus_mon_CERES-EBAF-4-2_RSS_gn_200003-202309.nc
     finalised: true
     frequency: mon
@@ -159,7 +212,11 @@ obs4mips:
     source_id: CERES-EBAF-4-2
     source_type: satellite_blended
     source_version_number: '4.2'
-    start_time: '2000-03-16 12:00:00'
+    start_time:
+      __ref_type__: cftime
+      value: '2000-03-16T12:00:00'
+      calendar: standard
+      has_year_zero: false
     time_range: 2000-03-16 12:00:00-2023-09-16 00:00:00
     units: W m-2
     variable_id: rlus
@@ -167,7 +224,11 @@ obs4mips:
     version: v20230209
     vertical_levels: 1
   - activity_id: obs4MIPs
-    end_time: '2023-09-16 00:00:00'
+    end_time:
+      __ref_type__: cftime
+      value: '2023-09-16T00:00:00'
+      calendar: standard
+      has_year_zero: false
     filename: rsds_mon_CERES-EBAF-4-2_RSS_gn_200003-202309.nc
     finalised: true
     frequency: mon
@@ -182,7 +243,11 @@ obs4mips:
     source_id: CERES-EBAF-4-2
     source_type: satellite_blended
     source_version_number: '4.2'
-    start_time: '2000-03-16 12:00:00'
+    start_time:
+      __ref_type__: cftime
+      value: '2000-03-16T12:00:00'
+      calendar: standard
+      has_year_zero: false
     time_range: 2000-03-16 12:00:00-2023-09-16 00:00:00
     units: W m-2
     variable_id: rsds
@@ -190,7 +255,11 @@ obs4mips:
     version: v20230209
     vertical_levels: 1
   - activity_id: obs4MIPs
-    end_time: '2023-09-16 00:00:00'
+    end_time:
+      __ref_type__: cftime
+      value: '2023-09-16T00:00:00'
+      calendar: standard
+      has_year_zero: false
     filename: rsus_mon_CERES-EBAF-4-2_RSS_gn_200003-202309.nc
     finalised: true
     frequency: mon
@@ -205,7 +274,11 @@ obs4mips:
     source_id: CERES-EBAF-4-2
     source_type: satellite_blended
     source_version_number: '4.2'
-    start_time: '2000-03-16 12:00:00'
+    start_time:
+      __ref_type__: cftime
+      value: '2000-03-16T12:00:00'
+      calendar: standard
+      has_year_zero: false
     time_range: 2000-03-16 12:00:00-2023-09-16 00:00:00
     units: W m-2
     variable_id: rsus

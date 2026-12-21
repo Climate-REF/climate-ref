@@ -1,4 +1,5 @@
 _metadata:
+  format_version: 1
   hash: 206fb47546d4352586c55b6737d9da0c5b077379
 cmip7:
   slug_column: instance_id
@@ -757,7 +758,11 @@ obs4mips:
     version: v20250902
   datasets:
   - activity_id: obs4MIPs
-    end_time: '2012-12-16 12:00:00'
+    end_time:
+      __ref_type__: cftime
+      value: '2012-12-16T12:00:00'
+      calendar: standard
+      has_year_zero: false
     filename: mrro_mon_LORA-1-0_REF_gn_198001-201212.nc
     finalised: true
     frequency: mon
@@ -772,7 +777,11 @@ obs4mips:
     source_id: LORA-1-0
     source_type: gridded_insitu
     source_version_number: '1.0'
-    start_time: '1980-01-16 12:00:00'
+    start_time:
+      __ref_type__: cftime
+      value: '1980-01-16T12:00:00'
+      calendar: standard
+      has_year_zero: false
     time_range: 1980-01-16 12:00:00-2012-12-16 12:00:00
     units: kg m-2 s-1
     variable_id: mrro

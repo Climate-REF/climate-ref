@@ -1,4 +1,5 @@
 _metadata:
+  format_version: 1
   hash: 9134a45bc4a4d03b8509c2b7096f87ff08bfe0f6
 cmip7:
   slug_column: instance_id
@@ -205,7 +206,11 @@ obs4mips:
     version: v20260128
   datasets:
   - activity_id: obs4MIPs
-    end_time: '2020-12-16 12:00:00'
+    end_time:
+      __ref_type__: cftime
+      value: '2020-12-16T12:00:00'
+      calendar: standard
+      has_year_zero: false
     filename: burntFractionAll_mon_GFED-5-0_REF_gr_199701-202012.nc
     finalised: true
     frequency: mon
@@ -221,7 +226,11 @@ obs4mips:
     source_id: GFED-5-0
     source_type: satellite_retrieval
     source_version_number: '5.0'
-    start_time: '1997-01-16 12:00:00'
+    start_time:
+      __ref_type__: cftime
+      value: '1997-01-16T12:00:00'
+      calendar: standard
+      has_year_zero: false
     time_range: 1997-01-16 12:00:00-2020-12-16 12:00:00
     units: '%'
     variable_id: burntFractionAll

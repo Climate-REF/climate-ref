@@ -1,13 +1,9 @@
 import pandas as pd
 import pytest
 
-from climate_ref_core.datasets import (
-    DatasetCollection,
-    ExecutionDatasetCollection,
-    SourceDatasetType,
-    select_latest_version,
-    version_sort_key,
-)
+from climate_ref_core import catalog, datasets
+from climate_ref_core.catalog import Catalog, DatasetCollection
+from climate_ref_core.datasets import SourceDatasetType, select_latest_version, version_sort_key
 
 
 @pytest.fixture
@@ -28,13 +24,13 @@ def dataset_collection_obs4mips(obs4mips_data_catalog) -> DatasetCollection:
 
 
 @pytest.fixture
-def execution_dataset(dataset_collection) -> ExecutionDatasetCollection:
-    return ExecutionDatasetCollection({SourceDatasetType.CMIP6: dataset_collection})
+def execution_dataset(dataset_collection) -> Catalog:
+    return Catalog({SourceDatasetType.CMIP6: dataset_collection})
 
 
 class TestExecutionDatasetCollection:
-    def test_repr(self, execution_dataset: ExecutionDatasetCollection) -> None:
-        assert repr(execution_dataset) == f"ExecutionDatasetCollection({execution_dataset._collection})"
+    def test_repr(self, execution_dataset: Catalog) -> None:
+        assert repr(execution_dataset) == f"Catalog({execution_dataset._collection})"
 
     def test_get_item(self, execution_dataset):
         assert execution_dataset["cmip6"] == execution_dataset._collection[SourceDatasetType.CMIP6]
@@ -57,7 +53,7 @@ class TestExecutionDatasetCollection:
         assert tuple(execution_dataset.values()) == tuple(execution_dataset._collection.values())
 
     def test_items(self, execution_dataset):
-        assert execution_dataset.items() == execution_dataset._collection.items()
+        assert dict(execution_dataset.items()) == execution_dataset._collection
 
     def test_python_hash(self, execution_dataset, cmip6_data_catalog, data_regression):
         dataset_hash = hash(execution_dataset)
@@ -68,7 +64,7 @@ class TestExecutionDatasetCollection:
 
         # Check that the hash changes if the dataset changes
         assert dataset_hash != hash(
-            ExecutionDatasetCollection(
+            Catalog(
                 {
                     SourceDatasetType.CMIP6: DatasetCollection(
                         cmip6_data_catalog[cmip6_data_catalog.variable_id != "tas"], "instance_id"
@@ -197,3 +193,25 @@ class TestSelectLatestVersion:
         df = pd.DataFrame({"ver": ["v2", "v10"], "path": ["a", "b"]})
         result = select_latest_version(df, version_column="ver")
         assert list(result["ver"]) == ["v10"]
+
+
+class TestDeprecatedCatalogAliases:
+    @pytest.mark.parametrize(
+        "name, target",
+        [
+            ("ExecutionDatasetCollection", "Catalog"),
+            ("Catalog", "Catalog"),
+            ("DatasetCollection", "DatasetCollection"),
+        ],
+    )
+    def test_alias_warns_and_resolves(self, name, target):
+        with pytest.warns(DeprecationWarning, match="0.23.0"):
+            obj = getattr(datasets, name)
+        assert obj is getattr(catalog, target)
+
+    def test_unknown_attribute(self):
+        with pytest.raises(AttributeError):
+            datasets.not_a_real_name
+
+    def test_public_names(self):
+        assert catalog.__all__ == ["Catalog", "CatalogSource", "DatasetCollection"]

@@ -8,24 +8,35 @@ This module provides a wrapper around pandas DataFrames that supports:
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
+from typing import Self
 
 import pandas as pd
 from attrs import define
 
+from climate_ref.config import Config
 from climate_ref.database import Database
+from climate_ref.datasets import get_dataset_adapter
 from climate_ref.datasets.base import DatasetAdapter
 from climate_ref.datasets.mixins import FinaliseableDatasetAdapterMixin
+from climate_ref_core.catalog import Catalog
+
+# One facet rule for the solver and Catalog.filter, so both select the same rows.
+from climate_ref_core.catalog._model import filter_frame
 from climate_ref_core.exceptions import RefException
+from climate_ref_core.source_types import SourceDatasetType
+
+__all__ = ["DataCatalog", "catalog_from_database", "filter_frame"]
 
 
-def filter_frame(df: pd.DataFrame, filters: Iterable[tuple[str, Sequence[str]]]) -> pd.DataFrame:
-    """Keep rows matching every facet present in this source catalog."""
-    mask = pd.Series(True, index=df.index)
-    for facet, values in filters:
-        if facet in df.columns:
-            mask &= df[facet].isin(values)
-    return df[mask]
+def catalog_from_database(config: Config, db: Database) -> Catalog:
+    """Create a lazy catalog. Only requested sources will query the database."""
+    sources = {}
+    for source in SourceDatasetType:
+        options = {"config": config} if source.is_model_output else {}
+        adapter = get_dataset_adapter(source.value, n_jobs=config.n_jobs, **options)
+        sources[source] = DataCatalog(database=db, adapter=adapter)
+    return Catalog(sources)
 
 
 @define
@@ -76,10 +87,10 @@ class DataCatalog:
         """
         return DataCatalog(database=None, adapter=None, df=df)
 
-    def filtered(self, filters: Mapping[str, Sequence[str]]) -> DataCatalog:
+    def filtered(self, filters: Mapping[str, Sequence[str]]) -> Self:
         """Return a lazy catalog that retains its facet filters across cache invalidations."""
         criteria = tuple((facet, tuple(values)) for facet, values in filters.items())
-        return DataCatalog(
+        return type(self)(
             database=self.database,
             adapter=self.adapter,
             df=filter_frame(self._df, criteria) if self._df is not None else None,

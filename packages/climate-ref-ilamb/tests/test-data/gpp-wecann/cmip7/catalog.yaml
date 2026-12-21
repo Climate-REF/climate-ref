@@ -1,4 +1,5 @@
 _metadata:
+  format_version: 1
   hash: adf04929c09398e26e1c9731f4bf02902fe40aba
 cmip7:
   slug_column: instance_id
@@ -2107,7 +2108,11 @@ obs4mips:
     version: v20250902
   datasets:
   - activity_id: obs4MIPs
-    end_time: '2015-12-16 12:00:00'
+    end_time:
+      __ref_type__: cftime
+      value: '2015-12-16T12:00:00'
+      calendar: standard
+      has_year_zero: false
     filename: gpp_mon_WECANN-1-0_REF_gn_200701-201512.nc
     finalised: true
     frequency: mon
@@ -2123,7 +2128,11 @@ obs4mips:
     source_id: WECANN-1-0
     source_type: satellite_retrieval
     source_version_number: '1.0'
-    start_time: '2007-01-16 12:00:00'
+    start_time:
+      __ref_type__: cftime
+      value: '2007-01-16T12:00:00'
+      calendar: standard
+      has_year_zero: false
     time_range: 2007-01-16 12:00:00-2015-12-16 12:00:00
     units: kg m-2 s-1
     variable_id: gpp

@@ -14,7 +14,8 @@ from climate_ref_esmvaltool.diagnostics.base import index_dataset_labels
 from climate_ref_esmvaltool.diagnostics.cloud_radiative_effects import CloudRadiativeEffects
 from climate_ref_esmvaltool.diagnostics.sea_ice_area_basic import SeaIceAreaBasic
 
-from climate_ref_core.datasets import DatasetCollection, ExecutionDatasetCollection, SourceDatasetType
+from climate_ref_core.catalog import Catalog, DatasetCollection
+from climate_ref_core.datasets import SourceDatasetType
 
 MODEL_VALUE = 1.0
 REFERENCE_VALUE = 2.0
@@ -42,7 +43,7 @@ def write_multi_dataset_file(path, var_name, index_name, labels_and_values):
 def extract(diagnostic, definition_factory, model, relative_file):
     """Return the file path to write and a callable running the series extraction on it."""
     selector = (("experiment_id", "historical"), ("source_id", model))
-    collection = ExecutionDatasetCollection(
+    collection = Catalog(
         {SourceDatasetType.CMIP6: DatasetCollection(pandas.DataFrame(), "instance_id", selector=selector)}
     )
     definition = definition_factory(diagnostic=diagnostic, execution_dataset_collection=collection)

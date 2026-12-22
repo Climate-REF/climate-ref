@@ -134,24 +134,27 @@ def solve_executions(
     provider: DiagnosticProvider,
 ) -> typing.Generator[DiagnosticExecution, None, None]:
     """Turn discovered matches into potential executions, retaining REF's legacy OR skip signal."""
-    matched = False
+    # Evaluate every group first, so a late failure cannot leave a partly submitted diagnostic.
+    executions = []
     for outcome in discover(data_catalog, diagnostic):
         if isinstance(outcome, Match):
-            matched = True
-            yield DiagnosticExecution(provider=provider, diagnostic=diagnostic, datasets=outcome.datasets)
+            executions.append(
+                DiagnosticExecution(provider=provider, diagnostic=diagnostic, datasets=outcome.datasets)
+            )
         elif isinstance(outcome, NoGroups):
             logger.debug(
                 "No datasets found in the data catalog for {} ({})", outcome.source.value, outcome.code
             )
         elif isinstance(outcome, Rejection):
             logger.debug("{} rejected rows in {}: {}", outcome.constraint, outcome.selector, outcome.reason)
-    if not matched and isinstance(diagnostic.data_requirements[0], Sequence):
+    if not executions and isinstance(diagnostic.data_requirements[0], Sequence):
         available = ", ".join(str(s) for s in data_catalog)
         raise InvalidDiagnosticException(
             diagnostic,
             f"No data catalog matches any of the diagnostic's data requirements. "
             f"Available source types: {available}",
         )
+    yield from executions
 
 
 @define

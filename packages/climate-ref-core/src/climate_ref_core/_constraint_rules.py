@@ -9,6 +9,11 @@ from climate_ref_core.exceptions import ConstraintRuleError
 type _Row = tuple[Hashable, ...]
 
 
+def file_columns(*frames: pd.DataFrame) -> list[str]:
+    """Columns shared by every frame that identify a file."""
+    return [column for column in ("instance_id", "path") if all(column in frame for frame in frames)]
+
+
 def _row_values(frame: pd.DataFrame, columns: list[str]) -> list[_Row]:
     """Make rows comparable across dtypes, with every missing value or column as None."""
     values = frame.reindex(columns=columns).astype(object)
@@ -18,7 +23,7 @@ def _row_values(frame: pd.DataFrame, columns: list[str]) -> list[_Row]:
 
 def _unchanged(rows: pd.DataFrame, source: pd.DataFrame) -> bool:
     """Compare rows with the source rows that share their labels. A column with no data may be missing."""
-    if rows.empty:
+    if len(rows) == 0:
         return True
     if rows.index.equals(source.index):
         expected = source
@@ -58,13 +63,40 @@ def _explain(row: _Row, sources: list[_Row], columns: list[str], identity: list[
 
 def _check_repeated_files(name: str, group: pd.DataFrame, result: pd.DataFrame) -> None:
     """Raise if the constraint added a file that was already selected."""
-    if not {"instance_id", "path"}.issubset(result.columns):
+    files = file_columns(group, result)
+    if "path" not in files:
         return
-    files = ["instance_id", "path"]
     repeated = result.duplicated(files)
     if repeated.any() and not group.duplicated(files).any():
         path = result.loc[repeated.to_numpy(), "path"].iloc[0]
         raise ConstraintRuleError(f"{name} returned the same file more than once: {path}")
+
+
+def _check_sources(name: str, group: pd.DataFrame, data_catalog: pd.DataFrame, result: pd.DataFrame) -> None:
+    """Raise if any row differs from every row in the group and the data catalog."""
+    columns = list(dict.fromkeys([*group.columns, *data_catalog.columns]))
+    added = [column for column in result.columns if column not in columns]
+    if added:
+        raise ConstraintRuleError(f"{name} added columns that are not in the data catalog: {added}")
+
+    group_rows = _row_values(group, columns)
+    known = set(group_rows)
+    returned = _row_values(result, columns)
+    new = [position for position, row in enumerate(returned) if row not in known]
+    if not new:
+        return
+
+    # Compare only the catalog rows for the same files, because a catalog can hold millions.
+    identity = file_columns(result, data_catalog)
+    candidates = data_catalog
+    for column in identity:
+        candidates = candidates[candidates[column].isin(result[column].iloc[new])]
+    catalog_rows = _row_values(candidates, columns)
+    known.update(catalog_rows)
+    for position in new:
+        if returned[position] not in known:
+            reason = _explain(returned[position], [*group_rows, *catalog_rows], columns, identity)
+            raise ConstraintRuleError(f"{name} {reason}")
 
 
 def check_rows(name: str, group: pd.DataFrame, data_catalog: pd.DataFrame, result: object) -> None:
@@ -89,32 +121,11 @@ def check_rows(name: str, group: pd.DataFrame, data_catalog: pd.DataFrame, resul
     """
     if not isinstance(result, pd.DataFrame):
         raise ConstraintRuleError(f"{name} must return a DataFrame, not {type(result).__name__}")
-    if result.empty:
+    # DataFrame.empty is also true when every column was dropped.
+    if len(result) == 0:
         return
+    if len(result.columns) == 0:
+        raise ConstraintRuleError(f"{name} removed every column")
+    if not _matches_by_label(group, data_catalog, result):
+        _check_sources(name, group, data_catalog, result)
     _check_repeated_files(name, group, result)
-    if _matches_by_label(group, data_catalog, result):
-        return
-
-    columns = list(dict.fromkeys([*group.columns, *data_catalog.columns]))
-    added = [column for column in result.columns if column not in columns]
-    if added:
-        raise ConstraintRuleError(f"{name} added columns that are not in the data catalog: {added}")
-
-    group_rows = _row_values(group, columns)
-    known = set(group_rows)
-    returned = _row_values(result, columns)
-    new = [position for position, row in enumerate(returned) if row not in known]
-    if not new:
-        return
-
-    # Compare only the catalog rows for the same files, because a catalog can hold millions.
-    identity = [column for column in ("instance_id", "path") if column in result and column in data_catalog]
-    candidates = data_catalog
-    for column in identity:
-        candidates = candidates[candidates[column].isin(result[column].iloc[new])]
-    catalog_rows = _row_values(candidates, columns)
-    known.update(catalog_rows)
-    for position in new:
-        if returned[position] not in known:
-            reason = _explain(returned[position], [*group_rows, *catalog_rows], columns, identity)
-            raise ConstraintRuleError(f"{name} {reason}")

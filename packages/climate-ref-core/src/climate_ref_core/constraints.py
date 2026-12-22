@@ -14,7 +14,7 @@ import pandas as pd
 from attrs import field, frozen
 from loguru import logger
 
-from climate_ref_core._constraint_rules import check_rows
+from climate_ref_core._constraint_rules import check_rows, file_columns
 from climate_ref_core.datasets import SourceDatasetType, select_latest_version
 from climate_ref_core.source_types import Selector
 
@@ -315,8 +315,8 @@ class AddSupplementaryDataset:
             # Restore the original index so downstream concatenation is consistent
             supplementary_group.index = original_index[list(select)]
 
-        if {"instance_id", "path"}.issubset(supplementary_group.columns.intersection(group.columns)):
-            files = ["instance_id", "path"]
+        files = file_columns(group, supplementary_group)
+        if "path" in files:
             selected = pd.MultiIndex.from_frame(group[files])
             supplementary_group = supplementary_group[
                 ~pd.MultiIndex.from_frame(supplementary_group[files]).isin(selected)

@@ -1515,7 +1515,14 @@ def test_constraint_that_breaks_a_rule_is_rejected(data_catalog, function, messa
     assert_frame_equal(group, original.iloc[:2])
 
 
-def test_supplementary_dataset_that_is_already_selected_is_not_repeated():
+def test_constraint_cannot_drop_every_column(data_catalog):
+    drop_all = _Apply(lambda group, catalog: group[[]])
+    with pytest.raises(ConstraintRuleError, match="_Apply removed every column"):
+        apply_constraint(data_catalog, drop_all, data_catalog)
+
+
+@pytest.mark.parametrize("identity", [["instance_id", "path"], ["path"]], ids=["dataset and path", "path"])
+def test_supplementary_dataset_that_is_already_selected_is_not_repeated(identity):
     catalog = pd.DataFrame(
         {
             "instance_id": ["tas.v1", "areacella.v1"],
@@ -1523,14 +1530,16 @@ def test_supplementary_dataset_that_is_already_selected_is_not_repeated():
             "source_id": "CESM2",
             "variable_id": ["tas", "areacella"],
         }
-    )
+    )[[*identity, "source_id", "variable_id"]]
     constraint = AddSupplementaryDataset({"variable_id": "areacella"}, ("source_id",), ())
     assert_frame_equal(apply_constraint(catalog, constraint, catalog), catalog)
     assert_frame_equal(apply_constraint(catalog.iloc[:1], constraint, catalog), catalog)
 
 
-def test_constraint_cannot_repeat_a_file(data_catalog):
-    data_catalog = data_catalog.assign(instance_id=data_catalog["path"] + ".v1")
+@pytest.mark.parametrize("has_instance_id", [True, False], ids=["dataset and path", "path"])
+def test_constraint_cannot_repeat_a_file(data_catalog, has_instance_id):
+    if has_instance_id:
+        data_catalog = data_catalog.assign(instance_id=data_catalog["path"] + ".v1")
     repeat = _Apply(lambda group, catalog: pd.concat([group, catalog]))
     with pytest.raises(ConstraintRuleError, match=r"same file more than once: tas_CESM2.nc"):
         apply_constraint(data_catalog.iloc[:1], repeat, data_catalog)

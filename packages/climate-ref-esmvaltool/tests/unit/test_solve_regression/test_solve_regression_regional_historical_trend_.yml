@@ -1885,7 +1885,7 @@ cmip6_historical_gr_r7i1p1f1_E3SM-2-0:
   - CMIP6.CMIP.E3SM-Project.E3SM-2-0.historical.r7i1p1f1.fx.areacella.gr.v20231006
 cmip6_historical_gr_r7i1p1f1_EC-Earth3-CC:
   cmip6:
-  - CMIP6.CMIP.EC-Earth-Consortium.EC-Earth3-CC.historical.r11i1p1f1.fx.areacella.gr.v20210701
+  - CMIP6.CMIP.EC-Earth-Consortium.EC-Earth3-CC.historical.r6i1p1f1.fx.areacella.gr.v20210701
   - CMIP6.CMIP.EC-Earth-Consortium.EC-Earth3-CC.historical.r7i1p1f1.Amon.psl.gr.v20210701
 cmip6_historical_gr_r7i1p1f2_CNRM-CM6-1:
   cmip6:

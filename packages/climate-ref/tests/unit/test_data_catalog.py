@@ -34,6 +34,7 @@ def mock_finaliseable_adapter():
     adapter.load_catalog.return_value = pd.DataFrame(
         {
             "variable_id": ["tas", "pr"],
+            "path": ["tas.nc", "pr.nc"],
             "finalised": [False, True],
         }
     )
@@ -135,7 +136,9 @@ class TestDataCatalogFinalise:
 
     def test_calls_finalise_datasets_with_unfinalised_data(self, mock_db, mock_finaliseable_adapter):
         catalog = DataCatalog(database=mock_db, adapter=mock_finaliseable_adapter)
-        subset = pd.DataFrame({"variable_id": ["tas", "pr"], "finalised": [False, True]})
+        subset = pd.DataFrame(
+            {"variable_id": ["tas", "pr"], "path": ["tas.nc", "pr.nc"], "finalised": [False, True]}
+        )
 
         finalised_result = subset.copy()
         finalised_result["finalised"] = True
@@ -246,3 +249,66 @@ def test_constraint_cannot_create_an_empty_execution_after_finalisation(mock_db,
     )
 
     assert extract_covered_datasets(scoped, requirement) == {}
+
+
+@pytest.mark.parametrize("has_database", [True, False], ids=["database", "in memory"])
+def test_file_shared_by_several_groups_is_read_once(mock_db, mock_finaliseable_adapter, has_database):
+    class AddShared:
+        def apply(self, group, data_catalog):
+            return pd.concat([group, data_catalog[data_catalog.instance_id == "shared"]])
+
+    rows = pd.DataFrame(
+        {
+            "instance_id": ["a", "b", "shared"],
+            "path": ["a.nc", "b.nc", "shared.nc"],
+            "calendar": ["noleap", "noleap", None],
+            "finalised": [True, True, False],
+        }
+    )
+    adapter = mock_finaliseable_adapter
+    adapter.columns_requiring_finalisation = frozenset()
+    adapter.finalise_datasets.side_effect = lambda db, subset: subset.assign(
+        calendar="noleap", finalised=True
+    )
+    catalog = DataCatalog(database=mock_db if has_database else None, adapter=adapter, df=rows)
+    requirement = DataRequirement(
+        source_type=SourceDatasetType.CMIP6,
+        filters=(FacetFilter({"instance_id": ("a", "b")}),),
+        group_by=("instance_id",),
+        constraints=(AddShared(),),
+    )
+
+    groups = extract_covered_datasets(catalog, requirement)
+
+    adapter.finalise_datasets.assert_called_once()
+    assert [group.instance_id.tolist() for group in groups.values()] == [["a", "shared"], ["b", "shared"]]
+    assert all(group.finalised.all() and group.calendar.eq("noleap").all() for group in groups.values())
+
+
+def test_reused_metadata_respects_the_catalog_filters(mock_db, mock_finaliseable_adapter):
+    rows = pd.DataFrame({"path": ["a.nc", "b.nc"], "member_id": "r1", "finalised": False}, index=[7, 7])
+    adapter = mock_finaliseable_adapter
+    adapter.finalise_datasets.side_effect = lambda db, subset: subset.assign(
+        member_id=subset["path"].map({"a.nc": "r1", "b.nc": "r2"}), finalised=True
+    )
+    catalog = DataCatalog(database=mock_db, adapter=adapter, df=rows).filtered({"member_id": ["r1"]})
+
+    first = catalog.finalise(rows)
+    second = catalog.finalise(rows)
+
+    adapter.finalise_datasets.assert_called_once()
+    assert first["path"].tolist() == ["a.nc"]
+    pd.testing.assert_frame_equal(first, second)
+
+
+def test_unreadable_file_is_retried(mock_db, mock_finaliseable_adapter):
+    rows = pd.DataFrame({"path": ["a.nc", "b.nc"], "finalised": False})
+    adapter = mock_finaliseable_adapter
+    adapter.finalise_datasets.side_effect = lambda db, subset: subset.assign(finalised=subset.path == "a.nc")
+    catalog = DataCatalog(database=mock_db, adapter=adapter, df=rows)
+
+    catalog.finalise(rows)
+    catalog.finalise(rows)
+
+    retried = adapter.finalise_datasets.call_args.args[1]
+    assert retried["finalised"].tolist() == [True, False]

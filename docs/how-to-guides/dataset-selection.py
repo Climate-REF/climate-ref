@@ -78,6 +78,12 @@ adapter
 data_catalog = adapter.load_catalog(db)
 data_catalog
 
+# %% [markdown]
+# Use `instance_id` to identify a dataset and `path` to identify one of its files.
+# If you also need the database's own IDs, ask for them with `adapter.load_catalog(db, include_ids=True)`.
+# This adds `dataset_id` and `file_id` columns.
+# The same file has different IDs in another database, so REF leaves these columns out of saved catalogs.
+
 
 # %% [markdown]
 # A dataset may consist of more than one file. In the case of CMIP6 datasets,

@@ -14,6 +14,7 @@ import pandas as pd
 from attrs import field, frozen
 from loguru import logger
 
+from climate_ref_core._constraint_rules import check_rows
 from climate_ref_core.datasets import SourceDatasetType, select_latest_version
 from climate_ref_core.source_types import Selector
 
@@ -28,10 +29,9 @@ class GroupConstraint(Protocol):
     If the operation results in an empty group, the constraint is considered not satisfied.
     The group must satisfy all constraints to be processed.
 
-    !! warning
-
-        Operations should not mutate the input group, but instead return a new group.
-        Mutating the input group may result in unexpected behaviour.
+    A constraint may keep rows, drop rows, or add rows copied from the data catalog.
+    It must not change a value, add a column, make up a row or repeat a file.
+    The REF checks this each time a constraint runs and raises `ConstraintRuleError` if a rule is broken.
     """
 
     def apply(self, group: pd.DataFrame, data_catalog: pd.DataFrame) -> pd.DataFrame:
@@ -90,6 +90,27 @@ class ExplainingConstraint(ABC):
         return self.apply_with_reasons(group, data_catalog).remaining
 
 
+def evaluate_constraint(
+    constraint: GroupConstraint, group: pd.DataFrame, data_catalog: pd.DataFrame
+) -> ConstraintResult:
+    """
+    Run a constraint once and check that it followed the rules in `GroupConstraint`.
+
+    Raises
+    ------
+    ConstraintRuleError
+        If the constraint changed a value, added a column, made up a row or repeated a file
+    """
+    # From pandas 3, editing a shallow copy in place leaves the original alone.
+    inputs = group.copy(deep=False), data_catalog.copy(deep=False)
+    if isinstance(constraint, ExplainingConstraint):
+        result = constraint.apply_with_reasons(*inputs)
+    else:
+        result = ConstraintResult(constraint.apply(*inputs))
+    check_rows(type(constraint).__name__, group, data_catalog, result.remaining)
+    return result
+
+
 def apply_constraint(
     dataframe: pd.DataFrame,
     constraint: GroupConstraint,
@@ -111,8 +132,13 @@ def apply_constraint(
     -------
     :
         The updated group of datasets or None if the constraint was not satisfied
+
+    Raises
+    ------
+    ConstraintRuleError
+        If the constraint changed a value, added a column, made up a row or repeated a file
     """
-    updated_group = constraint.apply(dataframe, data_catalog)
+    updated_group = evaluate_constraint(constraint, dataframe, data_catalog).remaining
     if updated_group.empty:
         logger.debug(
             "Constraint {} not satisfied for {} rows",
@@ -288,6 +314,13 @@ class AddSupplementaryDataset:
             supplementary_group = supplementary_group[select]
             # Restore the original index so downstream concatenation is consistent
             supplementary_group.index = original_index[list(select)]
+
+        if {"instance_id", "path"}.issubset(supplementary_group.columns.intersection(group.columns)):
+            files = ["instance_id", "path"]
+            selected = pd.MultiIndex.from_frame(group[files])
+            supplementary_group = supplementary_group[
+                ~pd.MultiIndex.from_frame(supplementary_group[files]).isin(selected)
+            ]
 
         if supplementary_group.empty:
             return group

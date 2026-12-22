@@ -190,6 +190,7 @@ and defaults to `None`, so a provider that never sets it stays valid.
 | `InvalidProviderException`   | Class | Invalid provider configuration    |
 | `InvalidDiagnosticException` | Class | Invalid diagnostic registration   |
 | `ConstraintNotSatisfied`     | Class | Dataset constraint not met        |
+| `ConstraintRuleError`        | Class | Constraint returned invalid rows  |
 | `ResultValidationError`      | Class | Result validation failure         |
 | `ExecutionError`             | Class | Execution failure                 |
 | `CondaCommandError`          | Class | Conda environment command failure |

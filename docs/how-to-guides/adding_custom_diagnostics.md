@@ -393,6 +393,9 @@ checks skip rows without both dates, such as fixed cell areas.
 
 ### Adding explanations to a constraint
 
+A constraint can keep, drop or add rows, but it cannot change them.
+See the [rules for filters and constraints](dataset-selection.py) before you write one.
+
 Existing constraints can keep their `apply(group, data_catalog)` method.
 If it returns an empty frame, discovery reports `constraint_not_satisfied`.
 To add detail, inherit from `ExplainingConstraint` and move the operation to

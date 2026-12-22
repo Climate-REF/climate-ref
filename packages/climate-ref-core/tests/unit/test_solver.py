@@ -10,6 +10,7 @@ from climate_ref_core.catalog import Catalog, DatasetCollection
 from climate_ref_core.constraints import PartialDateTime, RequireFacets, RequireTimerange
 from climate_ref_core.datasets import FacetFilter, SourceDatasetType
 from climate_ref_core.diagnostics import DataRequirement
+from climate_ref_core.exceptions import ConstraintRuleError
 from climate_ref_core.solver import Match, NoGroups, Rejection, collect, discover
 
 CMIP6 = SourceDatasetType.CMIP6
@@ -158,6 +159,15 @@ def test_constraint_errors_are_not_reported_as_missing_data():
 
     with pytest.raises(RuntimeError, match="broken constraint"):
         collect(Catalog.from_frames({CMIP6: frame("A")}), diagnostic(requirement(CMIP6, Broken())))
+
+
+def test_discovery_stops_when_a_constraint_edits_its_rows():
+    class Rename:
+        def apply(self, group, data_catalog):
+            return group.assign(source_id="renamed")
+
+    with pytest.raises(ConstraintRuleError, match=r"Rename changed \['source_id'\] for A.v1"):
+        collect(Catalog.from_frames({CMIP6: frame("A")}), diagnostic(requirement(CMIP6, Rename())))
 
 
 def test_expanded_group_is_finalised_before_the_next_constraint():

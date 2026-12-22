@@ -4,6 +4,7 @@ import pytest
 
 from climate_ref.datasets.cmip6 import CMIP6DatasetAdapter, _apply_fixes
 from climate_ref.datasets.utils import sort_data_catalog
+from climate_ref.models.dataset import CMIP6Dataset
 
 
 class TestCMIP6Adapter:
@@ -25,6 +26,35 @@ class TestCMIP6Adapter:
             sort_data_catalog(df),
             basename=f"cmip6_catalog_db_{cmip6_parser}",
         )
+
+    def test_load_catalog_with_database_ids(self, db_seeded, config):
+        adapter = CMIP6DatasetAdapter(config=config)
+        plain = adapter.load_catalog(db_seeded)
+        files = adapter.load_catalog(db_seeded, include_ids=True)
+        datasets = adapter.load_catalog(db_seeded, include_files=False, include_ids=True)
+
+        pd.testing.assert_frame_equal(files.drop(columns=["dataset_id", "file_id"]), plain)
+        with db_seeded.session.begin():
+            expected = {
+                (file.id, file.path): (dataset.id, dataset.slug)
+                for dataset in db_seeded.session.query(CMIP6Dataset)
+                for file in dataset.files
+            }
+        for row in files.itertuples():
+            assert expected[(row.file_id, row.path)] == (row.dataset_id, row.instance_id)
+        assert "file_id" not in datasets
+        assert dict(zip(datasets.dataset_id, datasets.instance_id)) == dict(
+            zip(files.dataset_id, files.instance_id)
+        )
+
+    @pytest.mark.parametrize("include_files", [True, False])
+    def test_load_empty_catalog_with_database_ids(self, db, config, include_files):
+        catalog = CMIP6DatasetAdapter(config=config).load_catalog(
+            db, include_files=include_files, include_ids=True
+        )
+        assert catalog.empty
+        assert "dataset_id" in catalog
+        assert ("file_id" in catalog) is include_files
 
     def test_load_catalog_multiple_versions(self, config, db_seeded, catalog_regression, sample_data_dir):
         adapter = CMIP6DatasetAdapter()

@@ -380,3 +380,14 @@ def test_metadata_only_source_keeps_its_own_labels_after_finalisation(reload):
 
     _, selected = finalise_selection(Source(), original, original.loc[[4]])
     pd.testing.assert_frame_equal(selected, original.loc[[4]].assign(calendar="standard"))
+
+
+@pytest.mark.parametrize("suffix", ["json", "yaml"])
+def test_saved_catalog_leaves_out_database_ids(tmp_path, rows, suffix):
+    plain = Catalog.from_frames({"cmip6": rows})
+    with_ids = Catalog.from_frames({"cmip6": rows.assign(dataset_id=7, file_id=range(len(rows)))})
+    assert with_ids.hash == plain.hash
+
+    plain.save(tmp_path / f"plain.{suffix}")
+    with_ids.save(tmp_path / f"ids.{suffix}")
+    assert (tmp_path / f"ids.{suffix}").read_text() == (tmp_path / f"plain.{suffix}").read_text()

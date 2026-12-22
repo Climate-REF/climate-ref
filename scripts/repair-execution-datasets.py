@@ -33,7 +33,7 @@ from climate_ref.models.diagnostic import Diagnostic as DiagnosticModel
 from climate_ref.models.execution import execution_datasets
 from climate_ref.models.provider import Provider as ProviderModel
 from climate_ref.solver import DiagnosticExecution, ExecutionSolver, SolveFilterOptions, matches_filter
-from climate_ref_core.datasets import ExecutionDatasetCollection
+from climate_ref_core.catalog import Catalog
 from climate_ref_core.diagnostics import DataRequirement, Diagnostic
 
 app = typer.Typer()
@@ -131,7 +131,7 @@ class Planner:
             buckets[f"{position} {outcome}"].add(execution_id)
         return buckets
 
-    def legacy_hash(self, datasets: ExecutionDatasetCollection) -> str:
+    def legacy_hash(self, datasets: Catalog) -> str:
         """Compute the ``dataset_hash`` these datasets had before migration ``d6e7f8a9b0c1``."""
         parts = []
         for source_type, collection in datasets.items():
@@ -166,35 +166,31 @@ class Planner:
                 self.counts["solved, no latest successful execution with this dataset hash"] += 1
                 continue
 
-            # One row per file, as `register_datasets` writes them.
-            slugs = [
+            # Old executions can have one link per file. Only repair incorrect membership.
+            slugs = {
                 str(slug)
                 for _, collection in potential.datasets.items()
                 for slug in collection.datasets[collection.slug_column]
-            ]
-            missing = sorted({slug for slug in slugs if slug not in self.dataset_ids})
+            }
+            missing = sorted(slugs.difference(self.dataset_ids))
             if missing:
                 self.counts["skipped, slug not in dataset table"] += len(matching)
                 logger.warning(f"{potential.execution_slug()}: unknown slugs {missing[:3]}")
                 continue
             target = sorted(self.dataset_ids[slug] for slug in slugs)
-            distinct = sorted(set(target))
 
             for execution_id in matching:
                 self.matched.add(execution_id)
                 current = self.links.get(execution_id, [])
-                if sorted(set(current)) != distinct:
-                    self.counts["wrong links"] += 1
-                elif sorted(current) != target:
-                    self.counts["wrong per-file counts"] += 1
-                else:
+                if sorted(set(current)) == target:
                     self.counts["already correct"] += 1
                     continue
+                self.counts["wrong links"] += 1
                 self.rewrites[execution_id] = target
                 if len(self.examples) < self.show:
                     self.examples.append(
                         f"execution {execution_id} ({potential.execution_slug()}): "
-                        f"{sorted(set(current))} -> {distinct}"
+                        f"{sorted(set(current))} -> {target}"
                     )
 
 

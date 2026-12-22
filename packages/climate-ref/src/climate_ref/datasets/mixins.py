@@ -130,7 +130,7 @@ class FinaliseableDatasetAdapterMixin:
         :
             Updated DataFrame with full metadata extracted from files
         """
-        # The catalog is indexed by dataset id, which repeats once per file.
+        # Callers may supply duplicate row labels.
         # Work against a unique index so per-row updates address a single file
         # and chunks can be reassembled without ambiguity.
         original_index = datasets.index

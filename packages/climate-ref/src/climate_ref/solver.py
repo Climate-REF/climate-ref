@@ -38,6 +38,7 @@ from climate_ref.models.diagnostic import recompute_promoted_version
 from climate_ref.models.execution import Execution, ExecutionFailureReason
 from climate_ref.provider_registry import ProviderRegistry
 from climate_ref_core.catalog import Catalog, DatasetCollection
+from climate_ref_core.catalog._model import finalise_selection
 from climate_ref_core.constraints import apply_constraint
 from climate_ref_core.datasets import Selector, SourceDatasetType, version_sort_key
 from climate_ref_core.diagnostics import DataRequirement, Diagnostic, ExecutionDefinition
@@ -194,16 +195,12 @@ def extract_covered_datasets(
 
     subset = requirement.apply_filters(catalog_df)
 
+    if data_catalog_source is not None and len(subset):
+        catalog_df, subset = finalise_selection(data_catalog_source, catalog_df, subset)
+
     if len(subset) == 0:
         logger.debug(f"No datasets found for requirement {requirement}")
         return {}
-
-    # Finalise all unfinalised datasets in the filtered subset upfront,
-    if data_catalog_source is not None:
-        subset = data_catalog_source.finalise(subset)
-        # Refresh catalog_df so constraints that reference the full catalog
-        # (e.g. AddParentDataset, AddSupplementaryDataset) see finalised data.
-        catalog_df = data_catalog_source.to_frame()
 
     if requirement.group_by is None:
         # Use a single group
@@ -245,6 +242,8 @@ def _process_group_constraints(
         # constraints such as RequireContiguousTimerange silently skip checks.
         if data_catalog_source is not None:
             constrained_group = data_catalog_source.finalise(constrained_group)
+            if constrained_group.empty:
+                return None
 
         group = constrained_group
     return group
@@ -319,7 +318,8 @@ def union_with_fallbacks(
             taken = taken.assign(activity_id=primary_type.name)
         if len(merged):
             beaten = _obs_dataset_key(merged["instance_id"]).isin(_obs_dataset_key(taken["instance_id"]))
-            merged = pd.concat([merged[~beaten], taken])
+            # Independent catalogs can share row labels. Constraints mask rows by label.
+            merged = pd.concat([merged[~beaten], taken], ignore_index=True)
         else:
             merged = taken
         changed = True

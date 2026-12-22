@@ -8,6 +8,7 @@ import pandas as pd
 import pytest
 
 from climate_ref_core.catalog import Catalog, DatasetCollection
+from climate_ref_core.catalog._model import finalise_selection
 from climate_ref_core.datasets import SourceDatasetType
 from climate_ref_core.testing import load_datasets_from_yaml, save_datasets_to_yaml
 
@@ -330,3 +331,52 @@ def test_sidecar_preserves_dates_outside_four_digit_years(tmp_path, year):
     restored = load_datasets_from_yaml(path, sidecar).to_pandas()
     assert restored.start_time.iloc[0] == date
     assert restored.path.iloc[0] == "/tas.nc"
+
+
+def test_finalisation_preserves_parsed_rows_and_uses_reloaded_file_labels(rows):
+    original = rows.reset_index(drop=True)
+    original.loc[2, "path"] = original.loc[0, "path"]
+    refreshed = original.iloc[[2, 1, 0]].reset_index(drop=True)
+
+    class Source:
+        def finalise(self, subset):
+            return subset.assign(calendar="360_day")
+
+        def to_frame(self):
+            return refreshed
+
+    frame, selected = finalise_selection(Source(), original, original.iloc[:2])
+    assert frame is refreshed
+    assert selected.index.tolist() == [2, 1]
+    assert selected.calendar.tolist() == ["360_day", "360_day"]
+    assert selected.path.tolist() == original.path.tolist()[:2]
+
+
+@pytest.mark.parametrize("positions, error", [([1, 2], "disappeared"), ([0, 0], "Ambiguous")])
+def test_finalisation_refuses_to_guess_file_labels(rows, positions, error):
+    original = rows.reset_index(drop=True)
+
+    class Source:
+        def finalise(self, subset):
+            return subset
+
+        def to_frame(self):
+            return original.iloc[positions].reset_index(drop=True)
+
+    with pytest.raises(ValueError, match=error):
+        finalise_selection(Source(), original, original.iloc[:1])
+
+
+@pytest.mark.parametrize("reload", [True, False])
+def test_metadata_only_source_keeps_its_own_labels_after_finalisation(reload):
+    original = pd.DataFrame({"instance_id": ["a", "b"]}, index=[12, 4])
+
+    class Source:
+        def finalise(self, subset):
+            return subset.assign(calendar="standard")
+
+        def to_frame(self):
+            return original.copy() if reload else original
+
+    _, selected = finalise_selection(Source(), original, original.loc[[4]])
+    pd.testing.assert_frame_equal(selected, original.loc[[4]].assign(calendar="standard"))

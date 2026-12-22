@@ -158,4 +158,5 @@ class DataCatalog:
         # Both constraints and subsequent requirements need the refreshed, filtered catalog.
         self._df = None
 
-        return result
+        # File metadata can correct a facet originally inferred from the path.
+        return filter_frame(result, self._filters) if self._filters else result

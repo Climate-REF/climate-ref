@@ -6,8 +6,9 @@ import pytest
 from climate_ref.data_catalog import DataCatalog, catalog_from_database
 from climate_ref.datasets.base import DatasetAdapter
 from climate_ref.datasets.mixins import FinaliseableDatasetAdapterMixin
-from climate_ref.solver import apply_dataset_filters
-from climate_ref_core.datasets import SourceDatasetType
+from climate_ref.solver import apply_dataset_filters, extract_covered_datasets
+from climate_ref_core.datasets import FacetFilter, SourceDatasetType
+from climate_ref_core.diagnostics import DataRequirement
 
 
 @pytest.fixture
@@ -198,3 +199,50 @@ def test_catalog_rejects_lazy_filters_that_require_file_metadata(config, mock_db
     with pytest.raises(ValueError, match=rf"{source_type}.*finalisation.*{facet}"):
         catalog.filter(**{facet: "pending"})
     read.assert_not_called()
+
+
+@pytest.mark.parametrize("remaining", [[], ["b"]])
+def test_finalisation_can_change_catalog_membership(mock_db, mock_finaliseable_adapter, remaining):
+    rows = pd.DataFrame(
+        {"instance_id": ["a", "b"], "path": ["a.nc", "b.nc"], "member_id": "r1", "finalised": False}
+    )
+    parsed = rows.assign(member_id=["r2", "r1" if remaining else "r2"], finalised=True)
+    adapter = mock_finaliseable_adapter
+    adapter.columns_requiring_finalisation = frozenset()
+    adapter.finalise_datasets.return_value = parsed
+    adapter.load_catalog.return_value = parsed
+    scoped = DataCatalog(database=mock_db, adapter=adapter, df=rows).filtered({"member_id": ["r1"]})
+    requirement = DataRequirement(source_type=SourceDatasetType.CMIP6, filters=(), group_by=None)
+
+    groups = extract_covered_datasets(scoped, requirement)
+
+    assert {key: group.instance_id.tolist() for key, group in groups.items()} == (
+        {(): remaining} if remaining else {}
+    )
+
+
+def test_constraint_cannot_create_an_empty_execution_after_finalisation(mock_db, mock_finaliseable_adapter):
+    class SelectRelatedFile:
+        def apply(self, group, data_catalog):
+            return data_catalog.loc[data_catalog.instance_id == "related"]
+
+    rows = pd.DataFrame(
+        {
+            "instance_id": ["primary", "related"],
+            "path": ["a.nc", "b.nc"],
+            "member_id": "r1",
+            "finalised": [True, False],
+        }
+    )
+    adapter = mock_finaliseable_adapter
+    adapter.columns_requiring_finalisation = frozenset()
+    adapter.finalise_datasets.return_value = rows.iloc[1:].assign(member_id="r2", finalised=True)
+    scoped = DataCatalog(database=mock_db, adapter=adapter, df=rows).filtered({"member_id": ["r1"]})
+    requirement = DataRequirement(
+        source_type=SourceDatasetType.CMIP6,
+        filters=(FacetFilter({"instance_id": "primary"}),),
+        group_by=None,
+        constraints=(SelectRelatedFile(),),
+    )
+
+    assert extract_covered_datasets(scoped, requirement) == {}

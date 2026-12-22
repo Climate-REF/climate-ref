@@ -1,6 +1,7 @@
 import datetime
 import enum
 import pathlib
+from itertools import batched
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from loguru import logger
@@ -15,11 +16,12 @@ from sqlalchemy import (
     Table,
     UniqueConstraint,
     inspect,
+    select,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
 
 from climate_ref.models.base import Base
-from climate_ref.models.dataset import Dataset
+from climate_ref.models.dataset import Dataset, DatasetFile
 from climate_ref.models.diagnostic import Diagnostic
 from climate_ref.models.mixins import CreatedUpdatedMixin, DimensionMixin
 from climate_ref_core.source_types import SourceDatasetType
@@ -473,12 +475,49 @@ class Execution(CreatedUpdatedMixin, Base):
 
     def register_datasets(self, db: "Database", execution_dataset: "Catalog") -> None:
         """
-        Register the datasets used in the diagnostic calculation with the execution
+        Link each selected dataset once, after verifying all its files against the database.
+
+        Row labels can change during filtering or concatenation. The versioned slug and
+        local path identify the selected file even when datasets share a path.
         """
-        for _, dataset in execution_dataset.items():
+        files: set[tuple[str, str]] = set()
+        for source, group in execution_dataset.items():
+            if group.datasets.empty:
+                continue
+            columns = [group.slug_column, "path"]
+            if not set(columns).issubset(group.datasets.columns):
+                raise ValueError(f"Registering {source} requires columns {columns}")
+            for slug, path in group.datasets[columns].itertuples(index=False, name=None):
+                if (
+                    not isinstance(slug, str)
+                    or not slug
+                    or not isinstance(path, (str, pathlib.Path))
+                    or not path
+                ):
+                    raise ValueError(f"Invalid dataset slug or path for {source}: {slug!r}, {path!r}")
+                files.add((slug, str(path)))
+
+        dataset_ids: set[int] = set()
+        # Bound the number of SQL parameters and use the dataset_file.path index.
+        for batch in batched(files, 500):
+            missing = set(batch)
+            stmt = (
+                select(Dataset.slug, DatasetFile.path, Dataset.id)
+                .join(Dataset.files)
+                .where(DatasetFile.path.in_([path for _, path in batch]))
+            )
+            for slug, path, dataset_id in db.session.execute(stmt):
+                if (slug, path) in missing:
+                    missing.remove((slug, path))
+                    dataset_ids.add(dataset_id)
+            if missing:
+                slug, path = min(missing)
+                raise ValueError(f"Selected file is not registered for dataset {slug!r}: {path}")
+
+        if dataset_ids:
             db.session.execute(
                 execution_datasets.insert(),
-                [{"execution_id": self.id, "dataset_id": idx} for idx in dataset.index],
+                [{"execution_id": self.id, "dataset_id": pk} for pk in sorted(dataset_ids)],
             )
 
     def mark_successful(self, path: pathlib.Path | str) -> None:

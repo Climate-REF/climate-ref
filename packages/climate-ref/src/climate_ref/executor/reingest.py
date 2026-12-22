@@ -133,14 +133,9 @@ def reconstruct_execution_definition(
                 }
                 if hasattr(file, "tracking_id"):
                     row["tracking_id"] = file.tracking_id
-                rows.append((dataset.id, row))
+                rows.append(row)
 
-        if rows:
-            index = [r[0] for r in rows]
-            data = [r[1] for r in rows]
-            df = pd.DataFrame(data, index=index)
-        else:
-            df = pd.DataFrame()
+        df = pd.DataFrame(rows)
 
         # Retrieve the selector for this source type from the execution group
         selector_key = source_type.value

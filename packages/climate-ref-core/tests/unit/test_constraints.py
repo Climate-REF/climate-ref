@@ -1502,9 +1502,21 @@ def _edit_catalog_in_place(group, catalog):
         (lambda group, catalog: group.drop(columns="source_id"), r"changed \['source_id'\]"),
         (lambda group, catalog: group.assign(extra=1), r"added columns .*\['extra'\]"),
         (lambda group, catalog: group.assign(path="made_up.nc"), "not in the data catalog: made_up.nc"),
+        (lambda group, catalog: group.iloc[::-1].reset_index(drop=True), "changed the row label of"),
+        (lambda group, catalog: catalog.iloc[2:].reset_index(drop=True), "changed the row label of"),
         (lambda group, catalog: None, "must return a DataFrame, not NoneType"),
     ],
-    ids=["edit group", "edit catalog", "change", "drop column", "add column", "made up", "no frame"],
+    ids=[
+        "edit group",
+        "edit catalog",
+        "change",
+        "drop column",
+        "add column",
+        "made up",
+        "relabel group",
+        "relabel catalog",
+        "no frame",
+    ],
 )
 def test_constraint_that_breaks_a_rule_is_rejected(data_catalog, function, message):
     original = data_catalog.copy()
@@ -1549,11 +1561,11 @@ def test_constraint_cannot_repeat_a_file(data_catalog, has_instance_id):
     "function",
     [
         lambda group, catalog: group,
-        lambda group, catalog: group.iloc[::-1].reset_index(drop=True),
+        lambda group, catalog: group.iloc[::-1],
         lambda group, catalog: catalog.iloc[2:],
         lambda group, catalog: pd.concat([group.dropna(axis="columns", how="all"), catalog.iloc[2:]]),
     ],
-    ids=["keep", "reorder and relabel", "replace from catalog", "drop empty columns and add"],
+    ids=["keep", "reorder", "replace from catalog", "drop empty columns and add"],
 )
 def test_constraint_may_select_and_add_catalog_rows(data_catalog, function):
     data_catalog = data_catalog.assign(calendar=[None, None, "noleap", "noleap", "noleap"], empty=np.nan)

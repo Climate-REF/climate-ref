@@ -14,11 +14,14 @@ def file_columns(*frames: pd.DataFrame) -> list[str]:
     return [column for column in ("instance_id", "path") if all(column in frame for frame in frames)]
 
 
-def _row_values(frame: pd.DataFrame, columns: list[str]) -> list[_Row]:
-    """Make rows comparable across dtypes, with every missing value or column as None."""
+def _labelled_rows(frame: pd.DataFrame, columns: list[str]) -> list[tuple[Hashable, _Row]]:
+    """Pair row labels with values comparable across dtypes, with every missing value or column as None."""
     values = frame.reindex(columns=columns).astype(object)
     rows = values.where(values.notna(), None).itertuples(index=False, name=None)
-    return [tuple(value if isinstance(value, Hashable) else repr(value) for value in row) for row in rows]
+    return [
+        (label, tuple(value if isinstance(value, Hashable) else repr(value) for value in row))
+        for label, row in zip(frame.index, rows, strict=True)
+    ]
 
 
 def _unchanged(rows: pd.DataFrame, source: pd.DataFrame) -> bool:
@@ -50,15 +53,17 @@ def _matches_by_label(group: pd.DataFrame, data_catalog: pd.DataFrame, result: p
 
 
 def _explain(row: _Row, sources: list[_Row], columns: list[str], identity: list[str]) -> str:
-    """Say whether a row was edited or made up."""
+    """Say whether a row was relabelled, edited or made up."""
     values = dict(zip(columns, row))
-    label = ", ".join(str(values[column]) for column in identity) or str(row)
+    file = ", ".join(str(values[column]) for column in identity) or str(row)
+    if row in sources:
+        return f"changed the row label of {file}"
     for source in sources:
         original = dict(zip(columns, source))
         if identity and all(original[column] == values[column] for column in identity):
             changed = [column for column in columns if original[column] != values[column]]
-            return f"changed {changed} for {label}"
-    return f"returned a row that is not in the data catalog: {label}"
+            return f"changed {changed} for {file}"
+    return f"returned a row that is not in the data catalog: {file}"
 
 
 def _check_repeated_files(name: str, group: pd.DataFrame, result: pd.DataFrame) -> None:
@@ -79,9 +84,9 @@ def _check_sources(name: str, group: pd.DataFrame, data_catalog: pd.DataFrame, r
     if added:
         raise ConstraintRuleError(f"{name} added columns that are not in the data catalog: {added}")
 
-    group_rows = _row_values(group, columns)
+    group_rows = _labelled_rows(group, columns)
     known = set(group_rows)
-    returned = _row_values(result, columns)
+    returned = _labelled_rows(result, columns)
     new = [position for position, row in enumerate(returned) if row not in known]
     if not new:
         return
@@ -91,11 +96,12 @@ def _check_sources(name: str, group: pd.DataFrame, data_catalog: pd.DataFrame, r
     candidates = data_catalog
     for column in identity:
         candidates = candidates[candidates[column].isin(result[column].iloc[new])]
-    catalog_rows = _row_values(candidates, columns)
+    catalog_rows = _labelled_rows(candidates, columns)
     known.update(catalog_rows)
     for position in new:
         if returned[position] not in known:
-            reason = _explain(returned[position], [*group_rows, *catalog_rows], columns, identity)
+            sources = [row for _, row in [*group_rows, *catalog_rows]]
+            reason = _explain(returned[position][1], sources, columns, identity)
             raise ConstraintRuleError(f"{name} {reason}")
 
 
@@ -117,7 +123,7 @@ def check_rows(name: str, group: pd.DataFrame, data_catalog: pd.DataFrame, resul
     Raises
     ------
     ConstraintRuleError
-        If the constraint changed a value, added a column, made up a row or repeated a file
+        If the constraint changed a value or row label, added a column, made up a row or repeated a file
     """
     if not isinstance(result, pd.DataFrame):
         raise ConstraintRuleError(f"{name} must return a DataFrame, not {type(result).__name__}")

@@ -195,9 +195,9 @@ display_groups(groups)
 # | --- | --- | --- |
 # | Keep or drop rows | Yes | Yes |
 # | Add rows copied from `data_catalog` | No | Yes |
-# | Change the order or the row labels | No | Yes |
+# | Change the order | No | Yes |
 # | Repeat a file that is already selected | No | No |
-# | Change a value | No | No |
+# | Change a value or a row label | No | No |
 # | Add a column, or remove one that holds data | No | No |
 # | Make up a row | No | No |
 #
@@ -206,6 +206,7 @@ display_groups(groups)
 # REF checks these rules each time a constraint runs.
 # If one is broken it raises a `ConstraintRuleError` naming the constraint, the file and the columns.
 # During `ref solve`, that diagnostic is skipped and reported as failed, and the other diagnostics carry on.
+# Row labels (the DataFrame index) link a group to `data_catalog`, so do not call `reset_index` on the rows you return.
 # Editing `group` or `data_catalog` in place counts as changing a value if the edited rows are returned.
 #
 # A filter can only use columns that REF knows before it opens the files.

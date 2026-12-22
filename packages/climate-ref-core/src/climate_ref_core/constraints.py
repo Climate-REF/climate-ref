@@ -30,7 +30,7 @@ class GroupConstraint(Protocol):
     The group must satisfy all constraints to be processed.
 
     A constraint may keep rows, drop rows, or add rows copied from the data catalog.
-    It must not change a value, add a column, make up a row or repeat a file.
+    It must not change a value or row label, add a column, make up a row or repeat a file.
     The REF checks this each time a constraint runs and raises `ConstraintRuleError` if a rule is broken.
     """
 
@@ -99,7 +99,7 @@ def evaluate_constraint(
     Raises
     ------
     ConstraintRuleError
-        If the constraint changed a value, added a column, made up a row or repeated a file
+        If the constraint changed a value or row label, added a column, made up a row or repeated a file
     """
     # From pandas 3, editing a shallow copy in place leaves the original alone.
     inputs = group.copy(deep=False), data_catalog.copy(deep=False)
@@ -136,7 +136,7 @@ def apply_constraint(
     Raises
     ------
     ConstraintRuleError
-        If the constraint changed a value, added a column, made up a row or repeated a file
+        If the constraint changed a value or row label, added a column, made up a row or repeated a file
     """
     updated_group = evaluate_constraint(constraint, dataframe, data_catalog).remaining
     if updated_group.empty:

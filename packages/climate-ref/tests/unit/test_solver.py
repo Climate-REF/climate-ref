@@ -2236,6 +2236,42 @@ def test_solve_logs_diagnostics_skipped_during_solve(mocker, db_seeded, provider
     assert "Skipped 2 diagnostics: 1 with no matching data, 1 errored" in caplog.text
 
 
+@pytest.mark.parametrize("alternatives", [False, True], ids=["late group", "late alternative"])
+def test_failed_diagnostic_submits_no_executions(
+    db_seeded, provider, mock_diagnostic, mock_executor, alternatives
+):
+    class FailOnLastModel:
+        def apply(self, group, data_catalog):
+            if "B" in group["source_id"].tolist():
+                raise ValueError("constraint blew up")
+            return group
+
+    def requirement(*source_ids):
+        return DataRequirement(
+            source_type=SourceDatasetType.CMIP6,
+            filters=(FacetFilter({"source_id": source_ids}),),
+            group_by=("source_id",),
+            constraints=(FailOnLastModel(),),
+        )
+
+    mock_diagnostic.data_requirements = (
+        ((requirement("A"),), (requirement("B"),)) if alternatives else (requirement("A", "B"),)
+    )
+    catalog = pd.DataFrame({"source_id": ["A", "B"], "instance_id": ["a", "b"], "path": ["a.nc", "b.nc"]})
+    solver = ExecutionSolver(
+        provider_registry=ProviderRegistry(providers=[provider]),
+        data_catalog={SourceDatasetType.CMIP6: catalog},
+    )
+
+    outcome = solve_required_executions(
+        db_seeded, solver=solver, filters=SolveFilterOptions(diagnostic=[mock_diagnostic.slug])
+    )
+
+    assert outcome.failed_diagnostics == [mock_diagnostic.full_slug()]
+    assert mock_executor.return_value.run.call_count == 0
+    assert db_seeded.session.query(ExecutionGroup).count() == 0
+
+
 def test_solve_reports_outcomes_of_submitted_executions(
     db_seeded, mock_metric_execution, mock_executor, caplog
 ):

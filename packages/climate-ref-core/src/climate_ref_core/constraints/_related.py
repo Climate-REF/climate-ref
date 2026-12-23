@@ -83,7 +83,10 @@ class AddSupplementaryDataset(ExplainingConstraint):
                         supplementaries[facets].drop_duplicates().itertuples(index=False, name=None),
                         key=lambda values: [member_sort_key(value) for value in values],
                     )
-                    select |= (supplementaries[facets] == first_supplementary_dataset).all(axis="columns")
+                    # Unlike ==, isin matches missing values with each other.
+                    chosen = {facet: [value] for facet, value in zip(facets, first_supplementary_dataset)}
+                    matches = supplementaries[facets].isin(chosen).all(axis="columns")
+                    select[supplementaries.index[matches]] = True
 
             supplementary_group = supplementary_group[select]
             # Restore the original index so downstream concatenation is consistent

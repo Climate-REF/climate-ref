@@ -309,3 +309,56 @@ def test_time_bounds_explain_rejected_variable_while_other_data_matches():
     assert early.reason.code == "early_end"
     assert early.reason.details == {"required": {"year": 2003}, "actual": "2002-12-31 00:00:00"}
     assert match.datasets[CMIP6].datasets.variable_id.tolist() == ["tas", "areacella"]
+
+
+class Failing:
+    def apply(self, group, data_catalog):
+        raise RuntimeError("bad constraint")
+
+
+@pytest.mark.parametrize("obs", [frame("B"), None], ids=["source present", "source missing"])
+def test_every_requirement_before_a_missing_source_is_reported(obs):
+    frames = {CMIP6: frame("A", "B"), CMIP7: frame("C")} | ({} if obs is None else {OBS: obs})
+    diag = diagnostic(
+        requirement(CMIP6, Legacy(reject="A"), filters=(FacetFilter({"source_id": "A"}),)),
+        requirement(CMIP7, Legacy(reject="C")),
+        requirement(OBS),
+    )
+
+    outcomes = collect(frames, diag)
+
+    assert [(type(outcome), outcome.source) for outcome in outcomes] == [
+        (Rejection, CMIP6),
+        (Rejection, CMIP7),
+        *([(NoGroups, OBS)] if obs is None else []),
+    ]
+
+
+def test_later_constraint_error_is_raised_when_an_earlier_requirement_is_empty():
+    diag = diagnostic(requirement(CMIP6, Legacy(reject="A")), requirement(CMIP7, Failing()))
+    with pytest.raises(RuntimeError, match="bad constraint"):
+        collect({CMIP6: frame("A"), CMIP7: frame("B")}, diag)
+
+
+def test_evaluate_first_runs_every_constraint_before_yielding():
+    first, second = Legacy(), Legacy()
+    diag = diagnostic((requirement(CMIP6, first), requirement(CMIP7, second)), (requirement(CMIP7, second),))
+    frames = {CMIP6: frame("A", "B"), CMIP7: frame("C", "D")}
+
+    outcomes = discover(frames, diag, evaluate_first=True)
+    next(outcomes)
+
+    assert first.calls == ["A", "B"]
+    assert second.calls == ["C", "D", "C", "D"]
+    assert sum(1 for _ in outcomes) == 5
+
+
+def test_evaluate_first_builds_combinations_on_demand(monkeypatch):
+    built = []
+    monkeypatch.setattr("climate_ref_core.solver.Match", lambda *args: built.append(args) or args)
+    names = [f"M{number}" for number in range(20)]
+    diag = diagnostic(requirement(CMIP6), requirement(CMIP7))
+
+    next(discover({CMIP6: frame(*names), CMIP7: frame(*names)}, diag, evaluate_first=True))
+
+    assert len(built) == 1

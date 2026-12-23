@@ -12,8 +12,8 @@ from climate_ref_core.constraints import (
     ConstraintFailure,
     ConstraintResult,
     GroupConstraint,
-    evaluate_constraint,
 )
+from climate_ref_core.constraints._base import evaluate_constraint
 from climate_ref_core.diagnostics import DataRequirement, Diagnostic
 from climate_ref_core.matching import as_frame, catalog_for_requirement
 from climate_ref_core.source_types import Selector, SourceDatasetType

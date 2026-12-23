@@ -2,9 +2,6 @@
 Dataset selection constraints.
 
 A constraint checks or changes the group of datasets selected for a potential execution.
-
-Only the names in ``__all__`` are public.
-The other modules in this package are internal and may change without notice.
 """
 
 from climate_ref_core.constraints._base import (

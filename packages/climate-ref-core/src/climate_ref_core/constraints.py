@@ -7,6 +7,7 @@ from abc import ABC, abstractmethod
 from collections import defaultdict
 from collections.abc import Mapping
 from functools import total_ordering
+from itertools import accumulate
 from typing import Literal, Protocol, Self, runtime_checkable
 
 import numpy as np
@@ -525,20 +526,22 @@ def _time_failures(
 
     ordered = series.sort_values("start_time", kind="stable")
     starts, ends = ordered["start_time"], ordered["end_time"]
+    # One file can span later ones, so measure from the latest end so far.
     try:
-        gaps = starts.values[1:] - ends.values[:-1]  # type: ignore[operator]
+        covered = pd.Series(list(accumulate(ends, max)))
+        gaps = starts.values[1:] - covered.values[:-1]  # type: ignore[operator]
     except TypeError:
         # Preserve the date-only comparison for cftime objects without calendar metadata.
-        next_starts = pd.to_datetime(starts.astype(str)).values[1:]
-        previous_ends = pd.to_datetime(ends.astype(str)).values[:-1]
-        gaps = next_starts - previous_ends  # type: ignore[operator]
+        starts, ends = (pd.to_datetime(dates.astype(str)) for dates in (starts, ends))
+        covered = ends.cummax()
+        gaps = starts.values[1:] - covered.values[:-1]  # type: ignore[operator]
     for i in np.flatnonzero(gaps > _MAX_GAP):
         failures.append(
             ConstraintFailure(
                 "time_gap",
                 selector,
                 {
-                    "previous_end": str(ends.iloc[i]),
+                    "previous_end": str(covered.iloc[i]),
                     "next_start": str(starts.iloc[i + 1]),
                     "max_gap_days": _MAX_GAP.days,
                 },
@@ -561,6 +564,9 @@ class RequireOverlappingTimerange(ExplainingConstraint):
             return ConstraintResult(group)
 
         series = dated.groupby(list(self.group_by), observed=True)
+        if not series.ngroups:
+            missing = ConstraintFailure("missing_group_keys", details={"group_by": self.group_by})
+            return ConstraintResult(group.iloc[:0], (missing,))
         starts = series["start_time"].min()
         ends = series["end_time"].max()
         try:

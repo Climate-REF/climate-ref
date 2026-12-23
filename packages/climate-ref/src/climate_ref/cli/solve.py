@@ -59,7 +59,10 @@ def solve(  # noqa: PLR0913
     ctx: typer.Context,
     dry_run: Annotated[
         bool,
-        typer.Option(help="Do not execute any diagnostics"),
+        typer.Option(
+            help="Show what would run without executing any diagnostics. "
+            "This may still finalise datasets, which opens their files and saves metadata to the database."
+        ),
     ] = False,
     execute: Annotated[
         bool,

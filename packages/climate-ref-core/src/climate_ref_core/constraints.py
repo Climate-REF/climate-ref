@@ -194,6 +194,8 @@ class RequireFacets(ExplainingConstraint):
     For example, if there are multiple models and variables in the selection,
     `group_by` can be used to make sure that only those models are selected that
     provide all required variables.
+
+    Datasets with a missing value in `group_by` form a group of their own.
     """
 
     def apply_with_reasons(self, group: pd.DataFrame, data_catalog: pd.DataFrame) -> ConstraintResult:
@@ -202,7 +204,9 @@ class RequireFacets(ExplainingConstraint):
         rows = group if group.index.is_unique else group.reset_index(drop=True)
         select = None
         reasons = []
-        groups = rows.groupby(list(self.group_by), observed=True) if self.group_by else [((), rows)]
+        groups = (
+            rows.groupby(list(self.group_by), observed=True, dropna=False) if self.group_by else [((), rows)]
+        )
         for key, subgroup in groups:
             available = subgroup[self.dimension].values
             missing = tuple(value for value in self.required_facets if value not in available)

@@ -9,9 +9,12 @@ import pandas as pd
 import pytest
 from pandas.testing import assert_frame_equal
 
+from climate_ref_core import constraints
 from climate_ref_core.constraints import (
     AddParentDataset,
     AddSupplementaryDataset,
+    ConstraintFailure,
+    ExplainingConstraint,
     GroupConstraint,
     IgnoreFacets,
     PartialDateTime,
@@ -2033,3 +2036,104 @@ def test_overlap_without_grouping_values_does_not_report_dates():
     (reason,) = result.reasons
     assert reason.code == "missing_group_keys"
     assert reason.details == {"group_by": ("source_id",)}
+
+
+def test_every_public_constraint_explains_its_rejections():
+    public = [getattr(constraints, name) for name in constraints.__all__]
+    built_in = [
+        item
+        for item in public
+        if hasattr(item, "apply") and item not in (GroupConstraint, ExplainingConstraint)
+    ]
+    assert built_in
+    for constraint_type in built_in:
+        assert issubclass(constraint_type, ExplainingConstraint)
+        assert constraint_type.apply is ExplainingConstraint.apply
+
+
+def test_ignored_facets_are_reported_once_per_combination():
+    rows = pd.DataFrame({"source_id": ["A", "A", "B", "C"], "variable_id": ["tas", "tas", "tas", "pr"]})
+    constraint = IgnoreFacets({"source_id": ("A", "B", "C"), "variable_id": "tas"})
+
+    result = constraint.apply_with_reasons(rows, rows)
+
+    assert_frame_equal(result.remaining, rows.iloc[[3]])
+    assert result.reasons == (
+        ConstraintFailure("ignored_facets", (("source_id", "A"), ("variable_id", "tas"))),
+        ConstraintFailure("ignored_facets", (("source_id", "B"), ("variable_id", "tas"))),
+    )
+
+
+@pytest.mark.parametrize(
+    "constraint, dimension, values, kept, dropped",
+    [
+        (
+            SelectFirstMember(),
+            "member_id",
+            ["r10i1p1f1", "r1i1p1f1", "r2i1p1f1", "r2i1p1f1"],
+            "r1i1p1f1",
+            ("r2i1p1f1", "r10i1p1f1"),
+        ),
+        (
+            SelectPreferredFacet("variable_id", ("tos", "thetao", "ts"), group_by="source_id"),
+            "variable_id",
+            ["ts", "tos", "thetao", "thetao"],
+            "tos",
+            ("thetao", "ts"),
+        ),
+        (SelectSingleGrid("source_id"), "grid_label", ["gr1", "gn", "gr", "gr"], "gn", ("gr", "gr1")),
+    ],
+    ids=["member", "preferred facet", "grid"],
+)
+def test_choices_between_values_are_reported(constraint, dimension, values, kept, dropped):
+    # Rows can share a label after a constraint adds files.
+    rows = pd.DataFrame({"source_id": ["A"] * 4 + ["B"], dimension: [*values, values[0]]}, index=[7] * 5)
+
+    result = constraint.apply_with_reasons(rows, rows)
+
+    assert_frame_equal(result.remaining, rows.iloc[[1, 4]])
+    assert result.reasons == (
+        ConstraintFailure(
+            "not_preferred",
+            (("source_id", "A"),),
+            {"dimension": dimension, "selected": kept, "dropped": dropped},
+        ),
+    )
+
+
+def test_first_member_reports_rows_without_a_model():
+    rows = pd.DataFrame({"source_id": ["A", None], "member_id": ["r1i1p1f1", "r1i1p1f1"]})
+
+    result = SelectFirstMember().apply_with_reasons(rows, rows)
+
+    assert_frame_equal(result.remaining, rows.iloc[[0]])
+    assert result.reasons == (ConstraintFailure("missing_group_keys", details={"group_by": ("source_id",)}),)
+
+
+def test_missing_parents_are_reported():
+    catalog = pd.DataFrame(
+        {
+            "source_id": ["A", "B", "C", "A"],
+            "experiment_id": ["abrupt-4xCO2"] * 3 + ["piControl"],
+            "parent_source_id": ["A", "B", None, None],
+            "parent_experiment_id": ["piControl", "piControl", None, None],
+            "version": "v1",
+        }
+    )
+    constraint = AddParentDataset({"source_id": "parent_source_id", "experiment_id": "parent_experiment_id"})
+
+    result = constraint.apply_with_reasons(catalog.iloc[:3], catalog)
+
+    assert_frame_equal(result.remaining, catalog.iloc[[0, 3]])
+    assert result.reasons == (
+        ConstraintFailure(
+            "missing_parent_facets",
+            (("source_id", "C"), ("experiment_id", "abrupt-4xCO2")),
+            {"missing": ("parent_experiment_id", "parent_source_id")},
+        ),
+        ConstraintFailure(
+            "missing_parent",
+            (("source_id", "B"), ("experiment_id", "abrupt-4xCO2")),
+            {"parent": {"source_id": "B", "experiment_id": "piControl"}},
+        ),
+    )

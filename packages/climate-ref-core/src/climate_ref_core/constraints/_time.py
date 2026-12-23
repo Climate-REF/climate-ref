@@ -8,6 +8,7 @@ import pandas as pd
 from attrs import frozen
 
 from climate_ref_core.constraints._base import ConstraintFailure, ConstraintResult, ExplainingConstraint
+from climate_ref_core.constraints._helpers import drop_rows, with_unique_labels
 from climate_ref_core.source_types import Selector
 
 
@@ -124,25 +125,19 @@ def _check_timeranges(
     start: PartialDateTime | None = None,
     end: PartialDateTime | None = None,
 ) -> ConstraintResult:
-    # Labels can repeat after adding supplementary files. Keep the caller's original labels.
-    rows = group if group.index.is_unique else group.reset_index(drop=True)
-    dated = rows.dropna(subset=["start_time", "end_time"])
+    dated = with_unique_labels(group).dropna(subset=["start_time", "end_time"])
     columns = ["start_time", "end_time"]
     if "calendar" in dated:
         columns.append("calendar")
-    select = None
+    dropped = []
     reasons = []
     for key, series in dated.groupby(list(group_by), observed=True)[columns]:
         selector = tuple(zip(group_by, map(str, key), strict=True))
         failures = _time_failures(series, selector, start, end)
         if failures:
             reasons.extend(failures)
-            if select is None:
-                select = pd.Series(True, index=rows.index)
-            select.loc[series.index] = False
-
-    remaining = group if select is None else group.iloc[select.to_numpy()]
-    return ConstraintResult(remaining, tuple(reasons))
+            dropped.append(series.index)
+    return drop_rows(group, dropped, reasons)
 
 
 def _time_failures(

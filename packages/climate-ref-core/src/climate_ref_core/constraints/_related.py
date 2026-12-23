@@ -6,17 +6,21 @@ from typing import Self
 
 import pandas as pd
 from attrs import frozen
-from loguru import logger
 
+from climate_ref_core.constraints._base import ConstraintFailure, ConstraintResult, ExplainingConstraint
 from climate_ref_core.constraints._helpers import member_sort_key
 from climate_ref_core.constraints._rules import file_columns
 from climate_ref_core.datasets import SourceDatasetType, select_latest_version
+from climate_ref_core.source_types import Selector
 
 
 @frozen
-class AddSupplementaryDataset:
+class AddSupplementaryDataset(ExplainingConstraint):
     """
     Include e.g. a cell measure or ancillary variable in the selection.
+
+    This never drops a dataset, so it gives no reasons.
+    Follow it with `RequireFacets` to reject a group that has no supplementary dataset.
     """
 
     supplementary_facets: Mapping[str, str | tuple[str, ...]]
@@ -34,11 +38,7 @@ class AddSupplementaryDataset:
     Select only the best matching datasets based on similarity with these facets.
     """
 
-    def apply(
-        self,
-        group: pd.DataFrame,
-        data_catalog: pd.DataFrame,
-    ) -> pd.DataFrame:
+    def apply_with_reasons(self, group: pd.DataFrame, data_catalog: pd.DataFrame) -> ConstraintResult:
         """
         Add a supplementary dataset to the group.
         """
@@ -96,13 +96,15 @@ class AddSupplementaryDataset:
             ]
 
         if supplementary_group.empty:
-            return group
+            return ConstraintResult(group)
         # Drop all-NA columns before concat as the default behaviour will change in pandas 3
-        return pd.concat(
-            [
-                group.dropna(axis="columns", how="all"),
-                supplementary_group.dropna(axis="columns", how="all"),
-            ]
+        return ConstraintResult(
+            pd.concat(
+                [
+                    group.dropna(axis="columns", how="all"),
+                    supplementary_group.dropna(axis="columns", how="all"),
+                ]
+            )
         )
 
     @classmethod
@@ -168,7 +170,7 @@ class AddSupplementaryDataset:
 
 
 @frozen
-class AddParentDataset:
+class AddParentDataset(ExplainingConstraint):
     """
     Include a dataset's parent in the selection.
     """
@@ -178,41 +180,48 @@ class AddParentDataset:
     Mapping from child to parent facets.
     """
 
-    def apply(self, group: pd.DataFrame, data_catalog: pd.DataFrame) -> pd.DataFrame:
-        """
-        Include a dataset's parent in the selection.
-
-        """
+    def apply_with_reasons(self, group: pd.DataFrame, data_catalog: pd.DataFrame) -> ConstraintResult:
+        """Report datasets that do not name a parent, or whose parent is not in the data catalog."""
         all_parent_facets = sorted({*self.parent_facet_map.keys(), *self.parent_facet_map.values()})
 
         # Remove datasets that do not have all parent facets set.
-        valid_group = group[all_parent_facets].dropna(axis="index")
+        facets = group[all_parent_facets]
+        valid_group = facets.dropna(axis="index")
+        reasons = [
+            ConstraintFailure(
+                "missing_parent_facets",
+                self._child_selector(child),
+                {"missing": tuple(child.index[child.isna()])},
+            )
+            for _, child in facets[facets.isna().any(axis="columns")].drop_duplicates().iterrows()
+        ]
 
         # Add the parent datasets from the data catalog.
         select = pd.Series(False, index=data_catalog.index)
         select.loc[valid_group.index] = True
         for _, child_dataset in valid_group.groupby(all_parent_facets):
-            child_facets = {facet: child_dataset[facet].unique().tolist() for facet in all_parent_facets}
-            parent_facets = {
-                parent_facet: child_facets[child_facet]
-                for parent_facet, child_facet in self.parent_facet_map.items()
-            }
+            child = child_dataset.iloc[0]
+            parent = {facet: child[column] for facet, column in self.parent_facet_map.items()}
             parent_dataset = data_catalog[
-                data_catalog[list(parent_facets)].isin(parent_facets).all(axis="columns")
+                (data_catalog[list(parent)] == pd.Series(parent)).all(axis="columns")
             ]
             if parent_dataset.empty:
                 # Drop the child dataset if no parent dataset is found.
-                logger.debug(
-                    f"Constraint {self} not satisfied because no parent dataset found for "
-                    f"{', '.join(f'{k}={v}' for k, v in child_facets.items())}"
-                )
+                details: dict[str, object] = {
+                    "parent": {facet: str(value) for facet, value in parent.items()}
+                }
+                reasons.append(ConstraintFailure("missing_parent", self._child_selector(child), details))
                 select.loc[child_dataset.index] = False
             else:
                 # Add the latest version of the dataset to the selection.
                 parent_dataset = select_latest_version(parent_dataset)
                 select.loc[parent_dataset.index] = True
 
-        return data_catalog[select]
+        return ConstraintResult(data_catalog[select], tuple(reasons))
+
+    def _child_selector(self, child: pd.Series) -> Selector:
+        """Identify a child dataset by its own facets, leaving out any without a value."""
+        return tuple((facet, str(child[facet])) for facet in self.parent_facet_map if pd.notna(child[facet]))
 
     @classmethod
     def from_defaults(

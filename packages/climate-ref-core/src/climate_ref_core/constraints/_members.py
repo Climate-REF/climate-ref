@@ -3,11 +3,19 @@
 import pandas as pd
 from attrs import field, frozen
 
-from climate_ref_core.constraints._helpers import member_sort_key, to_tuple
+from climate_ref_core.constraints._base import ConstraintFailure, ConstraintResult, ExplainingConstraint
+from climate_ref_core.constraints._helpers import (
+    drop_rows,
+    iter_subgroups,
+    member_sort_key,
+    not_preferred,
+    to_tuple,
+    with_unique_labels,
+)
 
 
 @frozen
-class SelectFirstMember:
+class SelectFirstMember(ExplainingConstraint):
     """
     Keep a single ensemble member per group.
 
@@ -27,20 +35,26 @@ class SelectFirstMember:
     group_by: tuple[str, ...] = field(converter=to_tuple, default=("source_id",))
     """The facets defining each model within which a single member is kept."""
 
-    def apply(self, group: pd.DataFrame, data_catalog: pd.DataFrame) -> pd.DataFrame:
-        """
-        Keep only the first ensemble member within each group.
-        """
+    def apply_with_reasons(self, group: pd.DataFrame, data_catalog: pd.DataFrame) -> ConstraintResult:
+        """Report the other members, and any rows without a value for every facet in ``group_by``."""
         if group.empty or self.member_facet not in group.columns:
-            return group
+            return ConstraintResult(group)
 
-        keep = pd.Series(False, index=group.index)
-        for _, subgroup in group.groupby(list(self.group_by)):
-            members = subgroup[self.member_facet].dropna().unique()
-            if len(members) == 0:
+        rows = with_unique_labels(group)
+        dropped = []
+        reasons = []
+        ungrouped = rows[list(self.group_by)].isna().any(axis="columns")
+        if ungrouped.any():
+            dropped.append(rows.index[ungrouped])
+            reasons.append(ConstraintFailure("missing_group_keys", details={"group_by": self.group_by}))
+        for selector, subgroup in iter_subgroups(rows, self.group_by):
+            members = subgroup[self.member_facet]
+            if members.isna().all():
                 # No member information to select on; keep the subgroup unchanged.
-                keep.loc[subgroup.index] = True
                 continue
-            first = min(members, key=member_sort_key)
-            keep.loc[subgroup.index[subgroup[self.member_facet] == first]] = True
-        return group[keep]
+            first = min(members.dropna().unique(), key=member_sort_key)
+            others = members[members != first]
+            if not others.empty:
+                dropped.append(others.index)
+                reasons.append(not_preferred(selector, self.member_facet, first, others))
+        return drop_rows(group, dropped, reasons)

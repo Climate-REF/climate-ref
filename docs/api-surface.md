@@ -114,20 +114,28 @@ New code should use the methods above.
 
 ## `climate_ref_core.constraints` (Stable)
 
-| Symbol                        | Kind          | Description                                 |
-| ----------------------------- | ------------- | ------------------------------------------- |
-| `GroupConstraint`             | Protocol      | Interface for dataset grouping constraints  |
-| `RequireFacets`               | Class (attrs) | Require specific facet values               |
-| `IgnoreFacets`                | Class (attrs) | Exclude datasets matching facets            |
-| `AddSupplementaryDataset`     | Class (attrs) | Attach supplementary data to groups         |
-| `RequireTimerange`            | Class (attrs) | Require a minimum time range                |
-| `RequireContiguousTimerange`  | Class (attrs) | Require contiguous time coverage            |
-| `RequireOverlappingTimerange` | Class (attrs) | Require overlapping time ranges             |
-| `AddParentDataset`            | Class (attrs) | Add each dataset's parent experiment data   |
-| `SelectFirstMember`           | Class (attrs) | Keep one ensemble member per group          |
-| `SelectPreferredFacet`        | Class (attrs) | Keep the most preferred of several values   |
-| `PartialDateTime`             | Class         | Partial datetime for time range constraints |
-| `apply_constraint`            | Function      | Apply a constraint to grouped data          |
+Import these names from `climate_ref_core.constraints`. Its submodules are internal.
+
+| Symbol                        | Kind          | Description                                        |
+| ----------------------------- | ------------- | -------------------------------------------------- |
+| `GroupConstraint`             | Protocol      | Interface for dataset grouping constraints         |
+| `ExplainingConstraint`        | ABC           | Base class for constraints that explain rejections |
+| `ConstraintResult`            | Class (attrs) | Surviving rows and the reasons for any rejections  |
+| `ConstraintFailure`           | Class (attrs) | Why a constraint rejected one subgroup             |
+| `RequireFacets`               | Class (attrs) | Require specific facet values                      |
+| `IgnoreFacets`                | Class (attrs) | Exclude datasets matching facets                   |
+| `AddSupplementaryDataset`     | Class (attrs) | Attach supplementary data to groups                |
+| `RequireTimerange`            | Class (attrs) | Require a minimum time range                       |
+| `RequireContiguousTimerange`  | Class (attrs) | Require contiguous time coverage                   |
+| `RequireOverlappingTimerange` | Class (attrs) | Require overlapping time ranges                    |
+| `AddParentDataset`            | Class (attrs) | Add each dataset's parent experiment data          |
+| `SelectFirstMember`           | Class (attrs) | Keep one ensemble member per group                 |
+| `SelectPreferredFacet`        | Class (attrs) | Keep the most preferred of several values          |
+| `SelectSingleGrid`            | Class (attrs) | Keep one grid per variable                         |
+| `GridPreference`              | Protocol      | Interface for choosing one of several grids        |
+| `PreferNativeGrid`            | Class (attrs) | Prefer the native grid, then the finest            |
+| `PartialDateTime`             | Class         | Partial datetime for time range constraints        |
+| `apply_constraint`            | Function      | Apply a constraint to grouped data                 |
 
 ---
 

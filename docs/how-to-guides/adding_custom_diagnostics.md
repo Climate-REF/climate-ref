@@ -374,7 +374,7 @@ Each alternative in the diagnostic's requirements is numbered from zero.
 Only the groups reached by the iterator have been checked.
 Discovery does not run the diagnostic or check execution history.
 
-### Understanding a time rejection
+### Understanding a rejection
 
 For example, if one member has a gap between files, `event.selector` identifies the
 diagnostic group and `event.reason.selector` identifies the affected time series.
@@ -382,13 +382,25 @@ Use `event.reason.code` to interpret `event.reason.details`.
 
 | Code | What happened |
 | --- | --- |
+| `missing_facets` | The rows did not have `all` or `any` (the `operator`) of the required values. `missing` lists the absent ones. |
+| `ignored_facets` | `IgnoreFacets` dropped the rows whose facets are in the selector. |
+| `not_preferred` | Several values of `dimension` were available. The constraint kept `selected` and removed those in `dropped`. |
+| `missing_parent_facets` | The dataset did not say what its parent is. `missing` lists the empty facets. |
+| `missing_parent` | The data catalog did not contain the dataset described by `parent`. |
 | `late_start` or `early_end` | Compare the `actual` date with the `required` fields. A requirement for a year alone compares only the year. |
 | `time_gap` | The interval from `previous_end` to `next_start` exceeded `max_gap_days` (45 days). |
 | `mixed_calendars` | The series declared multiple `calendars`, so REF skipped the bounds and continuity checks. |
 | `no_overlap` | Across the series, `latest_start` was on or after `earliest_end`. The entire group failed. |
-| `missing_group_keys` | No row had a value for every facet in `group_by`, so REF could not compare the series. The entire group failed. |
+| `missing_group_keys` | Rows had no value for a facet in `group_by`. `SelectFirstMember` drops only those rows. `RequireOverlappingTimerange` rejects the entire group when no row can be grouped. |
+| `filtered_out` | Reading the files showed that none matched the diagnostic's filters. |
+| `constraint_not_satisfied` | The constraint returned no rows and gave no reason. |
 
-One series can miss both bounds or have several gaps. Each produces a separate
+A rejection does not always mean that something is wrong.
+`IgnoreFacets` and the `Select` constraints report the rows they dropped even if the group still matches.
+`AddSupplementaryDataset` never drops rows, so it reports nothing when it finds no supplementary dataset.
+Follow it with `RequireFacets` if the diagnostic needs one.
+
+For the time constraints, one series can miss both bounds or have several gaps. Each produces a separate
 rejection, so use `event.remaining` to count surviving rows.
 Gaps are only checked once the bounds pass, so a series that misses a bound may also have gaps.
 The bounds and continuity
@@ -399,7 +411,7 @@ checks skip rows without both dates, such as fixed cell areas.
 A constraint can keep, drop or add rows, but it cannot change them.
 See the [rules for filters and constraints](dataset-selection.py) before you write one.
 
-Existing constraints can keep their `apply(group, data_catalog)` method.
+Your own constraints can keep their `apply(group, data_catalog)` method.
 If it returns an empty frame, discovery reports `constraint_not_satisfied`.
 To add detail, inherit from `ExplainingConstraint` and move the operation to
 `apply_with_reasons(group, data_catalog)`. Return a `ConstraintResult` with the surviving

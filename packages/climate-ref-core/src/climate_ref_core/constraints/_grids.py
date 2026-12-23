@@ -6,7 +6,14 @@ from typing import Protocol, runtime_checkable
 import pandas as pd
 from attrs import field, frozen
 
-from climate_ref_core.constraints._helpers import to_tuple
+from climate_ref_core.constraints._base import ConstraintResult, ExplainingConstraint
+from climate_ref_core.constraints._helpers import (
+    drop_rows,
+    iter_subgroups,
+    not_preferred,
+    to_tuple,
+    with_unique_labels,
+)
 
 _RESOLUTION_KM_RE = re.compile(r"\s*([0-9.]+)\s*km\s*")
 
@@ -74,7 +81,7 @@ class PreferNativeGrid:
 
 
 @frozen
-class SelectSingleGrid:
+class SelectSingleGrid(ExplainingConstraint):
     """
     Keep a single grid per variable within each group.
 
@@ -91,19 +98,19 @@ class SelectSingleGrid:
     preference: GridPreference = field(factory=PreferNativeGrid)
     """The rule that chooses which grid to keep."""
 
-    def apply(self, group: pd.DataFrame, data_catalog: pd.DataFrame) -> pd.DataFrame:
-        """
-        Keep only the preferred grid within each group.
-        """
+    def apply_with_reasons(self, group: pd.DataFrame, data_catalog: pd.DataFrame) -> ConstraintResult:
+        """Report the grids dropped from each group."""
         if group.empty or "grid_label" not in group.columns:
-            return group
+            return ConstraintResult(group)
 
-        keep = pd.Series(False, index=group.index)
-        for _, subgroup in group.groupby(list(self.group_by), dropna=False):
+        dropped = []
+        reasons = []
+        for selector, subgroup in iter_subgroups(with_unique_labels(group), self.group_by, dropna=False):
             grids = subgroup.dropna(subset=["grid_label"]).drop_duplicates("grid_label")
             if len(grids) <= 1:
-                keep.loc[subgroup.index] = True
                 continue
             preferred = self.preference.choose(grids, data_catalog)
-            keep.loc[subgroup.index[subgroup["grid_label"] == preferred]] = True
-        return group[keep]
+            others = subgroup.loc[subgroup["grid_label"] != preferred, "grid_label"]
+            dropped.append(others.index)
+            reasons.append(not_preferred(selector, "grid_label", preferred, others))
+        return drop_rows(group, dropped, reasons)

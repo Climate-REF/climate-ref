@@ -4,10 +4,16 @@ from typing import Literal
 
 import pandas as pd
 from attrs import field, frozen
-from loguru import logger
 
 from climate_ref_core.constraints._base import ConstraintFailure, ConstraintResult, ExplainingConstraint
-from climate_ref_core.constraints._helpers import to_tuple, to_tuple_dict
+from climate_ref_core.constraints._helpers import (
+    drop_rows,
+    iter_subgroups,
+    not_preferred,
+    to_tuple,
+    to_tuple_dict,
+    with_unique_labels,
+)
 
 
 @frozen
@@ -41,20 +47,14 @@ class RequireFacets(ExplainingConstraint):
 
     def apply_with_reasons(self, group: pd.DataFrame, data_catalog: pd.DataFrame) -> ConstraintResult:
         """Report missing facet values even when other subgroups survive."""
-        # A subgroup can share row labels with another after a constraint adds files.
-        rows = group if group.index.is_unique else group.reset_index(drop=True)
-        select = None
+        dropped = []
         reasons = []
-        groups = (
-            rows.groupby(list(self.group_by), observed=True, dropna=False) if self.group_by else [((), rows)]
-        )
-        for key, subgroup in groups:
+        for selector, subgroup in iter_subgroups(with_unique_labels(group), self.group_by, dropna=False):
             available = subgroup[self.dimension].values
             missing = tuple(value for value in self.required_facets if value not in available)
             satisfied = not missing if self.operator == "all" else len(missing) < len(self.required_facets)
             if satisfied:
                 continue
-            selector = tuple(zip(self.group_by or (), map(str, key), strict=True))
             reasons.append(
                 ConstraintFailure(
                     "missing_facets",
@@ -62,14 +62,12 @@ class RequireFacets(ExplainingConstraint):
                     {"dimension": self.dimension, "operator": self.operator, "missing": missing},
                 )
             )
-            if select is None:
-                select = pd.Series(True, index=rows.index)
-            select.loc[subgroup.index] = False
-        return ConstraintResult(group if select is None else group.iloc[select.to_numpy()], tuple(reasons))
+            dropped.append(subgroup.index)
+        return drop_rows(group, dropped, reasons)
 
 
 @frozen
-class IgnoreFacets:
+class IgnoreFacets(ExplainingConstraint):
     """
     A constraint that ignores certain facet values.
 
@@ -79,18 +77,19 @@ class IgnoreFacets:
     facets: dict[str, str | tuple[str, ...]] = field(converter=to_tuple_dict)
     """The facet values to ignore."""
 
-    def apply(self, group: pd.DataFrame, data_catalog: pd.DataFrame) -> pd.DataFrame:
-        """
-        Filter out datasets with the ignored facets.
-        """
-        mask = group[list(self.facets)].isin(self.facets).all(axis="columns")
-        if mask.any():
-            logger.debug(f"Ignoring files {', '.join(group.loc[mask, 'path'])} becauseof {self}")
-        return group[~mask]
+    def apply_with_reasons(self, group: pd.DataFrame, data_catalog: pd.DataFrame) -> ConstraintResult:
+        """Report each ignored combination of facet values."""
+        facets = group[list(self.facets)]
+        mask = facets.isin(self.facets).all(axis="columns")
+        reasons = tuple(
+            ConstraintFailure("ignored_facets", tuple(zip(self.facets, map(str, values), strict=True)))
+            for values in facets[mask].drop_duplicates().itertuples(index=False, name=None)
+        )
+        return ConstraintResult(group[~mask], reasons)
 
 
 @frozen
-class SelectPreferredFacet:
+class SelectPreferredFacet(ExplainingConstraint):
     """
     Keep only the most preferred of several interchangeable facet values.
 
@@ -115,25 +114,20 @@ class SelectPreferredFacet:
     By default the choice is made once for the whole group.
     """
 
-    def apply(self, group: pd.DataFrame, data_catalog: pd.DataFrame) -> pd.DataFrame:
-        """
-        Drop the datasets of the less preferred values.
-        """
+    def apply_with_reasons(self, group: pd.DataFrame, data_catalog: pd.DataFrame) -> ConstraintResult:
+        """Report the less preferred values dropped from each subgroup."""
         if group.empty or self.dimension not in group.columns:
-            return group
+            return ConstraintResult(group)
 
-        keep = pd.Series(True, index=group.index)
-        subgroups = [group] if not self.group_by else (g for _, g in group.groupby(list(self.group_by)))
-        for subgroup in subgroups:
+        dropped = []
+        reasons = []
+        for selector, subgroup in iter_subgroups(with_unique_labels(group), self.group_by):
             values = subgroup[self.dimension]
             chosen = next((value for value in self.preference if (values == value).any()), None)
             if chosen is None:
                 continue
-            dropped = values.isin(self.preference) & (values != chosen)
-            if dropped.any():
-                logger.debug(
-                    f"Using {self.dimension}={chosen!r} and dropping {sorted(set(values[dropped]))} "
-                    f"because of {self}"
-                )
-            keep.loc[subgroup.index[dropped]] = False
-        return group[keep]
+            others = values[values.isin(self.preference) & (values != chosen)]
+            if not others.empty:
+                dropped.append(others.index)
+                reasons.append(not_preferred(selector, self.dimension, chosen, others))
+        return drop_rows(group, dropped, reasons)

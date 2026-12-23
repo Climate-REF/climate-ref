@@ -67,6 +67,7 @@ The fields depend on the source, so only these are fixed:
 
 A missing value is written as `null`.
 `Catalog.save` keeps the rows in their original order and never writes a `path`.
+It also leaves out `dataset_id` and `file_id`, because database IDs differ between databases.
 
 ## Dates
 

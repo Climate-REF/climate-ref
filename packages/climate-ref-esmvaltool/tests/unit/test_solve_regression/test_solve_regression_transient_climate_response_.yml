@@ -427,16 +427,12 @@ cmip7_g110_UKESM1-3-LL_r1i1p1f1:
   - CMIP7.CMIP.UKNCSP.UKESM1-3-LL.esm-piControl.r1i1p1f1.glb.fx.areacella.ti-u-hxy-u.g110.v20261109
   - CMIP7.CMIP.UKNCSP.UKESM1-3-LL.piControl.r1i1p1f1.glb.fx.areacella.ti-u-hxy-u.g110.v20261002
   - CMIP7.CMIP.UKNCSP.UKESM1-3-LL.piControl.r1i1p1f1.glb.mon.tas.tavg-h2m-hxy-u.g110.v20261002
-  - CMIP7.CMIP.UKNCSP.UKESM1-3-LL.piControl.r1i1p1f1.glb.mon.tas.tmaxavg-h2m-hxy-u.g110.v20261002
-  - CMIP7.CMIP.UKNCSP.UKESM1-3-LL.piControl.r1i1p1f1.glb.mon.tas.tminavg-h2m-hxy-u.g110.v20261002
 cmip7_g115_ACCESS-ESM1-6_r1i1p1f1:
   cmip7:
   - CMIP7.CMIP.ACCESS-Consortium.ACCESS-ESM1-6.1pctCO2.r1i1p1f1.glb.fx.areacella.ti-u-hxy-u.g115.v20261007
   - CMIP7.CMIP.ACCESS-Consortium.ACCESS-ESM1-6.1pctCO2.r1i1p1f1.glb.mon.tas.tavg-h2m-hxy-u.g115.v20261007
   - CMIP7.CMIP.ACCESS-Consortium.ACCESS-ESM1-6.piControl.r1i1p1f1.glb.fx.areacella.ti-u-hxy-u.g115.v20261001
   - CMIP7.CMIP.ACCESS-Consortium.ACCESS-ESM1-6.piControl.r1i1p1f1.glb.mon.tas.tavg-h2m-hxy-u.g115.v20261002
-  - CMIP7.CMIP.ACCESS-Consortium.ACCESS-ESM1-6.piControl.r1i1p1f1.glb.mon.tas.tmaxavg-h2m-hxy-u.g115.v20261002
-  - CMIP7.CMIP.ACCESS-Consortium.ACCESS-ESM1-6.piControl.r1i1p1f1.glb.mon.tas.tminavg-h2m-hxy-u.g115.v20261002
 cmip7_g120_CanESM5-1_r1i1p2f1:
   cmip7:
   - CMIP7.CMIP.CCCma.CanESM5-1.1pctCO2.r1i1p2f1.glb.fx.areacella.ti-u-hxy-u.g120.v20190429
@@ -453,5 +449,4 @@ cmip7_g150_CanESM6-0-MR_r1i1p1f1:
   - CMIP7.CMIP.CCCma.CanESM6-0-MR.1pctCO2.r1i1p1f1.glb.fx.areacella.ti-u-hxy-u.g150.v20260629
   - CMIP7.CMIP.CCCma.CanESM6-0-MR.1pctCO2.r1i1p1f1.glb.mon.tas.tavg-h2m-hxy-u.g150.v20260629
   - CMIP7.CMIP.CCCma.CanESM6-0-MR.piControl.r1i1p1f1.glb.fx.areacella.ti-u-hxy-u.g150.v20260629
-  - CMIP7.CMIP.CCCma.CanESM6-0-MR.piControl.r1i1p1f1.glb.mon.tas.tmaxavg-h2m-hxy-u.g150.v20260827
-  - CMIP7.CMIP.CCCma.CanESM6-0-MR.piControl.r1i1p1f1.glb.mon.tas.tminavg-h2m-hxy-u.g150.v20260827
+  - CMIP7.CMIP.CCCma.CanESM6-0-MR.piControl.r1i1p1f1.glb.mon.tas.tavg-h2m-hxy-u.g150.v20260629

@@ -12,7 +12,7 @@ from collections.abc import Mapping, Sequence
 from typing import Self
 
 import pandas as pd
-from attrs import define
+from attrs import define, field
 
 from climate_ref.config import Config
 from climate_ref.database import Database
@@ -39,6 +39,11 @@ def catalog_from_database(config: Config, db: Database) -> Catalog:
     return Catalog(sources)
 
 
+def _file_index(frame: pd.DataFrame) -> pd.MultiIndex:
+    """Identify each file by its dataset and path."""
+    return pd.MultiIndex.from_frame(frame[["instance_id", "path"]])
+
+
 @define
 class DataCatalog:
     """
@@ -55,6 +60,8 @@ class DataCatalog:
     adapter: DatasetAdapter | None
     _df: pd.DataFrame | None = None
     _filters: tuple[tuple[str, tuple[str, ...]], ...] = ()
+    _parsed: pd.DataFrame | None = field(default=None, init=False)
+    """Files read since the last load, for callers still holding rows from before they were read."""
 
     @property
     def columns_requiring_finalisation(self) -> frozenset[str]:
@@ -107,6 +114,7 @@ class DataCatalog:
 
             frame = self.adapter.load_catalog(self.database)
             self._df = filter_frame(frame, self._filters) if self._filters else frame
+            self._parsed = None
         return self._df
 
     def finalise(self, subset: pd.DataFrame) -> pd.DataFrame:
@@ -139,16 +147,23 @@ class DataCatalog:
         if not has_unfinalised:
             return subset
 
+        subset = self._reuse_parsed(subset)
+        pending = subset["finalised"] == False  # noqa: E712
+        if not pending.any():
+            return filter_frame(subset, self._filters) if self.database is not None else subset
+
         result = self.adapter.finalise_datasets(self.database, subset)
+        parsed = self._remember_parsed(result)
 
         if self.database is None:
-            # A dataset index repeats for each file. Match the parsed rows by path
+            # A dataset index repeats for each file. Match the parsed rows by file
             # and keep the original order and index for subsequent requirements.
             frame = self.to_frame()
-            parsed = result.loc[result["finalised"]].drop_duplicates("path").set_index("path", drop=False)
             if not parsed.empty:
-                aligned = parsed.reindex(frame["path"]).set_axis(frame.index)
-                self._df = frame.where(~frame["path"].isin(parsed.index), aligned)
+                files = _file_index(frame)
+                aligned = parsed.reindex(files).set_axis(frame.index)
+                unread = pd.Series(~files.isin(parsed.index), index=frame.index)
+                self._df = frame.where(unread, aligned)
             return result
 
         # Invalidate the cached DataFrame so the next to_frame() call
@@ -160,3 +175,26 @@ class DataCatalog:
 
         # File metadata can correct a facet originally inferred from the path.
         return filter_frame(result, self._filters) if self._filters else result
+
+    def _reuse_parsed(self, subset: pd.DataFrame) -> pd.DataFrame:
+        """Replace rows whose files have been read since the caller loaded them."""
+        if self._parsed is None:
+            return subset
+        files = _file_index(subset)
+        stale = (subset["finalised"] == False).to_numpy() & files.isin(self._parsed.index)  # noqa: E712
+        if not stale.any():
+            return subset
+        rows = subset.set_axis(pd.RangeIndex(len(subset)))
+        parsed = self._parsed.reindex(files[stale]).set_axis(rows.index[stale])
+        return pd.concat([rows[~stale], parsed]).sort_index().set_axis(subset.index)
+
+    def _remember_parsed(self, result: pd.DataFrame) -> pd.DataFrame:
+        """Keep every finalised row, because reading one file can correct the rest of its dataset."""
+        read = result[result["finalised"].astype(bool)]
+        parsed = read.set_axis(_file_index(read))
+        parsed = parsed[~parsed.index.duplicated()]
+        if self._parsed is None:
+            self._parsed = parsed
+        elif not parsed.empty:
+            self._parsed = pd.concat([self._parsed[~self._parsed.index.isin(parsed.index)], parsed])
+        return parsed

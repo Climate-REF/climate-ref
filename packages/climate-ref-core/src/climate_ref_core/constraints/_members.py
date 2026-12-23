@@ -53,7 +53,7 @@ class SelectFirstMember(ExplainingConstraint):
                 # No member information to select on; keep the subgroup unchanged.
                 continue
             first = min(members.dropna().unique(), key=member_sort_key)
-            others = members[members != first]
+            others = members[~members.isin([first])]
             if not others.empty:
                 dropped.append(others.index)
                 reasons.append(not_preferred(selector, self.member_facet, first, others))

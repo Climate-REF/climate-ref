@@ -110,7 +110,7 @@ class SelectSingleGrid(ExplainingConstraint):
             if len(grids) <= 1:
                 continue
             preferred = self.preference.choose(grids, data_catalog)
-            others = subgroup.loc[subgroup["grid_label"] != preferred, "grid_label"]
+            others = subgroup.loc[~subgroup["grid_label"].isin([preferred]), "grid_label"]
             dropped.append(others.index)
             reasons.append(not_preferred(selector, "grid_label", preferred, others))
         return drop_rows(group, dropped, reasons)

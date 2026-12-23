@@ -202,9 +202,8 @@ class AddParentDataset(ExplainingConstraint):
         for _, child_dataset in valid_group.groupby(all_parent_facets):
             child = child_dataset.iloc[0]
             parent = {facet: child[column] for facet, column in self.parent_facet_map.items()}
-            parent_dataset = data_catalog[
-                (data_catalog[list(parent)] == pd.Series(parent)).all(axis="columns")
-            ]
+            parent_values = {facet: [value] for facet, value in parent.items()}
+            parent_dataset = data_catalog[data_catalog[list(parent)].isin(parent_values).all(axis="columns")]
             if parent_dataset.empty:
                 # Drop the child dataset if no parent dataset is found.
                 details: dict[str, object] = {

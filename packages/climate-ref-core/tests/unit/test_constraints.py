@@ -2137,3 +2137,39 @@ def test_missing_parents_are_reported():
             {"parent": {"source_id": "B", "experiment_id": "piControl"}},
         ),
     )
+
+
+@pytest.mark.parametrize(
+    "constraint, dimension, values",
+    [
+        (SelectFirstMember(), "member_id", ["r1i1p1f1", "r2i1p1f1", None]),
+        (SelectSingleGrid("source_id"), "grid_label", ["gn", "gr", None]),
+    ],
+    ids=["member", "grid"],
+)
+@pytest.mark.parametrize("dtype", ["object", "string"])
+def test_rows_without_a_value_are_dropped_once_one_is_chosen(constraint, dimension, values, dtype):
+    rows = pd.DataFrame({"source_id": "A", dimension: pd.array(values, dtype=dtype)})
+
+    result = constraint.apply_with_reasons(rows, rows)
+
+    assert result.remaining.index.tolist() == [0]
+
+
+def test_catalog_row_without_a_facet_is_not_a_parent():
+    catalog = pd.DataFrame(
+        {
+            "source_id": ["A", "A"],
+            "experiment_id": ["abrupt-4xCO2", None],
+            "parent_source_id": ["A", None],
+            "parent_experiment_id": ["piControl", None],
+            "version": "v1",
+        },
+        dtype="string",
+    )
+    constraint = AddParentDataset({"source_id": "parent_source_id", "experiment_id": "parent_experiment_id"})
+
+    result = constraint.apply_with_reasons(catalog.iloc[:1], catalog)
+
+    assert result.remaining.empty
+    assert [reason.code for reason in result.reasons] == ["missing_parent"]

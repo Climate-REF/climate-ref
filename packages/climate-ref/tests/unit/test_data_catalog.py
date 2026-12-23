@@ -34,6 +34,7 @@ def mock_finaliseable_adapter():
     adapter.load_catalog.return_value = pd.DataFrame(
         {
             "variable_id": ["tas", "pr"],
+            "instance_id": ["tas", "pr"],
             "path": ["tas.nc", "pr.nc"],
             "finalised": [False, True],
         }
@@ -137,7 +138,12 @@ class TestDataCatalogFinalise:
     def test_calls_finalise_datasets_with_unfinalised_data(self, mock_db, mock_finaliseable_adapter):
         catalog = DataCatalog(database=mock_db, adapter=mock_finaliseable_adapter)
         subset = pd.DataFrame(
-            {"variable_id": ["tas", "pr"], "path": ["tas.nc", "pr.nc"], "finalised": [False, True]}
+            {
+                "variable_id": ["tas", "pr"],
+                "instance_id": ["tas", "pr"],
+                "path": ["tas.nc", "pr.nc"],
+                "finalised": [False, True],
+            }
         )
 
         finalised_result = subset.copy()
@@ -286,7 +292,9 @@ def test_file_shared_by_several_groups_is_read_once(mock_db, mock_finaliseable_a
 
 
 def test_reused_metadata_respects_the_catalog_filters(mock_db, mock_finaliseable_adapter):
-    rows = pd.DataFrame({"path": ["a.nc", "b.nc"], "member_id": "r1", "finalised": False}, index=[7, 7])
+    rows = pd.DataFrame(
+        {"instance_id": "a", "path": ["a.nc", "b.nc"], "member_id": "r1", "finalised": False}, index=[7, 7]
+    )
     adapter = mock_finaliseable_adapter
     adapter.finalise_datasets.side_effect = lambda db, subset: subset.assign(
         member_id=subset["path"].map({"a.nc": "r1", "b.nc": "r2"}), finalised=True
@@ -302,7 +310,7 @@ def test_reused_metadata_respects_the_catalog_filters(mock_db, mock_finaliseable
 
 
 def test_unreadable_file_is_retried(mock_db, mock_finaliseable_adapter):
-    rows = pd.DataFrame({"path": ["a.nc", "b.nc"], "finalised": False})
+    rows = pd.DataFrame({"instance_id": "a", "path": ["a.nc", "b.nc"], "finalised": False})
     adapter = mock_finaliseable_adapter
     adapter.finalise_datasets.side_effect = lambda db, subset: subset.assign(finalised=subset.path == "a.nc")
     catalog = DataCatalog(database=mock_db, adapter=adapter, df=rows)
@@ -312,3 +320,34 @@ def test_unreadable_file_is_retried(mock_db, mock_finaliseable_adapter):
 
     retried = adapter.finalise_datasets.call_args.args[1]
     assert retried["finalised"].tolist() == [True, False]
+
+
+def test_correction_to_a_finalised_sibling_is_kept_in_memory(mock_finaliseable_adapter):
+    rows = pd.DataFrame(
+        {
+            "instance_id": "a",
+            "path": ["1.nc", "2.nc"],
+            "parent_variant_label": ["wrong", None],
+            "finalised": [True, False],
+        }
+    )
+    adapter = mock_finaliseable_adapter
+    adapter.finalise_datasets.side_effect = lambda db, subset: subset.assign(
+        parent_variant_label="right", finalised=True
+    )
+    catalog = DataCatalog(database=None, adapter=adapter, df=rows)
+
+    catalog.finalise(rows)
+
+    assert catalog.to_frame()["parent_variant_label"].tolist() == ["right", "right"]
+
+
+def test_datasets_that_share_a_path_keep_their_own_metadata(mock_db, mock_finaliseable_adapter):
+    rows = pd.DataFrame({"instance_id": ["a", "b"], "path": "shared.nc", "finalised": False})
+    adapter = mock_finaliseable_adapter
+    adapter.finalise_datasets.side_effect = lambda db, subset: subset.assign(finalised=True)
+    catalog = DataCatalog(database=mock_db, adapter=adapter, df=rows)
+
+    results = [catalog.finalise(rows.iloc[[i]]) for i in range(2)]
+
+    assert [result["instance_id"].tolist() for result in results] == [["a"], ["b"]]

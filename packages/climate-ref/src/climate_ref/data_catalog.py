@@ -39,6 +39,11 @@ def catalog_from_database(config: Config, db: Database) -> Catalog:
     return Catalog(sources)
 
 
+def _file_index(frame: pd.DataFrame) -> pd.MultiIndex:
+    """Identify each file by its dataset and path."""
+    return pd.MultiIndex.from_frame(frame[["instance_id", "path"]])
+
+
 @define
 class DataCatalog:
     """
@@ -148,15 +153,17 @@ class DataCatalog:
             return filter_frame(subset, self._filters) if self.database is not None else subset
 
         result = self.adapter.finalise_datasets(self.database, subset)
-        parsed = self._remember_parsed(result, subset[pending])
+        parsed = self._remember_parsed(result)
 
         if self.database is None:
-            # A dataset index repeats for each file. Match the parsed rows by path
+            # A dataset index repeats for each file. Match the parsed rows by file
             # and keep the original order and index for subsequent requirements.
             frame = self.to_frame()
             if not parsed.empty:
-                aligned = parsed.reindex(frame["path"]).set_axis(frame.index)
-                self._df = frame.where(~frame["path"].isin(parsed.index), aligned)
+                files = _file_index(frame)
+                aligned = parsed.reindex(files).set_axis(frame.index)
+                unread = pd.Series(~files.isin(parsed.index), index=frame.index)
+                self._df = frame.where(unread, aligned)
             return result
 
         # Invalidate the cached DataFrame so the next to_frame() call
@@ -173,17 +180,21 @@ class DataCatalog:
         """Replace rows whose files have been read since the caller loaded them."""
         if self._parsed is None:
             return subset
-        stale = ((subset["finalised"] == False) & subset["path"].isin(self._parsed.index)).to_numpy()  # noqa: E712
+        files = _file_index(subset)
+        stale = (subset["finalised"] == False).to_numpy() & files.isin(self._parsed.index)  # noqa: E712
         if not stale.any():
             return subset
         rows = subset.set_axis(pd.RangeIndex(len(subset)))
-        parsed = self._parsed.loc[rows.loc[stale, "path"]].set_axis(rows.index[stale])
+        parsed = self._parsed.reindex(files[stale]).set_axis(rows.index[stale])
         return pd.concat([rows[~stale], parsed]).sort_index().set_axis(subset.index)
 
-    def _remember_parsed(self, result: pd.DataFrame, pending: pd.DataFrame) -> pd.DataFrame:
-        """Keep the pending rows whose files were read, indexed by path."""
-        read = result[result["finalised"].astype(bool) & result["path"].isin(pending["path"])]
-        parsed = read.drop_duplicates("path").set_index("path", drop=False)
-        if not parsed.empty:
-            self._parsed = parsed if self._parsed is None else pd.concat([self._parsed, parsed])
+    def _remember_parsed(self, result: pd.DataFrame) -> pd.DataFrame:
+        """Keep every finalised row, because reading one file can correct the rest of its dataset."""
+        read = result[result["finalised"].astype(bool)]
+        parsed = read.set_axis(_file_index(read))
+        parsed = parsed[~parsed.index.duplicated()]
+        if self._parsed is None:
+            self._parsed = parsed
+        elif not parsed.empty:
+            self._parsed = pd.concat([self._parsed[~self._parsed.index.isin(parsed.index)], parsed])
         return parsed

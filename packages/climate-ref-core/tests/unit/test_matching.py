@@ -123,3 +123,11 @@ class TestObs4REFFallback:
         merged = union_with_fallbacks(pd.DataFrame(), [fallback], SourceDatasetType.obs4MIPs)
 
         assert merged["source_id"].tolist() == ["X", "Y"]
+
+    def test_primary_rows_without_a_dataset_key_are_kept(self):
+        primary = pd.DataFrame({"instance_id": ["x.v1"], "source_id": ["X"]})
+        fallback = pd.DataFrame({"instance_id": ["y.v2"], "source_id": ["Y"]})
+
+        merged = union_with_fallbacks(primary, [fallback], SourceDatasetType.obs4MIPs)
+
+        assert merged["source_id"].tolist() == ["X", "Y"]

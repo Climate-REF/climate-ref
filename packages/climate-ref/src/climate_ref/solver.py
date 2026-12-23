@@ -625,7 +625,7 @@ def solve_required_executions(  # noqa: PLR0912, PLR0913, PLR0915
 
     logger.info("Solving for diagnostics that require recalculation...")
 
-    # A dry run is a read-only preview: it must not create execution groups,
+    # A dry run may finalise datasets, but it must not create execution groups,
     # reap stale executions, or build/submit to an executor.
     stale_cutoff = None
     if dry_run:

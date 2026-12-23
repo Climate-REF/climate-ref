@@ -21,15 +21,12 @@ from climate_ref.doctor.context import DoctorContext
 from climate_ref.doctor.findings import Finding, Severity
 from climate_ref.doctor.registry import check
 from climate_ref.solver import (
-    as_frame,
-    catalog_for_requirement,
-    extract_covered_datasets,
     solve_executions,
-    union_with_fallbacks,
 )
 from climate_ref.text import pluralise
 from climate_ref_core.diagnostics import Diagnostic
 from climate_ref_core.exceptions import InvalidDiagnosticException
+from climate_ref_core.matching import as_frame, catalog_for_requirement, union_with_fallbacks
 from climate_ref_core.providers import DiagnosticProvider
 from climate_ref_core.reference_data import (
     ESGF_OBS4MIPS,
@@ -37,6 +34,7 @@ from climate_ref_core.reference_data import (
     collect_required_reference_data,
     source_ids_by_registry,
 )
+from climate_ref_core.solver import extract_covered_datasets
 from climate_ref_core.source_types import SourceDatasetType
 from climate_ref_core.summary import normalize_requirement_sets, summarize_provider
 
@@ -394,7 +392,7 @@ def check_unsolvable_diagnostics(context: DoctorContext) -> list[Finding]:
     Returns
     -------
     :
-        One finding per diagnostic with no executions.
+        One finding per diagnostic that has no executions or raises an error.
     """
     catalogs: dict[SourceDatasetType, DataCatalog] = {
         source_type: context.data_catalog(source_type) for source_type in SourceDatasetType
@@ -404,21 +402,40 @@ def check_unsolvable_diagnostics(context: DoctorContext) -> list[Finding]:
     for provider in context.providers:
         for diagnostic in provider.diagnostics():
             try:
-                solvable = any(True for _ in solve_executions(catalogs, diagnostic, provider))
-            except (InvalidDiagnosticException, ValueError):
-                # ValueError is a diagnostic declaring no data requirements at all.
-                solvable = False
-            if solvable:
+                if _is_solvable(catalogs, diagnostic, provider):
+                    continue
+                detail = _why_unsolvable(diagnostic, catalogs)
+            except Exception as exc:
+                # One faulty diagnostic must not hide the findings for the others.
+                findings.append(
+                    Finding(
+                        severity=Severity.WARNING,
+                        summary=f"{provider.slug}/{diagnostic.slug} could not be solved",
+                        detail=f"{type(exc).__name__}: {exc}",
+                        remedy="Fix the data requirements or constraints of the diagnostic.",
+                    )
+                )
                 continue
             findings.append(
                 Finding(
                     severity=Severity.WARNING,
                     summary=f"{provider.slug}/{diagnostic.slug} has no executions",
-                    detail=_why_unsolvable(diagnostic, catalogs),
+                    detail=detail,
                     remedy="Ingest the data the unmet requirement names, then run the solver again.",
                 )
             )
     return findings
+
+
+def _is_solvable(
+    catalogs: Mapping[SourceDatasetType, pd.DataFrame | DataCatalog],
+    diagnostic: Diagnostic,
+    provider: DiagnosticProvider,
+) -> bool:
+    try:
+        return any(True for _ in solve_executions(catalogs, diagnostic, provider))
+    except InvalidDiagnosticException:
+        return False
 
 
 def _why_unsolvable(

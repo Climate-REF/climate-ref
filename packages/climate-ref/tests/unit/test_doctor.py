@@ -20,6 +20,7 @@ from climate_ref.doctor import (
     iter_checks,
     worst_severity,
 )
+from climate_ref.doctor.checks import data
 from climate_ref.doctor.checks.data import (
     check_duplicate_coverage,
     check_misfiled_obs4ref,
@@ -441,6 +442,29 @@ class TestUnsolvableDiagnostics:
         context = _context({SourceDatasetType.obs4REF: catalog}, [provider])
 
         assert check_unsolvable_diagnostics(context) == []
+
+    @pytest.mark.parametrize("function", ["solve_executions", "_why_unsolvable"])
+    def test_error_in_one_diagnostic_keeps_the_findings_for_others(self, mocker, function):
+        broken = _provider_requiring(SourceDatasetType.obs4MIPs, "ERA-5", "ta")
+        broken.slug = "broken_provider"
+        unsolvable = _provider_requiring(SourceDatasetType.obs4MIPs, "ERA-5", "ta")
+
+        replaced = getattr(data, function)
+
+        def fail_for_broken(*args):
+            if broken in args or broken.get("needs-reference") in args:
+                raise RuntimeError("constraint blew up")
+            return replaced(*args)
+
+        mocker.patch.object(data, function, side_effect=fail_for_broken)
+
+        findings = check_unsolvable_diagnostics(_context({}, [broken, unsolvable]))
+
+        assert [finding.summary for finding in findings] == [
+            "broken_provider/needs-reference could not be solved",
+            "test_provider/needs-reference has no executions",
+        ]
+        assert findings[0].detail == "RuntimeError: constraint blew up"
 
 
 class TestDiagnose:

@@ -472,7 +472,7 @@ class DatasetAdapter(Protocol):
             DatasetFilter(source_type=source_type), latest_group_by=self.dataset_id_metadata
         )
 
-    def _get_dataset_files(self, db: Database) -> pd.DataFrame:
+    def _get_dataset_files(self, db: Database, *, include_ids: bool) -> pd.DataFrame:
         # Eager-load files to avoid N+1 (one query per dataset), then explode to one row per file.
         # No SQL limit here: ``limit`` bounds *files* for this path (applied after exploding, in
         # ``load_catalog``), not datasets, so it cannot be pushed into this dataset-level query.
@@ -485,24 +485,36 @@ class DatasetAdapter(Protocol):
                     **{k: getattr(file, k) for k in self.file_specific_metadata},
                     **{k: getattr(dataset, k) for k in self.dataset_specific_metadata},
                     "finalised": dataset.finalised,
+                    **({"dataset_id": dataset.id, "file_id": file.id} if include_ids else {}),
                 }
                 for dataset in datasets
                 for file in dataset.files
             ],
         )
 
-    def _get_datasets(self, db: Database, limit: int | None = None) -> pd.DataFrame:
+    def _get_datasets(self, db: Database, limit: int | None = None, *, include_ids: bool) -> pd.DataFrame:
         stmt = self._dataset_query()
         if limit is not None:
             stmt = stmt.limit(limit)
         result_datasets = db.session.execute(stmt).scalars().unique().all()
 
         return pd.DataFrame(
-            [{k: getattr(dataset, k) for k in self.dataset_specific_metadata} for dataset in result_datasets],
+            [
+                {
+                    **{k: getattr(dataset, k) for k in self.dataset_specific_metadata},
+                    **({"dataset_id": dataset.id} if include_ids else {}),
+                }
+                for dataset in result_datasets
+            ],
         )
 
     def load_catalog(
-        self, db: Database, include_files: bool = True, limit: int | None = None
+        self,
+        db: Database,
+        include_files: bool = True,
+        limit: int | None = None,
+        *,
+        include_ids: bool = False,
     ) -> pd.DataFrame:
         """
         Load the data catalog containing the currently tracked datasets/files from the database
@@ -522,6 +534,9 @@ class DatasetAdapter(Protocol):
         CLI help text), so it is applied in Python after exploding datasets to one row per file --
         it is not pushed into the dataset-level query in that case.
 
+        ``include_ids`` adds the database's ``dataset_id``, and ``file_id`` when files are included.
+        These only mean something in this database, so never use them to identify data elsewhere.
+
         Returns
         -------
         :
@@ -530,13 +545,15 @@ class DatasetAdapter(Protocol):
         with db.session.begin():
             # TODO: Paginate this query to avoid loading all the data at once
             if include_files:
-                catalog = self._get_dataset_files(db)
+                catalog = self._get_dataset_files(db, include_ids=include_ids)
             else:
-                catalog = self._get_datasets(db, limit=limit)
+                catalog = self._get_datasets(db, limit=limit, include_ids=include_ids)
 
         # If there are no datasets, return an empty DataFrame
         if catalog.empty:
             empty = pd.DataFrame(columns=self.dataset_specific_metadata + self.file_specific_metadata)
+            if include_ids:
+                empty = empty.assign(dataset_id=None, **({"file_id": None} if include_files else {}))
             return self._finalise_loaded_catalog(empty)
 
         # Convert start_time/end_time strings from DB to cftime objects

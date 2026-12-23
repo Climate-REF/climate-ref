@@ -19,6 +19,9 @@ from climate_ref_core.source_types import Selector, SourceDatasetType
 FORMAT_VERSION = 1
 """Version written to ``_metadata.format_version``. A file without one is a legacy catalog."""
 
+DATABASE_ID_COLUMNS = ("dataset_id", "file_id")
+"""Optional columns that only mean something in the database they were loaded from, so never saved."""
+
 
 def check_format_version(data: Mapping[str, Any]) -> None:
     """Reject a catalog written in a format this reader does not know."""
@@ -168,7 +171,8 @@ def _serialise_datasets(
 
     for source_type, collection in datasets.items():
         slug_column = collection.slug_column
-        datasets_records = collection.datasets.to_dict(orient="records")
+        frame = collection.datasets.drop(columns=list(DATABASE_ID_COLUMNS), errors="ignore")
+        datasets_records = frame.to_dict(orient="records")
 
         # Extract paths to separate map, keeping all rows (including multi-file datasets)
         for i, record in enumerate(datasets_records):
@@ -211,8 +215,8 @@ def _serialise_datasets(
 
         if not include_paths:
             # Pinned snapshots retain ordering and the schema of an empty selection.
-            columns = [name for name in collection.datasets.columns if name != "path"]
-            if "path" in collection.datasets and "filename" not in columns:
+            columns = [name for name in frame.columns if name != "path"]
+            if "path" in frame and "filename" not in columns:
                 columns.append("filename")
             data[source_type.value]["columns"] = columns
 

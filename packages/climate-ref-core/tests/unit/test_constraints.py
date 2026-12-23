@@ -1,3 +1,4 @@
+import itertools
 import operator
 from collections.abc import Callable
 from datetime import datetime
@@ -296,6 +297,24 @@ class TestAddSupplementaryDataset:
         result = self.constraint.apply(group=group, data_catalog=data_catalog)
         expected = data_catalog.loc[expected_rows]
         assert_frame_equal(result, expected)
+
+    def test_tied_matches_do_not_depend_on_catalog_order(self):
+        catalog = pd.DataFrame(
+            {
+                "variable_id": ["tas", *["areacella"] * 4],
+                "source_id": "X",
+                "grid_label": "gn",
+                "table_id": ["Amon", *["fx"] * 4],
+                "experiment_id": ["ssp585", "piControl", "historical", "historical", "historical"],
+                "member_id": ["r3i1p1f1", "r1i1p1f1", "r10i1p1f1", "r2i1p1f1", "r11i1p1f1"],
+                "version": "v20210316",
+            }
+        )
+        for order in itertools.permutations(catalog.index):
+            shuffled = catalog.loc[list(order)]
+            group = shuffled[shuffled["variable_id"] == "tas"]
+            result = self.constraint.apply(group=group, data_catalog=shuffled)
+            assert result.index.tolist() == [0, 3]
 
     @pytest.mark.parametrize(
         "data_catalog, group_index, expected_rows",
@@ -1440,6 +1459,39 @@ class TestAddParent:
         result = self.constraint.apply(group=group, data_catalog=data_catalog)
         expected = data_catalog.iloc[expected_rows]
         assert_frame_equal(result, expected)
+
+    @pytest.mark.parametrize(
+        "facet, other_value",
+        [
+            ("branding_suffix", "tmaxavg-h2m-hxy-u"),
+            ("frequency", "day"),
+            ("region", "nh"),
+        ],
+    )
+    def test_cmip7_newer_sibling_of_parent(self, facet, other_value):
+        """A newer dataset that differs from the child in one facet must not replace the parent."""
+        data_catalog = pd.DataFrame(
+            {
+                "experiment_id": ["abrupt-4xCO2", "piControl", "piControl"],
+                "parent_experiment_id": ["piControl", "piControl-spinup", "piControl-spinup"],
+                "source_id": "CanESM6-0-MR",
+                "parent_source_id": "CanESM6-0-MR",
+                "variant_label": "r1i1p1f1",
+                "parent_variant_label": "r1i1p1f1",
+                "variable_id": "tas",
+                "branding_suffix": "tavg-h2m-hxy-u",
+                "frequency": "mon",
+                "region": "glb",
+                "grid_label": "g150",
+                "version": ["v20260629", "v20260629", "v20260827"],
+            }
+        )
+        data_catalog.loc[2, facet] = other_value
+
+        constraint = AddParentDataset.from_defaults(SourceDatasetType.CMIP7)
+        result = constraint.apply(data_catalog.loc[[0]], data_catalog)
+
+        assert_frame_equal(result, data_catalog.loc[[0, 1]])
 
 
 @pytest.fixture

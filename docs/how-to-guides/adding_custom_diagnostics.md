@@ -382,6 +382,7 @@ To add detail, inherit from `ExplainingConstraint` and move the operation to
 `apply_with_reasons(group, data_catalog)`. Return a `ConstraintResult` with the surviving
 frame and a tuple of `ConstraintFailure` objects. The inherited `apply` method returns
 the frame for existing callers. See `RequireFacets` for an example.
+Do not define `apply` as well, because REF then uses it and reports no explanations.
 
 ### Reuse the same files in a test
 

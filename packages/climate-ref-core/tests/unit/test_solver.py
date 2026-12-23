@@ -147,6 +147,32 @@ def test_custom_slug_column_survives_discovery():
     assert match.datasets.hash == catalog.hash
 
 
+def test_fallback_rows_do_not_use_the_custom_slug_column_of_the_primary():
+    primary = frame("A").assign(instance_id="obs4MIPs.obs4MIPs.INST.A.mon.ts.gn.v1", custom="a")
+    newer = frame("A").assign(instance_id="obs4REF.obs4REF.INST.A.mon.ts.gn.v2")
+    fallback = SourceDatasetType.obs4REF
+    catalog = Catalog(
+        {OBS: DatasetCollection(primary, "custom"), fallback: DatasetCollection(newer, "instance_id")}
+    )
+    req = DataRequirement(
+        source_type=OBS, filters=(), group_by=("source_id",), fallback_source_types=(fallback,)
+    )
+    (match,) = collect(catalog, diagnostic(req))
+    assert match.datasets[OBS].slug_column == "instance_id"
+    assert match.datasets[OBS].datasets.instance_id.tolist() == newer.instance_id.tolist()
+
+
+def test_subclass_that_only_overrides_apply_is_honoured():
+    class RejectAll(RequireFacets):
+        def apply(self, group, data_catalog):
+            return group.iloc[:0]
+
+    (outcome,) = collect({CMIP6: frame("A")}, diagnostic(requirement(CMIP6, RejectAll("source_id", ("A",)))))
+
+    assert isinstance(outcome, Rejection)
+    assert outcome.reason.code == "constraint_not_satisfied"
+
+
 def test_duplicate_sources_cannot_silently_overwrite_a_group():
     with pytest.raises(ValueError, match="Duplicate source"):
         collect(Catalog.from_frames({CMIP6: frame("A")}), diagnostic(requirement(), requirement()))

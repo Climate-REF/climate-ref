@@ -402,9 +402,9 @@ def check_unsolvable_diagnostics(context: DoctorContext) -> list[Finding]:
     for provider in context.providers:
         for diagnostic in provider.diagnostics():
             try:
-                solvable = any(True for _ in solve_executions(catalogs, diagnostic, provider))
-            except InvalidDiagnosticException:
-                solvable = False
+                if _is_solvable(catalogs, diagnostic, provider):
+                    continue
+                detail = _why_unsolvable(diagnostic, catalogs)
             except Exception as exc:
                 # One faulty diagnostic must not hide the findings for the others.
                 findings.append(
@@ -416,17 +416,26 @@ def check_unsolvable_diagnostics(context: DoctorContext) -> list[Finding]:
                     )
                 )
                 continue
-            if solvable:
-                continue
             findings.append(
                 Finding(
                     severity=Severity.WARNING,
                     summary=f"{provider.slug}/{diagnostic.slug} has no executions",
-                    detail=_why_unsolvable(diagnostic, catalogs),
+                    detail=detail,
                     remedy="Ingest the data the unmet requirement names, then run the solver again.",
                 )
             )
     return findings
+
+
+def _is_solvable(
+    catalogs: Mapping[SourceDatasetType, pd.DataFrame | DataCatalog],
+    diagnostic: Diagnostic,
+    provider: DiagnosticProvider,
+) -> bool:
+    try:
+        return any(True for _ in solve_executions(catalogs, diagnostic, provider))
+    except InvalidDiagnosticException:
+        return False
 
 
 def _why_unsolvable(

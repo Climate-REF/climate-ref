@@ -237,7 +237,8 @@ def _alternative(
         if source is None:
             return groups, NoGroups(alternative, kind, "missing_source")
         slug_column = "instance_id"
-        if isinstance(catalog, Catalog) and isinstance(sources.get(kind), pd.DataFrame):
+        # Rows from a fallback only share the standard column with the primary source.
+        if isinstance(catalog, Catalog) and isinstance(source, pd.DataFrame) and source is sources.get(kind):
             slug_column = catalog[kind].slug_column
         events = _groups(source, requirement, alternative)
         if evaluate_first:

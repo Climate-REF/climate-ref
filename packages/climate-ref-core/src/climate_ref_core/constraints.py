@@ -103,7 +103,8 @@ def evaluate_constraint(
     """
     # From pandas 3, editing a shallow copy in place leaves the original alone.
     inputs = group.copy(deep=False), data_catalog.copy(deep=False)
-    if isinstance(constraint, ExplainingConstraint):
+    # A subclass that overrides apply must not be bypassed.
+    if isinstance(constraint, ExplainingConstraint) and type(constraint).apply is ExplainingConstraint.apply:
         result = constraint.apply_with_reasons(*inputs)
     else:
         result = ConstraintResult(constraint.apply(*inputs))

@@ -4,6 +4,7 @@ from collections import defaultdict
 from collections.abc import Mapping
 from typing import Self
 
+import numpy as np
 import pandas as pd
 from attrs import frozen
 
@@ -169,6 +170,16 @@ class AddSupplementaryDataset(ExplainingConstraint):
         )
 
 
+def _in_catalog(rows: pd.DataFrame, data_catalog: pd.DataFrame) -> np.ndarray:
+    """Mark the catalog rows that these rows came from."""
+    mask = data_catalog.index.isin(rows.index)
+    files = file_columns(rows, data_catalog)
+    # Unrelated files can share a label.
+    if "path" in files and not data_catalog.index.is_unique:
+        mask &= pd.MultiIndex.from_frame(data_catalog[files]).isin(pd.MultiIndex.from_frame(rows[files]))
+    return mask
+
+
 @frozen
 class AddParentDataset(ExplainingConstraint):
     """
@@ -184,9 +195,7 @@ class AddParentDataset(ExplainingConstraint):
         """Report datasets that do not name a parent, or whose parent is not in the data catalog."""
         all_parent_facets = sorted({*self.parent_facet_map.keys(), *self.parent_facet_map.values()})
 
-        # Remove datasets that do not have all parent facets set.
         facets = group[all_parent_facets]
-        valid_group = facets.dropna(axis="index")
         reasons = [
             ConstraintFailure(
                 "missing_parent_facets",
@@ -196,25 +205,26 @@ class AddParentDataset(ExplainingConstraint):
             for _, child in facets[facets.isna().any(axis="columns")].drop_duplicates().iterrows()
         ]
 
-        # Add the parent datasets from the data catalog.
-        select = pd.Series(False, index=data_catalog.index)
-        select.loc[valid_group.index] = True
-        for _, child_dataset in valid_group.groupby(all_parent_facets):
+        # Keep the datasets that have all parent facets set, and add their parents from the data catalog.
+        complete = facets.notna().all(axis="columns").to_numpy()
+        select = _in_catalog(group[complete], data_catalog)
+        for _, child_dataset in group[complete].groupby(all_parent_facets):
             child = child_dataset.iloc[0]
             parent = {facet: child[column] for facet, column in self.parent_facet_map.items()}
             parent_values = {facet: [value] for facet, value in parent.items()}
-            parent_dataset = data_catalog[data_catalog[list(parent)].isin(parent_values).all(axis="columns")]
+            is_parent = data_catalog[list(parent)].isin(parent_values).all(axis="columns").to_numpy()
+            # Labels can repeat, so identify the parents by position.
+            parent_dataset = data_catalog[is_parent].set_axis(np.flatnonzero(is_parent))
             if parent_dataset.empty:
                 # Drop the child dataset if no parent dataset is found.
                 details: dict[str, object] = {
                     "parent": {facet: str(value) for facet, value in parent.items()}
                 }
                 reasons.append(ConstraintFailure("missing_parent", self._child_selector(child), details))
-                select.loc[child_dataset.index] = False
+                select &= ~_in_catalog(child_dataset, data_catalog)
             else:
                 # Add the latest version of the dataset to the selection.
-                parent_dataset = select_latest_version(parent_dataset)
-                select.loc[parent_dataset.index] = True
+                select[select_latest_version(parent_dataset).index] = True
 
         return ConstraintResult(data_catalog[select], tuple(reasons))
 

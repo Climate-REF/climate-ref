@@ -2173,3 +2173,23 @@ def test_catalog_row_without_a_facet_is_not_a_parent():
 
     assert result.remaining.empty
     assert [reason.code for reason in result.reasons] == ["missing_parent"]
+
+
+def test_parents_are_found_when_unrelated_rows_share_a_label():
+    catalog = pd.DataFrame(
+        [
+            ("A", "abrupt-4xCO2", "A", "piControl", "a_abrupt.nc"),
+            ("B", "abrupt-4xCO2", "B", "piControl", "b_abrupt.nc"),
+            ("C", "historical", None, None, "c_historical.nc"),
+            ("A", "piControl", None, None, "a_control.nc"),
+            ("D", "historical", None, None, "d_historical.nc"),
+        ],
+        columns=["source_id", "experiment_id", "parent_source_id", "parent_experiment_id", "path"],
+        index=[0, 0, 0, 1, 1],
+    ).assign(version="v1")
+    constraint = AddParentDataset({"source_id": "parent_source_id", "experiment_id": "parent_experiment_id"})
+
+    result = constraint.apply_with_reasons(catalog.iloc[:2], catalog)
+
+    assert result.remaining["path"].tolist() == ["a_abrupt.nc", "a_control.nc"]
+    assert [reason.code for reason in result.reasons] == ["missing_parent"]

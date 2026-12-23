@@ -78,7 +78,8 @@ def union_with_fallbacks(
         if "activity_id" in taken.columns:
             taken = taken.assign(activity_id=primary_type.name)
         if len(merged):
-            beaten = _obs_dataset_key(merged["instance_id"]).isin(_obs_dataset_key(taken["instance_id"]))
+            replaced = _obs_dataset_key(taken["instance_id"]).dropna()
+            beaten = _obs_dataset_key(merged["instance_id"]).isin(replaced)
             # Independent catalogs can share row labels. Constraints mask rows by label.
             merged = pd.concat([merged[~beaten], taken], ignore_index=True)
         else:

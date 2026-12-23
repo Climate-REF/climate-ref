@@ -1,6 +1,6 @@
 """Discover dataset groups for one diagnostic independently of execution and storage."""
 
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from typing import Literal
 
 import pandas as pd
@@ -204,9 +204,25 @@ def _combine(
             yield event
 
 
-def _discover_set(
-    catalog: Inputs, requirements: Sequence[DataRequirement], alternative: int
-) -> Iterator[Outcome]:
+def _unread_events(groups: list[_RequirementGroups]) -> Iterator[Rejection | NoGroups]:
+    """Evaluate requirements that the product never reached, so their failures are still reported."""
+    for group in groups:
+        for event in group:
+            if not isinstance(event, DatasetCollection):
+                yield event
+
+
+type _Alternative = tuple[list[_RequirementGroups], NoGroups | None]
+
+
+def _alternative(
+    catalog: Inputs, requirements: Sequence[DataRequirement], alternative: int, evaluate_first: bool
+) -> _Alternative:
+    """Prepare the groups for each requirement, up to the first source that is missing."""
+    if not isinstance(requirements, Sequence):
+        raise TypeError(f"Expected a sequence of DataRequirement, got {type(requirements)}")
+    if not requirements:
+        raise ValueError("An alternative must contain at least one data requirement")
     sources = catalog.sources() if isinstance(catalog, Catalog) else catalog
     groups: list[_RequirementGroups] = []
     seen = set()
@@ -219,34 +235,45 @@ def _discover_set(
         seen.add(kind)
         source = catalog_for_requirement(sources, requirement)
         if source is None:
-            yield NoGroups(alternative, kind, "missing_source")
-            return
+            return groups, NoGroups(alternative, kind, "missing_source")
         slug_column = "instance_id"
         if isinstance(catalog, Catalog) and isinstance(sources.get(kind), pd.DataFrame):
             slug_column = catalog[kind].slug_column
         events = _groups(source, requirement, alternative)
+        if evaluate_first:
+            events = iter(list(events))
         groups.append(_RequirementGroups(kind, slug_column, events, [] if groups else None))
+    return groups, None
 
-    yield from _combine(groups, alternative, {})
 
-
-def discover(catalog: Inputs, diagnostic: Diagnostic) -> Iterator[Outcome]:
+def discover(catalog: Inputs, diagnostic: Diagnostic, *, evaluate_first: bool = False) -> Iterator[Outcome]:
     """Yield matches and explanations in requirement order, without scheduling work.
 
     Each alternative forms its own product. Exhaust the iterator for a complete report.
+    A missing source ends its alternative, so requirements after it are not evaluated.
     Stopping early leaves later groups and alternatives unevaluated.
+
+    Set `evaluate_first` to evaluate every group before the first outcome is yielded.
+    Any error is then raised up front, and the combinations are still built one at a time.
     """
     requirements = diagnostic.data_requirements
     if not requirements:
         raise ValueError(f"Diagnostic {diagnostic.slug!r} has no data requirements")
     if not isinstance(requirements[0], (DataRequirement, Sequence)):
         raise TypeError(f"Expected a DataRequirement, got {type(requirements[0])}")
-    for alternative, items in enumerate(normalize_requirement_sets(requirements)):
-        if not isinstance(items, Sequence):
-            raise TypeError(f"Expected a sequence of DataRequirement, got {type(items)}")
-        if not items:
-            raise ValueError("An alternative must contain at least one data requirement")
-        yield from _discover_set(catalog, items, alternative)
+    alternatives: Iterable[_Alternative] = (
+        _alternative(catalog, items, number, evaluate_first)
+        for number, items in enumerate(normalize_requirement_sets(requirements))
+    )
+    if evaluate_first:
+        alternatives = list(alternatives)
+    for number, (groups, missing) in enumerate(alternatives):
+        if missing is None:
+            yield from _combine(groups, number, {})
+            yield from _unread_events(groups[1:])
+        else:
+            yield from _unread_events(groups)
+            yield missing
 
 
 def collect(catalog: Inputs, diagnostic: Diagnostic) -> list[Outcome]:

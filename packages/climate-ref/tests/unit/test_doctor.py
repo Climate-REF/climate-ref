@@ -442,6 +442,26 @@ class TestUnsolvableDiagnostics:
 
         assert check_unsolvable_diagnostics(context) == []
 
+    def test_error_in_one_diagnostic_keeps_the_findings_for_others(self, mocker):
+        broken = _provider_requiring(SourceDatasetType.obs4MIPs, "ERA-5", "ta")
+        broken.slug = "broken_provider"
+        unsolvable = _provider_requiring(SourceDatasetType.obs4MIPs, "ERA-5", "ta")
+
+        def solve(catalogs, diagnostic, provider):
+            if provider is broken:
+                raise RuntimeError("constraint blew up")
+            return iter(())
+
+        mocker.patch("climate_ref.doctor.checks.data.solve_executions", side_effect=solve)
+
+        findings = check_unsolvable_diagnostics(_context({}, [broken, unsolvable]))
+
+        assert [finding.summary for finding in findings] == [
+            "broken_provider/needs-reference could not be solved",
+            "test_provider/needs-reference has no executions",
+        ]
+        assert findings[0].detail == "RuntimeError: constraint blew up"
+
 
 class TestDiagnose:
     """

@@ -1985,3 +1985,51 @@ def test_gap_with_different_date_types_uses_the_original_boundaries():
     assert reason.code == "time_gap"
     assert reason.details["previous_end"] == "2000-12-31 00:00:00"
     assert reason.details["next_start"] == "2002-01-01 00:00:00"
+
+
+def _spanning_series(end_calendars, last_start):
+    def dates(values, calendars):
+        if calendars is None:
+            return [pd.Timestamp(*value) for value in values]
+        return [cftime.datetime(*value, calendar=name) for value, name in zip(values, calendars)]
+
+    return pd.DataFrame(
+        {
+            "source_id": "A",
+            "start_time": dates([(2000, 1, 1), (2005, 1, 1), last_start], end_calendars and ["noleap"] * 3),
+            "end_time": dates([(2020, 12, 31), (2006, 12, 31), (2030, 12, 30)], end_calendars),
+        }
+    )
+
+
+@pytest.mark.parametrize(
+    "end_calendars",
+    [None, ["noleap"] * 3, ["noleap", "standard", "standard"]],
+    ids=["datetime", "cftime", "undeclared mixed end calendars"],
+)
+def test_file_inside_a_longer_file_is_not_a_gap(end_calendars):
+    constraint = RequireContiguousTimerange(group_by=("source_id",))
+
+    contiguous = _spanning_series(end_calendars, (2021, 1, 1))
+    result = constraint.apply_with_reasons(contiguous, contiguous)
+    assert len(result.remaining) == 3
+    assert result.reasons == ()
+
+    broken = _spanning_series(end_calendars, (2022, 1, 1))
+    result = constraint.apply_with_reasons(broken, broken)
+    assert result.remaining.empty
+    (reason,) = result.reasons
+    assert reason.code == "time_gap"
+    assert reason.details["previous_end"].startswith("2020-12-31")
+    assert reason.details["next_start"].startswith("2022-01-01")
+
+
+def test_overlap_without_grouping_values_does_not_report_dates():
+    rows = _spanning_series(None, (2021, 1, 1)).assign(source_id=None)
+
+    result = RequireOverlappingTimerange(group_by=("source_id",)).apply_with_reasons(rows, rows)
+
+    assert result.remaining.empty
+    (reason,) = result.reasons
+    assert reason.code == "missing_group_keys"
+    assert reason.details == {"group_by": ("source_id",)}

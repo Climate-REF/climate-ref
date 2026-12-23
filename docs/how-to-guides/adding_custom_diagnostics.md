@@ -386,9 +386,12 @@ Use `event.reason.code` to interpret `event.reason.details`.
 | `time_gap` | The interval from `previous_end` to `next_start` exceeded `max_gap_days` (45 days). |
 | `mixed_calendars` | The series declared multiple `calendars`, so REF skipped the bounds and continuity checks. |
 | `no_overlap` | Across the series, `latest_start` was on or after `earliest_end`. The entire group failed. |
+| `missing_group_keys` | No row had a value for every facet in `group_by`, so REF could not compare the series. The entire group failed. |
 
 One series can miss both bounds or have several gaps. Each produces a separate
-rejection, so use `event.remaining` to count surviving rows. The bounds and continuity
+rejection, so use `event.remaining` to count surviving rows.
+Gaps are only checked once the bounds pass, so a series that misses a bound may also have gaps.
+The bounds and continuity
 checks skip rows without both dates, such as fixed cell areas.
 
 ### Adding explanations to a constraint

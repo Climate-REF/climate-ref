@@ -1,6 +1,7 @@
 """Selection across primary and fallback reference collections."""
 
 import pandas as pd
+import pytest
 
 from climate_ref_core.constraints import PartialDateTime, RequireTimerange
 from climate_ref_core.matching import union_with_fallbacks
@@ -98,3 +99,27 @@ class TestObs4REFFallback:
 
         assert merged["activity_id"].tolist() == ["obs4MIPs"]
         assert merged["instance_id"].tolist() == obs4ref["instance_id"].tolist()
+
+    @pytest.mark.parametrize("held", [None, "v1"], ids=["not held", "held at an older version"])
+    def test_only_the_newest_fallback_version_is_taken(self, held):
+        primary = pd.DataFrame() if held is None else self._frame("obs4MIPs", ["A"], version=held)
+        # The v10 dataset has two files, and row labels repeat across versions.
+        fallback = pd.concat(
+            [
+                self._frame("obs4REF", ["A", "B"], version="v2"),
+                self._frame("obs4REF", ["A"], version="v10"),
+                self._frame("obs4REF", ["A"], version="v10"),
+            ]
+        )
+
+        merged = union_with_fallbacks(primary, [fallback], SourceDatasetType.obs4MIPs)
+
+        suffixes = [instance_id.split(".INST.")[1] for instance_id in merged["instance_id"]]
+        assert sorted(suffixes) == ["A.mon.ts.gn.v10", "A.mon.ts.gn.v10", "B.mon.ts.gn.v2"]
+
+    def test_fallback_rows_without_a_dataset_key_are_kept(self):
+        fallback = pd.DataFrame({"instance_id": ["x.v1", "y.v2"], "source_id": ["X", "Y"]})
+
+        merged = union_with_fallbacks(pd.DataFrame(), [fallback], SourceDatasetType.obs4MIPs)
+
+        assert merged["source_id"].tolist() == ["X", "Y"]

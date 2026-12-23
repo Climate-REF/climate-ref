@@ -71,6 +71,22 @@ class TestRequireFacets:
         expected_data = data if expected else empty
         assert_frame_equal(constraint.apply(data, empty), expected_data)
 
+    @pytest.mark.parametrize(
+        "variables, expected",
+        [
+            (["tas", "pr", "tas"], [0, 1]),
+            (["tas", "tas", "tas"], []),
+            (["tas", "tas", "tas", "pr"], [2, 3]),
+        ],
+        ids=["only the null group fails", "every group fails", "only the null group passes"],
+    )
+    def test_null_group_by_value_is_its_own_group(self, variables, expected):
+        members = ["r1", "r1", None, None][: len(variables)]
+        data = pd.DataFrame({"variable_id": variables, "member_id": members})
+        constraint = RequireFacets("variable_id", ("tas", "pr"), group_by=("member_id",))
+
+        assert constraint.apply(data, data).index.tolist() == expected
+
     def test_invalid_dimension(self):
         data = pd.DataFrame({"invalid": ["tas", "pr"], "path": ["tas.nc", "pr.nc"]})
         with pytest.raises(KeyError):

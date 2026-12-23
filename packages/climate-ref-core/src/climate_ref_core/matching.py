@@ -97,12 +97,14 @@ def _obs_dataset_version(instance_id: pd.Series) -> pd.Series:
 
 def _obs_dataset_key(instance_id: pd.Series) -> pd.Series:
     """Strip the collection prefix to be common between obs4MIPs or obs4REF"""
-    return instance_id.astype(str).str.split(".", n=2).str[2].str.rsplit(".", n=1).str[0]
+    # All-missing results become floats, which have no string accessor.
+    dataset = instance_id.astype(str).str.split(".", n=2).str[2].astype(object)
+    return dataset.str.rsplit(".", n=1).str[0]
 
 
 def newer_rows(candidate: pd.DataFrame, held: pd.DataFrame) -> pd.DataFrame:
     """
-    Select the rows of ``candidate`` that ``held`` lacks, or holds at an older version.
+    Select the newest rows of ``candidate`` that ``held`` lacks, or holds at an older version.
 
     Parameters
     ----------
@@ -116,16 +118,20 @@ def newer_rows(candidate: pd.DataFrame, held: pd.DataFrame) -> pd.DataFrame:
     :
         The subset of ``candidate`` that should replace or extend ``held``.
     """
+    version = _obs_dataset_version(candidate["instance_id"])
+    key = _obs_dataset_key(candidate["instance_id"])
+    newest = version.groupby(key.to_numpy()).transform("max")
+    # An instance_id without a dataset key cannot be compared, so its rows are kept.
+    latest = key.isna() | (version == newest)
     if not len(held):
-        return candidate
+        return candidate[latest]
     held_version = pd.Series(
         _obs_dataset_version(held["instance_id"]).to_numpy(),
         index=_obs_dataset_key(held["instance_id"]).to_numpy(),
     )
     held_version = held_version.groupby(level=0).max()
-    current = _obs_dataset_key(candidate["instance_id"]).map(held_version)
-    wins = current.isna() | (_obs_dataset_version(candidate["instance_id"]) > current)
-    return candidate[wins]
+    current = key.map(held_version)
+    return candidate[latest & (current.isna() | (version > current))]
 
 
 def catalog_for_requirement(

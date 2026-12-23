@@ -629,6 +629,9 @@ class AddParentDataset:
                 "experiment_id": "parent_experiment_id",
                 "variant_label": "parent_variant_label",
                 "variable_id": "variable_id",
+                "branding_suffix": "branding_suffix",
+                "frequency": "frequency",
+                "region": "region",
                 "grid_label": "grid_label",
             },
         }

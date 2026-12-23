@@ -1,3 +1,4 @@
+import itertools
 import operator
 from collections.abc import Callable
 from datetime import datetime
@@ -294,6 +295,24 @@ class TestAddSupplementaryDataset:
         result = self.constraint.apply(group=group, data_catalog=data_catalog)
         expected = data_catalog.loc[expected_rows]
         assert_frame_equal(result, expected)
+
+    def test_tied_matches_do_not_depend_on_catalog_order(self):
+        catalog = pd.DataFrame(
+            {
+                "variable_id": ["tas", *["areacella"] * 4],
+                "source_id": "X",
+                "grid_label": "gn",
+                "table_id": ["Amon", *["fx"] * 4],
+                "experiment_id": ["ssp585", "piControl", "historical", "historical", "historical"],
+                "member_id": ["r3i1p1f1", "r1i1p1f1", "r10i1p1f1", "r2i1p1f1", "r11i1p1f1"],
+                "version": "v20210316",
+            }
+        )
+        for order in itertools.permutations(catalog.index):
+            shuffled = catalog.loc[list(order)]
+            group = shuffled[shuffled["variable_id"] == "tas"]
+            result = self.constraint.apply(group=group, data_catalog=shuffled)
+            assert result.index.tolist() == [0, 3]
 
     @pytest.mark.parametrize(
         "data_catalog, group_index, expected_rows",

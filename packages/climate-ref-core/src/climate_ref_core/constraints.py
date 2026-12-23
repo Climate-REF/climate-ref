@@ -254,8 +254,11 @@ class AddSupplementaryDataset:
                     if "version" in supplementaries.columns:
                         # Select the latest version if there are multiple matches.
                         supplementaries = select_latest_version(supplementaries)
-                    # Select only the first group if there are still multiple matches
-                    first_supplementary_dataset = supplementaries[facets].drop_duplicates().iloc[0]
+                    # Catalog order can change between solves, so break ties on the facet values.
+                    first_supplementary_dataset = min(
+                        supplementaries[facets].drop_duplicates().itertuples(index=False, name=None),
+                        key=lambda values: [_member_sort_key(value) for value in values],
+                    )
                     select |= (supplementaries[facets] == first_supplementary_dataset).all(axis="columns")
 
             supplementary_group = supplementary_group[select]

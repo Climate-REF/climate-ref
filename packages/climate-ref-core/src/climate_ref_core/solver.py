@@ -11,8 +11,8 @@ from climate_ref_core.catalog._model import finalise_selection
 from climate_ref_core.constraints import (
     ConstraintFailure,
     ConstraintResult,
-    ExplainingConstraint,
     GroupConstraint,
+    evaluate_constraint,
 )
 from climate_ref_core.diagnostics import DataRequirement, Diagnostic
 from climate_ref_core.matching import as_frame, catalog_for_requirement
@@ -100,12 +100,8 @@ def _validate_requirement_columns(
 
 
 def _evaluate(constraint: GroupConstraint, group: pd.DataFrame, frame: pd.DataFrame) -> ConstraintResult:
-    """Use an explanation when offered, otherwise run the original operation exactly once."""
-    # A subclass that overrides apply must not be bypassed.
-    if isinstance(constraint, ExplainingConstraint) and type(constraint).apply is ExplainingConstraint.apply:
-        result = constraint.apply_with_reasons(group, frame)
-    else:
-        result = ConstraintResult(constraint.apply(group, frame))
+    """Run the constraint once, and give a generic reason when it rejects a group without one."""
+    result = evaluate_constraint(constraint, group, frame)
     if result.remaining.empty and not result.reasons:
         return ConstraintResult(result.remaining, (ConstraintFailure("constraint_not_satisfied"),))
     return result

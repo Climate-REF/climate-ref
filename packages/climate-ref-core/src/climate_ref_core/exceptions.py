@@ -44,6 +44,10 @@ class ConstraintNotSatisfied(RefException):
     # TODO: implement when we have agreed on using constraints
 
 
+class ConstraintRuleError(RefException):
+    """Exception raised when a constraint returns anything other than unchanged rows from its inputs"""
+
+
 class ResultValidationError(RefException):
     """Exception raised when the executions from a diagnostic are invalid"""
 

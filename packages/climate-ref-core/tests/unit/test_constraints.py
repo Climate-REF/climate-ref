@@ -1817,3 +1817,136 @@ class TestSelectSingleGrid:
         constraint = SelectSingleGrid(group_by=("source_id", "variable_id"), preference=PreferCoarsest())
         data = _grid_rows(("CanESM6-0-MR", "ts", "g150", "100 km"), ("CanESM6-0-MR", "ts", "g147", "50 km"))
         assert list(constraint.apply(data, data)["grid_label"]) == ["g150"]
+
+
+@pytest.mark.parametrize("constraint_type", [RequireTimerange, RequireContiguousTimerange])
+def test_gap_reasons_are_chronological_and_preserve_unrelated_rows(constraint_type):
+    rows = pd.DataFrame(
+        {
+            "member": ["1", "1", "1", "2", "1"],
+            "variable": ["tas"] * 5,
+            "start_time": pd.to_datetime(["2003-01-01", "2000-01-01", "2001-01-01", "2000-01-01", None]),
+            "end_time": pd.to_datetime(["2003-02-01", "2000-02-01", "2001-02-01", "2003-02-01", None]),
+        },
+        index=[7, 7, 7, 7, 7],
+    )
+    constraint = constraint_type(group_by=("variable", "member"))
+    result = constraint.apply_with_reasons(rows, rows)
+    assert_frame_equal(result.remaining, rows.iloc[3:])
+    assert_frame_equal(constraint.apply(rows, rows), result.remaining)
+    first, second = result.reasons
+    assert first.code == second.code == "time_gap"
+    assert first.selector == second.selector == (("variable", "tas"), ("member", "1"))
+    assert first.details == {
+        "previous_end": "2000-02-01 00:00:00",
+        "next_start": "2001-01-01 00:00:00",
+        "max_gap_days": 45,
+    }
+    assert second.details["previous_end"] == "2001-02-01 00:00:00"
+    assert second.details["next_start"] == "2003-01-01 00:00:00"
+
+
+@pytest.mark.parametrize("days", [45, 46])
+def test_continuity_tolerance_uses_native_calendar(days):
+    end = cftime.Datetime360Day(2000, 2, 30)
+    start = end + pd.Timedelta(days=days)
+    rows = pd.DataFrame({"variable": ["pr", "pr"], "start_time": [end, start], "end_time": [end, start]})
+    result = RequireContiguousTimerange(("variable",)).apply_with_reasons(rows, rows)
+    if days == 45:
+        assert not result.reasons
+        assert_frame_equal(result.remaining, rows)
+    else:
+        assert result.remaining.empty
+        assert result.reasons[0].details["previous_end"] == "2000-02-30 00:00:00"
+
+
+def test_mixed_calendars_rejected_before_comparing_incompatible_dates():
+    dates = [cftime.DatetimeNoLeap(2000, 1, 1), cftime.Datetime360Day(2001, 1, 1)]
+    rows = pd.DataFrame(
+        {"variable": "tas", "start_time": dates, "end_time": dates, "calendar": ["noleap", "360_day"]}
+    )
+    constraint = RequireTimerange(("variable",), start=PartialDateTime(year=2000))
+    result = constraint.apply_with_reasons(rows, rows)
+    assert result.remaining.empty
+    (reason,) = result.reasons
+    assert reason.code == "mixed_calendars"
+    assert reason.details["calendars"] == ("360_day", "noleap")
+
+
+def test_touching_time_ranges_have_no_positive_overlap():
+    rows = pd.DataFrame(
+        {
+            "variable": ["pr", "tas"],
+            "start_time": pd.to_datetime(["2000-01-01", "2001-01-01"]),
+            "end_time": pd.to_datetime(["2001-01-01", "2002-01-01"]),
+        }
+    )
+    result = RequireOverlappingTimerange(("variable",)).apply_with_reasons(rows, rows)
+    assert result.remaining.empty
+    (reason,) = result.reasons
+    assert reason.code == "no_overlap"
+    assert reason.selector == ()
+    assert reason.details == {"latest_start": "2001-01-01 00:00:00", "earliest_end": "2001-01-01 00:00:00"}
+
+
+def test_gap_with_different_date_types_uses_the_original_boundaries():
+    rows = pd.DataFrame(
+        {
+            "variable": ["tas", "tas"],
+            "start_time": pd.to_datetime(["2000-01-01", "2002-01-01"]),
+            "end_time": [cftime.DatetimeNoLeap(2000, 12, 31), cftime.DatetimeNoLeap(2002, 12, 31)],
+        }
+    )
+    result = RequireContiguousTimerange(("variable",)).apply_with_reasons(rows, rows)
+    (reason,) = result.reasons
+    assert reason.code == "time_gap"
+    assert reason.details["previous_end"] == "2000-12-31 00:00:00"
+    assert reason.details["next_start"] == "2002-01-01 00:00:00"
+
+
+def _spanning_series(end_calendars, last_start):
+    def dates(values, calendars):
+        if calendars is None:
+            return [pd.Timestamp(*value) for value in values]
+        return [cftime.datetime(*value, calendar=name) for value, name in zip(values, calendars)]
+
+    return pd.DataFrame(
+        {
+            "source_id": "A",
+            "start_time": dates([(2000, 1, 1), (2005, 1, 1), last_start], end_calendars and ["noleap"] * 3),
+            "end_time": dates([(2020, 12, 31), (2006, 12, 31), (2030, 12, 30)], end_calendars),
+        }
+    )
+
+
+@pytest.mark.parametrize(
+    "end_calendars",
+    [None, ["noleap"] * 3, ["noleap", "standard", "standard"]],
+    ids=["datetime", "cftime", "undeclared mixed end calendars"],
+)
+def test_file_inside_a_longer_file_is_not_a_gap(end_calendars):
+    constraint = RequireContiguousTimerange(group_by=("source_id",))
+
+    contiguous = _spanning_series(end_calendars, (2021, 1, 1))
+    result = constraint.apply_with_reasons(contiguous, contiguous)
+    assert len(result.remaining) == 3
+    assert result.reasons == ()
+
+    broken = _spanning_series(end_calendars, (2022, 1, 1))
+    result = constraint.apply_with_reasons(broken, broken)
+    assert result.remaining.empty
+    (reason,) = result.reasons
+    assert reason.code == "time_gap"
+    assert reason.details["previous_end"].startswith("2020-12-31")
+    assert reason.details["next_start"].startswith("2022-01-01")
+
+
+def test_overlap_without_grouping_values_does_not_report_dates():
+    rows = _spanning_series(None, (2021, 1, 1)).assign(source_id=None)
+
+    result = RequireOverlappingTimerange(group_by=("source_id",)).apply_with_reasons(rows, rows)
+
+    assert result.remaining.empty
+    (reason,) = result.reasons
+    assert reason.code == "missing_group_keys"
+    assert reason.details == {"group_by": ("source_id",)}

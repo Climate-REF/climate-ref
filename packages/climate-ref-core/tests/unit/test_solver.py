@@ -7,7 +7,7 @@ import pandas as pd
 import pytest
 
 from climate_ref_core.catalog import Catalog, DatasetCollection
-from climate_ref_core.constraints import RequireFacets
+from climate_ref_core.constraints import PartialDateTime, RequireFacets, RequireTimerange
 from climate_ref_core.datasets import FacetFilter, SourceDatasetType
 from climate_ref_core.diagnostics import DataRequirement
 from climate_ref_core.solver import Match, NoGroups, Rejection, collect, discover
@@ -312,6 +312,29 @@ def test_later_requirement_is_validated_even_when_the_first_has_no_matches():
     later = requirement(CMIP7, filters=(FacetFilter({"calendar": "standard"}),))
     with pytest.raises(ValueError, match="filters on columns"):
         collect(catalog, diagnostic(first, later))
+
+
+def test_time_bounds_explain_rejected_variable_while_other_data_matches():
+    rows = frame("A", "A", "A").assign(
+        variable_id=["tas", "pr", "areacella"],
+        start_time=pd.to_datetime(["2000-01-01", "2001-01-01", None]),
+        end_time=pd.to_datetime(["2003-12-31", "2002-12-31", None]),
+    )
+    bounds = RequireTimerange(
+        group_by=("variable_id",), start=PartialDateTime(year=2000, month=1), end=PartialDateTime(year=2003)
+    )
+    late, early, match = collect(Catalog.from_frames({CMIP6: rows}), diagnostic(requirement(CMIP6, bounds)))
+    for event in (late, early):
+        assert isinstance(event, Rejection)
+        assert event.constraint == "RequireTimerange"
+        assert event.selector == (("source_id", "A"),)
+        assert event.reason.selector == (("variable_id", "pr"),)
+        assert event.remaining == 2
+    assert late.reason.code == "late_start"
+    assert late.reason.details == {"required": {"year": 2000, "month": 1}, "actual": "2001-01-01 00:00:00"}
+    assert early.reason.code == "early_end"
+    assert early.reason.details == {"required": {"year": 2003}, "actual": "2002-12-31 00:00:00"}
+    assert match.datasets[CMIP6].datasets.variable_id.tolist() == ["tas", "areacella"]
 
 
 class Failing:

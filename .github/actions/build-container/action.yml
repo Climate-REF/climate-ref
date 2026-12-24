@@ -23,7 +23,7 @@ runs:
       id: push
       with:
         cache-from: type=gha
-        # Pull requests only read the cache. Their layers contain the project code, so no later build can reuse them.
+        # Pull requests only read the cache. Uploading their layers takes longer than rebuilding them.
         cache-to: ${{ github.event_name != 'pull_request' && 'type=gha,mode=max' || '' }}
         context: .
         file: ${{ inputs.dockerfile }}

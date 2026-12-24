@@ -29,6 +29,11 @@ def _count_equal(row: tuple[object, ...], other: tuple[object, ...]) -> int:
     return sum(a is not None and a == b for a, b in zip(row, other))
 
 
+def _tie_break_key(row: tuple[object, ...]) -> list[tuple[int, tuple[int, ...] | str]]:
+    """Order rows by their facet values, with a missing value ordered as the text "nan"."""
+    return [member_sort_key("nan" if value is None else str(value)) for value in row]
+
+
 @frozen
 class AddSupplementaryDataset(ExplainingConstraint):
     """
@@ -114,7 +119,7 @@ class AddSupplementaryDataset(ExplainingConstraint):
                 latest = max(versions[i] for i in best)
                 best = [i for i in best if versions[i] == latest]
             # Catalog order can change between solves, so break ties on the facet values.
-            first = min((rows[i] for i in best), key=lambda row: [member_sort_key(str(v)) for v in row])
+            first = min((rows[i] for i in best), key=_tie_break_key)
             found.update(i for i in best if rows[i] == first)
         return [int(positions[i]) for i in sorted(found)]
 

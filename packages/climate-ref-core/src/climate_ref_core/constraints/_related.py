@@ -1,6 +1,5 @@
 """Constraints that add related datasets from the data catalog."""
 
-from collections import defaultdict
 from collections.abc import Mapping
 from typing import Self
 
@@ -9,10 +8,25 @@ import pandas as pd
 from attrs import frozen
 
 from climate_ref_core.constraints._base import ConstraintFailure, ConstraintResult, ExplainingConstraint
-from climate_ref_core.constraints._helpers import member_sort_key
-from climate_ref_core.constraints._rules import file_columns
-from climate_ref_core.datasets import SourceDatasetType, select_latest_version
+from climate_ref_core.constraints._helpers import member_sort_key, to_tuple
+from climate_ref_core.constraints._rules import file_columns, row_values
+from climate_ref_core.datasets import SourceDatasetType, select_latest_version, version_sort_key
 from climate_ref_core.source_types import Selector
+
+
+def _find_rows(catalog: pd.DataFrame, facets: Mapping[str, tuple[object, ...]]) -> np.ndarray:
+    """Return the positions of the catalog rows with these facet values."""
+    positions = np.arange(len(catalog))
+    for number, (facet, values) in enumerate(facets.items()):
+        # Only the first facet scans the whole catalog, which can hold millions of rows.
+        column = catalog[facet].iloc[positions] if number else catalog[facet]
+        positions = positions[column.isin(values).to_numpy()]
+    return positions
+
+
+def _count_equal(row: tuple[object, ...], other: tuple[object, ...]) -> int:
+    """Count the facets with the same value. A missing value matches nothing."""
+    return sum(a is not None and a == b for a, b in zip(row, other))
 
 
 @frozen
@@ -43,61 +57,15 @@ class AddSupplementaryDataset(ExplainingConstraint):
         """
         Add a supplementary dataset to the group.
         """
-        supplementary_facets: defaultdict[str, tuple[str, ...]] = defaultdict(tuple)
-        for facet, values in self.supplementary_facets.items():
-            supplementary_facets[facet] = values if isinstance(values, tuple) else (values,)
-
-        for facet in self.matching_facets:
-            values = tuple(group[facet].unique())
-            supplementary_facets[facet] += values
-
-        mask = data_catalog[list(supplementary_facets)].isin(supplementary_facets).all(axis="columns")
-        supplementary_group = data_catalog[mask]
-        if not supplementary_group.empty:
-            # Save the original index and reset to a unique RangeIndex.
-            # The data catalog index can contain duplicate labels (e.g. multiple
-            # file entries for the same dataset) which causes pandas ``|=`` to
-            # fail with "cannot reindex on an axis with duplicate labels".
-            original_index = supplementary_group.index.copy()
-            supplementary_group = supplementary_group.reset_index(drop=True)
-
-            matching_facets = list(self.matching_facets)
-            facets = matching_facets + list(self.optional_matching_facets)
-            datasets = group[facets].drop_duplicates()
-            select = pd.Series(False, index=supplementary_group.index)
-            for i in range(len(datasets)):
-                dataset = datasets.iloc[i]
-                # Restrict the supplementary datasets to those that match the main dataset.
-                supplementaries = supplementary_group[
-                    (supplementary_group[matching_facets] == dataset[matching_facets]).all(axis="columns")
-                ]
-                if not supplementaries.empty:
-                    # Select the best matching supplementary dataset based on the optional matching facets.
-                    scores = (supplementaries[facets] == dataset).sum(axis="columns")
-                    supplementaries = supplementaries[scores == scores.max()]
-                    if "version" in supplementaries.columns:
-                        # Select the latest version if there are multiple matches.
-                        supplementaries = select_latest_version(supplementaries)
-                    # Catalog order can change between solves, so break ties on the facet values.
-                    first_supplementary_dataset = min(
-                        supplementaries[facets].drop_duplicates().itertuples(index=False, name=None),
-                        key=lambda values: [member_sort_key(value) for value in values],
-                    )
-                    # Unlike ==, isin matches missing values with each other.
-                    chosen = {facet: [value] for facet, value in zip(facets, first_supplementary_dataset)}
-                    matches = supplementaries[facets].isin(chosen).all(axis="columns")
-                    select[supplementaries.index[matches]] = True
-
-            supplementary_group = supplementary_group[select]
-            # Restore the original index so downstream concatenation is consistent
-            supplementary_group.index = original_index[list(select)]
-
+        positions = self._find_files(group, data_catalog)
+        if not positions:
+            return ConstraintResult(group)
+        supplementary_group = data_catalog.iloc[positions]
         files = file_columns(group, supplementary_group)
         if "path" in files:
-            selected = pd.MultiIndex.from_frame(group[files])
-            supplementary_group = supplementary_group[
-                ~pd.MultiIndex.from_frame(supplementary_group[files]).isin(selected)
-            ]
+            selected = set(row_values(group, files))
+            is_new = [row not in selected for row in row_values(supplementary_group, files)]
+            supplementary_group = supplementary_group[is_new]
 
         if supplementary_group.empty:
             return ConstraintResult(group)
@@ -110,6 +78,45 @@ class AddSupplementaryDataset(ExplainingConstraint):
                 ]
             )
         )
+
+    def _find_files(self, group: pd.DataFrame, data_catalog: pd.DataFrame) -> list[int]:
+        """Return the catalog positions of the best matching supplementary files."""
+        # The main dataset decides the value of a matching facet.
+        wanted: dict[str, tuple[object, ...]] = {
+            facet: to_tuple(values)
+            for facet, values in self.supplementary_facets.items()
+            if facet not in self.matching_facets
+        }
+        wanted |= {facet: tuple(group[facet].unique()) for facet in self.matching_facets}
+        positions = _find_rows(data_catalog, wanted)
+        if not len(positions):
+            return []
+
+        facets = [*self.matching_facets, *self.optional_matching_facets]
+        candidates = data_catalog.iloc[positions]
+        rows = row_values(candidates, facets)
+        versions = candidates["version"].map(version_sort_key).tolist() if "version" in candidates else None
+        n_matching = len(self.matching_facets)
+        found: set[int] = set()
+        for dataset in set(row_values(group, facets)):
+            # Restrict the supplementary files to those that match the main dataset.
+            scores = {
+                i: _count_equal(row, dataset)
+                for i, row in enumerate(rows)
+                if _count_equal(row[:n_matching], dataset[:n_matching]) == n_matching
+            }
+            if not scores:
+                continue
+            # Select the best match based on the optional matching facets, then the latest version.
+            closest = max(scores.values())
+            best = [i for i, score in scores.items() if score == closest]
+            if versions is not None:
+                latest = max(versions[i] for i in best)
+                best = [i for i in best if versions[i] == latest]
+            # Catalog order can change between solves, so break ties on the facet values.
+            first = min((rows[i] for i in best), key=lambda row: [member_sort_key(str(v)) for v in row])
+            found.update(i for i in best if rows[i] == first)
+        return [int(positions[i]) for i in sorted(found)]
 
     @classmethod
     def from_defaults(
@@ -214,10 +221,9 @@ class AddParentDataset(ExplainingConstraint):
         for _, child_dataset in group[complete].groupby(all_parent_facets):
             child = child_dataset.iloc[0]
             parent = {facet: child[column] for facet, column in self.parent_facet_map.items()}
-            parent_values = {facet: [value] for facet, value in parent.items()}
-            is_parent = data_catalog[list(parent)].isin(parent_values).all(axis="columns").to_numpy()
+            positions = _find_rows(data_catalog, {facet: (value,) for facet, value in parent.items()})
             # Labels can repeat, so identify the parents by position.
-            parent_dataset = data_catalog[is_parent].set_axis(np.flatnonzero(is_parent))
+            parent_dataset = data_catalog.iloc[positions].set_axis(positions)
             if parent_dataset.empty:
                 # Drop the child dataset if no parent dataset is found.
                 details: dict[str, object] = {

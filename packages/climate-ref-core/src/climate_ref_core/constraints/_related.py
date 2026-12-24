@@ -26,7 +26,7 @@ def _find_rows(catalog: pd.DataFrame, facets: Mapping[str, tuple[object, ...]]) 
 
 def _count_equal(row: tuple[object, ...], other: tuple[object, ...]) -> int:
     """Count the facets with the same value. A missing value matches nothing."""
-    return sum(a is not None and a == b for a, b in zip(row, other))
+    return sum([a is not None and a == b for a, b in zip(row, other)])
 
 
 def _tie_break_key(row: tuple[object, ...]) -> list[tuple[int, tuple[int, ...] | str]]:
@@ -102,16 +102,18 @@ class AddSupplementaryDataset(ExplainingConstraint):
         rows = row_values(candidates, facets)
         versions = candidates["version"].map(version_sort_key).tolist() if "version" in candidates else None
         n_matching = len(self.matching_facets)
+        by_match: dict[tuple[object, ...], list[int]] = {}
+        for i, row in enumerate(rows):
+            if None not in row[:n_matching]:
+                by_match.setdefault(row[:n_matching], []).append(i)
+
         found: set[int] = set()
         for dataset in set(row_values(group, facets)):
             # Restrict the supplementary files to those that match the main dataset.
-            scores = {
-                i: _count_equal(row, dataset)
-                for i, row in enumerate(rows)
-                if _count_equal(row[:n_matching], dataset[:n_matching]) == n_matching
-            }
-            if not scores:
+            matching = by_match.get(dataset[:n_matching])
+            if matching is None:
                 continue
+            scores = {i: _count_equal(rows[i][n_matching:], dataset[n_matching:]) for i in matching}
             # Select the best match based on the optional matching facets, then the latest version.
             closest = max(scores.values())
             best = [i for i, score in scores.items() if score == closest]

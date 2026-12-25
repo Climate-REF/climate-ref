@@ -14,14 +14,27 @@ def file_columns(*frames: pd.DataFrame) -> list[str]:
     return [column for column in ("instance_id", "path") if all(column in frame for frame in frames)]
 
 
+def row_values(frame: pd.DataFrame, columns: list[str]) -> list[_Row]:
+    """List each row with values comparable across dtypes, with every missing value or column as None."""
+    if not columns:
+        return [()] * len(frame)
+    by_column: list[list[Hashable]] = []
+    for name in columns:
+        if name not in frame:
+            by_column.append([None] * len(frame))
+            continue
+        column = frame[name]
+        values = column.tolist()
+        missing = column.isna()
+        if missing.any():
+            values = [None if absent else value for value, absent in zip(values, missing)]
+        by_column.append([value if isinstance(value, Hashable) else repr(value) for value in values])
+    return list(zip(*by_column))
+
+
 def _labelled_rows(frame: pd.DataFrame, columns: list[str]) -> list[tuple[Hashable, _Row]]:
-    """Pair row labels with values comparable across dtypes, with every missing value or column as None."""
-    values = frame.reindex(columns=columns).astype(object)
-    rows = values.where(values.notna(), None).itertuples(index=False, name=None)
-    return [
-        (label, tuple(value if isinstance(value, Hashable) else repr(value) for value in row))
-        for label, row in zip(frame.index, rows, strict=True)
-    ]
+    """Pair row labels with the values of each row."""
+    return list(zip(frame.index, row_values(frame, columns), strict=True))
 
 
 def _unchanged(rows: pd.DataFrame, source: pd.DataFrame) -> bool:

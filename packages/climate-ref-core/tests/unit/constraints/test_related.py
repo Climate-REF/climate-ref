@@ -104,6 +104,16 @@ class TestAddSupplementaryDataset:
                 [0, 1],
                 id="optional facet has no value",
             ),
+            pytest.param(
+                [
+                    "tas A gn Amon ssp585 r1i1p1f1 v1",
+                    "areacella A gn fx - r1i1p1f1 v1",
+                    "areacella A gn fx historical r1i1p1f1 v1",
+                ],
+                [0],
+                [0, 2],
+                id="tied with a dataset that has no experiment",
+            ),
         ],
     )
     def test_apply(self, check, rows, group, kept):

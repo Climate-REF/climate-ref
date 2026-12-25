@@ -23,7 +23,8 @@ runs:
       id: push
       with:
         cache-from: type=gha
-        cache-to: type=gha,mode=max
+        # Pull requests only read the cache. Uploading their layers takes longer than rebuilding them.
+        cache-to: ${{ github.event_name != 'pull_request' && 'type=gha,mode=max' || '' }}
         context: .
         file: ${{ inputs.dockerfile }}
         push: ${{ ! github.event.pull_request.head.repo.fork }}

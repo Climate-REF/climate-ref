@@ -250,25 +250,17 @@ jobs:
             fi
           fi
 
+  # Build with the default Docker builder. A Buildx container has to copy the finished image into Docker.
   smoke-test:
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
       - name: Set up Docker Compose
         uses: docker/setup-compose-action@v2
-      - uses: ./.github/actions/setup
-        with:
-          python-version: ${{ matrix.python-version }}
       - name: Run smoke test
         run: |
           bash scripts/smoke-test.sh
-      - name: Cleanup
-        if: always()
-        run: |
-          docker compose down -v
 
   # The only check the ruleset requires, so jobs can change without touching repo settings.
   ci-pass:

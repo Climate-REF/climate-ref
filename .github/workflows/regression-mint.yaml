@@ -181,3 +181,4 @@ jobs:
     uses: ./.github/workflows/regression-diff-report.yaml
     with:
       base: ${{ github.event.repository.default_branch }}
+    secrets: inherit

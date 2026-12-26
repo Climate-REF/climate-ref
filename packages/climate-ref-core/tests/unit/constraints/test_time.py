@@ -117,6 +117,23 @@ CONTIGUITY_CASES = [
         [],
         id="one calendar per series",
     ),
+    *(
+        pytest.param(
+            CALENDAR_COLUMNS,
+            [f"tas {name} 2000-01-01 2000-12-31", f"tas {alias} 2001-01-01 2001-12-31"],
+            [0, 1],
+            [],
+            id=f"{alias} is {name}",
+        )
+        for name, alias in [("noleap", "365_day"), ("all_leap", "366_day"), ("standard", "gregorian")]
+    ),
+    pytest.param(
+        CALENDAR_COLUMNS,
+        ["tas noleap 2000-01-01 2000-12-31", "tas 365_day 2003-01-01 2003-12-31"],
+        [],
+        [time_gap("2000-12-31", "2003-01-01")],
+        id="gap between two names for one calendar",
+    ),
 ]
 
 

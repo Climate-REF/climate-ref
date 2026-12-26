@@ -118,6 +118,9 @@ class RequireContiguousTimerange(ExplainingConstraint):
 # Allow a monthly step, but reject a missing month.
 _MAX_GAP = pd.Timedelta(days=45)
 
+# CF allows two names for each of these calendars, and one dataset can use both.
+_CALENDAR_ALIASES = {"365_day": "noleap", "366_day": "all_leap", "gregorian": "standard"}
+
 
 def _check_timeranges(
     group: pd.DataFrame,
@@ -145,7 +148,8 @@ def _time_failures(
 ) -> list[ConstraintFailure]:
     # Incompatible cftime dates cannot safely be ordered, even to check bounds.
     if len(series) > 1 and "calendar" in series:
-        calendars = series["calendar"].dropna().unique()
+        names = series["calendar"].dropna().unique()
+        calendars = {_CALENDAR_ALIASES.get(name, name) for name in names}
         if len(calendars) > 1:
             return [ConstraintFailure("mixed_calendars", selector, {"calendars": tuple(sorted(calendars))})]
 

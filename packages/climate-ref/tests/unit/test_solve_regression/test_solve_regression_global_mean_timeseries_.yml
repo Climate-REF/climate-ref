@@ -453,6 +453,14 @@ cmip6_abrupt-4xCO2_CESM2-WACCM_tas_r1i1p1f1:
   cmip6:
   - CMIP6.CMIP.NCAR.CESM2-WACCM.1pctCO2.r1i1p1f1.fx.areacella.gn.v20190425
   - CMIP6.CMIP.NCAR.CESM2-WACCM.abrupt-4xCO2.r1i1p1f1.Amon.tas.gn.v20190425
+cmip6_abrupt-4xCO2_CESM2_rsut_r1i1p1f1:
+  cmip6:
+  - CMIP6.C4MIP.NCAR.CESM2.esm-1pct-brch-1000PgC.r1i1p1f1.fx.areacella.gn.v20191119
+  - CMIP6.CMIP.NCAR.CESM2.abrupt-4xCO2.r1i1p1f1.Amon.rsut.gn.v20190927
+cmip6_abrupt-4xCO2_CESM2_tas_r1i1p1f1:
+  cmip6:
+  - CMIP6.C4MIP.NCAR.CESM2.esm-1pct-brch-1000PgC.r1i1p1f1.fx.areacella.gn.v20191119
+  - CMIP6.CMIP.NCAR.CESM2.abrupt-4xCO2.r1i1p1f1.Amon.tas.gn.v20190927
 cmip6_abrupt-4xCO2_CIESM_rsut_r1i1p1f1:
   cmip6:
   - CMIP6.CMIP.THU.CIESM.abrupt-4xCO2.r1i1p1f1.Amon.rsut.gr.v20200417
@@ -2522,6 +2530,10 @@ cmip6_ssp126_CAMS-CSM1-0_tas_r1i1p1f1:
 cmip6_ssp126_CAS-ESM2-0_tas_r1i1p1f1:
   cmip6:
   - CMIP6.ScenarioMIP.CAS.CAS-ESM2-0.ssp126.r1i1p1f1.Amon.tas.gn.v20201228
+cmip6_ssp126_CESM2-WACCM_tas_r1i1p1f1:
+  cmip6:
+  - CMIP6.CMIP.NCAR.CESM2-WACCM.1pctCO2.r1i1p1f1.fx.areacella.gn.v20190425
+  - CMIP6.ScenarioMIP.NCAR.CESM2-WACCM.ssp126.r1i1p1f1.Amon.tas.gn.v20210211
 cmip6_ssp126_CIESM_tas_r1i1p1f1:
   cmip6:
   - CMIP6.ScenarioMIP.THU.CIESM.ssp126.r1i1p1f1.Amon.tas.gr.v20200417

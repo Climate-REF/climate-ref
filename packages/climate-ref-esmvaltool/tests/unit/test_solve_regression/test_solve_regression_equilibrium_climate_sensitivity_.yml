@@ -131,6 +131,10 @@ cmip6_gn_r1i1p1f1_CAS-ESM2-0:
 cmip6_gn_r1i1p1f1_CESM2:
   cmip6:
   - CMIP6.C4MIP.NCAR.CESM2.esm-1pct-brch-1000PgC.r1i1p1f1.fx.areacella.gn.v20191119
+  - CMIP6.CMIP.NCAR.CESM2.abrupt-4xCO2.r1i1p1f1.Amon.rlut.gn.v20190927
+  - CMIP6.CMIP.NCAR.CESM2.abrupt-4xCO2.r1i1p1f1.Amon.rsdt.gn.v20190927
+  - CMIP6.CMIP.NCAR.CESM2.abrupt-4xCO2.r1i1p1f1.Amon.rsut.gn.v20190927
+  - CMIP6.CMIP.NCAR.CESM2.abrupt-4xCO2.r1i1p1f1.Amon.tas.gn.v20190927
   - CMIP6.CMIP.NCAR.CESM2.piControl.r1i1p1f1.Amon.rlut.gn.v20190320
   - CMIP6.CMIP.NCAR.CESM2.piControl.r1i1p1f1.Amon.rsdt.gn.v20190320
   - CMIP6.CMIP.NCAR.CESM2.piControl.r1i1p1f1.Amon.rsut.gn.v20190320

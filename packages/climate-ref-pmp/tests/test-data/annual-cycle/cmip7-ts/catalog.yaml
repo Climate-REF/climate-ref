@@ -1,6 +1,6 @@
 _metadata:
   format_version: 1
-  hash: 850b8c718cab42d8b6297090b4a82076cb7627c1
+  hash: 3bf119c8790b2e850f33dd930fa908e8d57ffe47
 pmp-climatology:
   slug_column: instance_id
   selector:
@@ -60,7 +60,7 @@ cmip7:
     finalised: true
     frequency: mon
     grid_label: g115
-    instance_id: CMIP7.CMIP.ACCESS-Consortium.ACCESS-ESM1-6.historical.r1i1p1f1.glb.mon.ts.tavg-u-hxy-u.g115.v20261008
+    instance_id: CMIP7.CMIP.ACCESS-Consortium.ACCESS-ESM1-6.historical.r1i1p1f1.glb.mon.ts.tavg-u-hxy-u.g115.v20261130
     institution_id: ACCESS-Consortium
     license_id: CC-BY-4.0
     long_name: Surface Temperature
@@ -79,11 +79,11 @@ cmip7:
     start_time: '2000-01-16 12:00:00'
     time_range: 2000-01-16 12:00:00-2009-12-16 12:00:00
     time_units: days since 1970-01-01 00:00:00
-    tracking_id: hdl:21.14107/01d99d87-a67c-4270-b421-81b0d7795ce7
+    tracking_id: hdl:21.14107/01667633-bef2-4afd-9060-1f5581074474
     units: K
     variable_id: ts
     variant_label: r1i1p1f1
-    version: v20261008
+    version: v20261130
   - activity_id: CMIP
     branch_time_in_child: 675333.0
     branch_time_in_parent: 73048.0
@@ -97,7 +97,7 @@ cmip7:
     finalised: true
     frequency: mon
     grid_label: g115
-    instance_id: CMIP7.CMIP.ACCESS-Consortium.ACCESS-ESM1-6.historical.r1i1p1f1.glb.mon.ts.tavg-u-hxy-u.g115.v20261008
+    instance_id: CMIP7.CMIP.ACCESS-Consortium.ACCESS-ESM1-6.historical.r1i1p1f1.glb.mon.ts.tavg-u-hxy-u.g115.v20261130
     institution_id: ACCESS-Consortium
     license_id: CC-BY-4.0
     long_name: Surface Temperature
@@ -116,8 +116,8 @@ cmip7:
     start_time: '2010-01-16 12:00:00'
     time_range: 2010-01-16 12:00:00-2019-12-16 12:00:00
     time_units: days since 1970-01-01 00:00:00
-    tracking_id: hdl:21.14107/446445fb-7e8b-4d60-8210-0951164a0a6f
+    tracking_id: hdl:21.14107/da6674aa-863a-480a-98a5-c0c95f862e5a
     units: K
     variable_id: ts
     variant_label: r1i1p1f1
-    version: v20261008
+    version: v20261130

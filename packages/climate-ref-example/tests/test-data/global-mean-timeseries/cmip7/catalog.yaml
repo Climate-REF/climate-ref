@@ -1,6 +1,6 @@
 _metadata:
   format_version: 1
-  hash: dbd4781e2fb58e61678515d491f4c93cb0a70562
+  hash: 920be7679b58543ae6f0252bc742162b3de4ae7b
 cmip7:
   slug_column: instance_id
   selector:
@@ -22,7 +22,7 @@ cmip7:
     finalised: true
     frequency: fx
     grid_label: g115
-    instance_id: CMIP7.CMIP.ACCESS-Consortium.ACCESS-ESM1-6.historical.r1i1p1f1.glb.fx.areacella.ti-u-hxy-u.g115.v20261008
+    instance_id: CMIP7.CMIP.ACCESS-Consortium.ACCESS-ESM1-6.historical.r1i1p1f1.glb.fx.areacella.ti-u-hxy-u.g115.v20261130
     institution_id: ACCESS-Consortium
     license_id: CC-BY-4.0
     long_name: Grid-Cell Area for Atmospheric Grid Variables
@@ -41,11 +41,11 @@ cmip7:
     start_time: null
     time_range: null
     time_units: null
-    tracking_id: hdl:21.14107/23b7530f-1cdc-46dd-9c7e-1dffcc62a012
+    tracking_id: hdl:21.14107/d8ad8f9f-5b0b-4086-a831-9ad99cc475cb
     units: m2
     variable_id: areacella
     variant_label: r1i1p1f1
-    version: v20261008
+    version: v20261130
   - activity_id: CMIP
     branch_time_in_child: 675333.0
     branch_time_in_parent: 73048.0
@@ -59,7 +59,7 @@ cmip7:
     finalised: true
     frequency: mon
     grid_label: g115
-    instance_id: CMIP7.CMIP.ACCESS-Consortium.ACCESS-ESM1-6.historical.r1i1p1f1.glb.mon.tas.tavg-h2m-hxy-u.g115.v20261008
+    instance_id: CMIP7.CMIP.ACCESS-Consortium.ACCESS-ESM1-6.historical.r1i1p1f1.glb.mon.tas.tavg-h2m-hxy-u.g115.v20261130
     institution_id: ACCESS-Consortium
     license_id: CC-BY-4.0
     long_name: Near-Surface Air Temperature
@@ -78,11 +78,11 @@ cmip7:
     start_time: '2000-01-16 12:00:00'
     time_range: 2000-01-16 12:00:00-2009-12-16 12:00:00
     time_units: days since 1970-01-01 00:00:00
-    tracking_id: hdl:21.14107/f6f69768-7cf2-4f10-a8be-cd8c8a269041
+    tracking_id: hdl:21.14107/1a5f5d0c-e7de-4fb4-b2f1-de2bc04fc80c
     units: K
     variable_id: tas
     variant_label: r1i1p1f1
-    version: v20261008
+    version: v20261130
   - activity_id: CMIP
     branch_time_in_child: 675333.0
     branch_time_in_parent: 73048.0
@@ -96,7 +96,7 @@ cmip7:
     finalised: true
     frequency: mon
     grid_label: g115
-    instance_id: CMIP7.CMIP.ACCESS-Consortium.ACCESS-ESM1-6.historical.r1i1p1f1.glb.mon.tas.tavg-h2m-hxy-u.g115.v20261008
+    instance_id: CMIP7.CMIP.ACCESS-Consortium.ACCESS-ESM1-6.historical.r1i1p1f1.glb.mon.tas.tavg-h2m-hxy-u.g115.v20261130
     institution_id: ACCESS-Consortium
     license_id: CC-BY-4.0
     long_name: Near-Surface Air Temperature
@@ -115,8 +115,8 @@ cmip7:
     start_time: '2010-01-16 12:00:00'
     time_range: 2010-01-16 12:00:00-2019-12-16 12:00:00
     time_units: days since 1970-01-01 00:00:00
-    tracking_id: hdl:21.14107/2f7965b5-a978-485e-840e-33d57cf6a1d9
+    tracking_id: hdl:21.14107/f4a4a248-b59f-4260-b71e-591e0949919a
     units: K
     variable_id: tas
     variant_label: r1i1p1f1
-    version: v20261008
+    version: v20261130

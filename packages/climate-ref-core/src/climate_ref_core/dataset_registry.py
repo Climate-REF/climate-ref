@@ -10,7 +10,7 @@ import enum
 import os
 import pathlib
 import shutil
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 import pooch
@@ -119,9 +119,10 @@ def _verify_hash_matches(fname: str | pathlib.Path, known_hash: str) -> bool:
 def validate_registry_cache(
     registry: pooch.Pooch,
     name: str,
+    keys: Iterable[str] | None = None,
 ) -> list[str]:
     """
-    Validate that all files in a registry are cached and have correct checksums.
+    Validate that the files in a registry are cached and have correct checksums.
 
     Parameters
     ----------
@@ -129,6 +130,8 @@ def validate_registry_cache(
         Pooch registry to validate.
     name
         Name of the registry (for error messages).
+    keys
+        Only validate these files. Every file in the registry is validated by default.
 
     Returns
     -------
@@ -138,7 +141,7 @@ def validate_registry_cache(
     """
     errors: list[str] = []
 
-    for key in registry.registry.keys():
+    for key in registry.registry if keys is None else keys:
         expected_hash = registry.registry[key]
         if not isinstance(expected_hash, str) or not expected_hash:  # pragma: no cover
             errors.append(f"{name}: No hash defined for {key}")
@@ -159,15 +162,16 @@ def validate_registry_cache(
     return errors
 
 
-def fetch_all_files(
+def fetch_all_files(  # noqa: PLR0913
     registry: pooch.Pooch,
     name: str,
     output_dir: pathlib.Path | None,
     symlink: bool = False,
     verify: bool = True,
+    keys: Iterable[str] | None = None,
 ) -> None:
     """
-    Fetch all files associated with a pooch registry and write them to an output directory.
+    Fetch the files associated with a pooch registry and write them to an output directory.
 
     Pooch fetches, caches and validates up to four downloaded files concurrently.
     Subsequent calls to this function will not refetch any previously downloaded files.
@@ -193,6 +197,8 @@ def fetch_all_files(
         Otherwise, perform a copy.
     verify
         If True, verify the checksums of the local files against the registry.
+    keys
+        Only fetch these files. Every file in the registry is fetched by default.
     """
     if output_dir:
         output_dir.mkdir(parents=True, exist_ok=True)
@@ -222,7 +228,7 @@ def fetch_all_files(
         if verify:
             _verify_hash_matches(linked_file, expected_hash)
 
-    keys = list(registry.registry)
+    keys = list(registry.registry if keys is None else keys)
     # Pooch creates missing cache directories without exist_ok=True.
     # Prepare them before starting workers so files with a shared parent cannot race in mkdir.
     for key in keys:

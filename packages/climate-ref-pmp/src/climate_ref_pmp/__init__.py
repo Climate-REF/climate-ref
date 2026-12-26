@@ -17,6 +17,7 @@ from climate_ref_core.dataset_registry import (
     fetch_all_files,
     validate_registry_cache,
 )
+from climate_ref_core.natural_earth import fetch_natural_earth
 from climate_ref_core.providers import CondaDiagnosticProvider, DataIngestRequest
 from climate_ref_core.source_types import SourceDatasetType
 from climate_ref_pmp.diagnostics import ENSO, AnnualCycle, ExtratropicalModesOfVariability
@@ -75,9 +76,10 @@ class PMPDiagnosticProvider(CondaDiagnosticProvider):
             self.env_overrides["DASK_SCHEDULER"] = "synchronous"
 
     def fetch_data(self, config: Any) -> None:
-        """Fetch PMP climatology data."""
+        """Fetch PMP climatology data and the shapefiles for its maps."""
         registry = dataset_registry_manager[_REGISTRY_NAME]
         fetch_all_files(registry, _REGISTRY_NAME, output_dir=None)
+        fetch_natural_earth()
 
     def validate_setup(self, config: Any) -> bool:
         """Validate conda environment and data checksums."""

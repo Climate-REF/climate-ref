@@ -32,16 +32,22 @@ class TestILAMBProviderHooks:
     def test_fetch_data(self, mocker):
         """Test that fetch_data calls fetch_all_files for all registries."""
         mock_fetch = mocker.patch("climate_ref_ilamb.fetch_all_files")
+        mock_shapefiles = mocker.patch("climate_ref_ilamb.fetch_natural_earth")
         mock_config = mocker.Mock()
 
         provider.fetch_data(mock_config)
 
-        # Should be called once for each registry (ilamb-test, ilamb, ilamb-regions)
-        assert mock_fetch.call_count == 3
+        # Should be called once for each registry (ilamb-test, ilamb, ilamb-regions, obs4ref)
+        assert mock_fetch.call_count == 4
         registry_names = [call[0][1] for call in mock_fetch.call_args_list]
         assert "ilamb-test" in registry_names
         assert "ilamb" in registry_names
         assert "ilamb-regions" in registry_names
+
+        # Only the obs4REF files that the diagnostics name directly are needed
+        obs4ref_call = next(call for call in mock_fetch.call_args_list if call.args[1] == "obs4ref")
+        assert [key.split("/")[2] for key in obs4ref_call.kwargs["keys"]] == ["FLUXNET2015-1-0", "GPCP-2-3"]
+        mock_shapefiles.assert_called_once_with()
 
     def test_validate_setup_all_valid(self, mocker):
         """Test validate_setup returns True when all data is valid."""
@@ -60,7 +66,7 @@ class TestILAMBProviderHooks:
         # Return errors for one registry
         mocker.patch(
             "climate_ref_ilamb.validate_registry_cache",
-            side_effect=[[], ["File missing: test.nc"], []],
+            side_effect=[[], ["File missing: test.nc"], [], []],
         )
 
         result = provider.validate_setup(mock_config)
@@ -74,6 +80,7 @@ class TestILAMBProviderHooks:
             side_effect=[
                 ["Error 1"],
                 ["Error 2", "Error 3"],
+                [],
                 [],
             ],
         )

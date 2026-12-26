@@ -5,6 +5,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
+import cartopy  # type: ignore[import-untyped]
 import dask.config
 import ilamb3
 import ilamb3.regions as ilr
@@ -34,6 +35,7 @@ from climate_ref_core.diagnostics import (
 from climate_ref_core.esgf import CMIP6Request, CMIP7Request, RegistryRequest
 from climate_ref_core.esgf.obs4mips import Obs4MIPsRequest
 from climate_ref_core.metric_values.typing import MetricValueKind, SeriesMetricValue
+from climate_ref_core.natural_earth import natural_earth_data_dir
 from climate_ref_core.pycmec.metric import CMECMetric
 from climate_ref_core.pycmec.output import CMECOutput, OutputCV
 from climate_ref_core.testing import TestCase, TestDataSpecification
@@ -1191,6 +1193,10 @@ class ILAMBStandard(Diagnostic):
         # create different colors. For REF this will at least make the model
         # line color not be black
         run.set_model_colors(model_datasets)
+
+        # An explicit CARTOPY_DATA_DIR has already set this
+        if "CARTOPY_DATA_DIR" not in os.environ:
+            cartopy.config["pre_existing_data_dir"] = natural_earth_data_dir()
 
         # Run ILAMB in a single-threaded mode to avoid issues with multithreading (#394)
         with dask.config.set(scheduler="synchronous"):

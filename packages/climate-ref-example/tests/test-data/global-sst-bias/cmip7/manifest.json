@@ -1,5 +1,5 @@
 {
-  "catalog_hash": "a91e49efd354d7bbf1a2b931106b173db3bed47b",
+  "catalog_hash": "7d324af02dd5dee48ae8d4869d7918e2c85ccc82",
   "committed": {
     "diagnostic.json": "994006cd6b904352f93e7b65832e960e72a90c03f066d5e9253635e4dcc5ec29",
     "output.json": "3fe2b84a2d7c0b7c5332657ccd49b6dfdbb6634d8d48902e883da35cd74ad9d4",
@@ -12,7 +12,7 @@
       "size": 944
     },
     "global_mean_surface_temperature.nc": {
-      "sha256": "1c8e26d8207f9d45f6329d11894333073e4cd7dbe31c37f4be9a198b97b11e4a",
+      "sha256": "fb1aed30c74f38b8b60c3b1be979f8edb6bd6f16b5a3c15e7e97ba31c8bf4b45",
       "size": 13927
     },
     "output.json": {
@@ -24,12 +24,12 @@
       "size": 3357
     },
     "surface_temperature_bias.png": {
-      "sha256": "c908d6b9a863bfbd934aa90a8f7e4465b704994cbf1303f0faea508d04fa4c09",
-      "size": 42960
+      "sha256": "9a9e46fc3ab4f23e8d89d22615c08abbcadb4a628bdf472feaf5ea110d524382",
+      "size": 44151
     },
     "surface_temperature_timeseries.png": {
-      "sha256": "46b6fbddb7ba58d6b4e713be73b04193c4a327446311aa9734bf0c403758c8be",
-      "size": 59032
+      "sha256": "5d801b52f4b95fd57ebae763fad7f1b198b082cefc7c296fe91bb584ede5e873",
+      "size": 58949
     }
   },
   "schema": 2,

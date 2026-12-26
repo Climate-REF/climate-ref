@@ -8,7 +8,7 @@
   "diagnostic_version": 1,
   "native": {
     "annual_mean_global_mean_timeseries.nc": {
-      "sha256": "c18c81cb50a6bbf78602332ad64a679ada355a12671b81d95099a7aee2452b10",
+      "sha256": "d635872a32ec0a130ef81f42827f4726aa949207e0387a0faf1a16d484838cc4",
       "size": 32253
     },
     "diagnostic.json": {

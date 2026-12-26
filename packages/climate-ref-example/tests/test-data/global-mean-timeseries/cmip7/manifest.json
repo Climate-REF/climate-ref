@@ -1,5 +1,5 @@
 {
-  "catalog_hash": "dbd4781e2fb58e61678515d491f4c93cb0a70562",
+  "catalog_hash": "920be7679b58543ae6f0252bc742162b3de4ae7b",
   "committed": {
     "diagnostic.json": "3da33e45b30428d364679a5f328788f04b6891491a539920464cc0942f11efa5",
     "output.json": "e937c8b787585d0c2f4025eb93a4effe8f4065ba4575285655d5be6cffa5db55",
@@ -8,8 +8,8 @@
   "diagnostic_version": 1,
   "native": {
     "annual_mean_global_mean_timeseries.nc": {
-      "sha256": "7045df2db8b09360c7b4f39af08620b289fc27a7861fad493b62dda1c1bd3530",
-      "size": 25103
+      "sha256": "b3203b653e48e9f93d37357b9d0384a081738366feef765b941b5d02218dbdc2",
+      "size": 25042
     },
     "diagnostic.json": {
       "sha256": "2752183593144d77404e9ca1f7d696acfd5c05905b75410348996b2526d39d7b",

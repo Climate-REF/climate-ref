@@ -1,4 +1,5 @@
 import io
+import pathlib
 import zipfile
 
 import pytest
@@ -45,6 +46,22 @@ def test_fetch_natural_earth_skips_cached(requested_urls):
     fetch_natural_earth()
 
     assert requested_urls == []
+
+
+def test_fetch_natural_earth_retries_after_a_failed_extraction(requested_urls, monkeypatch, tmp_path):
+    def fail_part_way(self, path):
+        (pathlib.Path(path) / "ne_50m_coastline.shp").write_text("partial")
+        raise zipfile.BadZipFile("Bad CRC-32")
+
+    with monkeypatch.context() as patch, pytest.raises(zipfile.BadZipFile):
+        patch.setattr(zipfile.ZipFile, "extractall", fail_part_way)
+        fetch_natural_earth()
+
+    fetch_natural_earth()
+
+    physical = tmp_path / "cartopy" / "shapefiles" / "natural_earth" / "physical"
+    assert (physical / "ne_50m_coastline.shp").read_text() == "ne_50m_coastline.shp"
+    assert not [path for path in physical.iterdir() if path.is_dir()]
 
 
 def test_fetch_natural_earth_reports_a_failed_download(requested_urls, mocker):

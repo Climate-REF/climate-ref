@@ -8,6 +8,7 @@ and point cartopy at `natural_earth_data_dir` when they run.
 
 import io
 import pathlib
+import tempfile
 import zipfile
 
 import requests
@@ -58,8 +59,14 @@ def fetch_natural_earth() -> None:
             url = NATURAL_EARTH_URL.format(resolution=resolution, category=category, name=name)
             response = requests.get(url, timeout=120)
             response.raise_for_status()
-            with zipfile.ZipFile(io.BytesIO(response.content)) as archive:
-                members = [member for member in archive.namelist() if pathlib.PurePath(member).stem == stem]
-                # The .shp marks a complete download, so it is extracted last
-                for member in sorted(members, key=lambda member: member.endswith(".shp")):
-                    archive.extract(member, target)
+            target.mkdir(parents=True, exist_ok=True)
+            with (
+                zipfile.ZipFile(io.BytesIO(response.content)) as archive,
+                tempfile.TemporaryDirectory(dir=target) as extracted,
+            ):
+                archive.extractall(extracted)
+                # The .shp marks a complete shapefile, so it is moved last
+                for file in sorted(
+                    pathlib.Path(extracted).glob(f"{stem}.???"), key=lambda file: file.suffix == ".shp"
+                ):
+                    file.replace(target / file.name)

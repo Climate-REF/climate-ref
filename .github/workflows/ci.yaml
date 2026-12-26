@@ -171,12 +171,32 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  # The other test jobs run on 3.13. This runs the unit tests on newer versions, without coverage.
+  tests-newer-python:
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: [ "3.14", "3.15" ]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Fetch test data
+        run: make fetch-test-data
+      - name: Run unit tests
+        run: |
+          uv run pytest packages --ignore=packages/climate-ref/tests/integration \
+            -n 4 --dist=loadscope -r a --durations=20
+
   imports-without-extras:
     strategy:
       fail-fast: false
       matrix:
         os: [ "ubuntu-latest" ]
-        python-version: [ "3.12",  "3.13" ]
+        python-version: [ "3.12", "3.13", "3.14", "3.15" ]
     runs-on: "${{ matrix.os }}"
     steps:
       - name: Check out repository
@@ -271,6 +291,7 @@ jobs:
       - tests-core
       - tests-integration
       - tests-providers
+      - tests-newer-python
       - imports-without-extras
       - check-build
       - check-for-changelog

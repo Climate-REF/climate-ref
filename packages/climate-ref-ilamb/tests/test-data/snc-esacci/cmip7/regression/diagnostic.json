@@ -102,22 +102,22 @@
               "g115": {
                 "global": {
                   "Annual Cycle": {
-                    "Phase Shift": -0.1729603,
-                    "Seasonal Cycle Score": 0.9005556
+                    "Phase Shift": -0.1528904,
+                    "Seasonal Cycle Score": 0.9005789
                   },
                   "Bias": {
-                    "Bias": 16.6371,
-                    "Bias Score": 0.294698,
-                    "Period Mean": 38.23202
+                    "Bias": 8.204969,
+                    "Bias Score": 0.4355864,
+                    "Period Mean": 30.53502
                   },
                   "RMSE": {
-                    "RMSE": 26.80061,
-                    "RMSE Score": 0.2200493
+                    "RMSE": 14.64471,
+                    "RMSE Score": 0.3149316
                   },
                   "Spatial Distribution": {
-                    "Correlation": 0.821627,
-                    "Normalized Standard Deviation": 1.681296,
-                    "Spatial Distribution Score": 0.7032603
+                    "Correlation": 0.8443458,
+                    "Normalized Standard Deviation": 1.683396,
+                    "Spatial Distribution Score": 0.7111824
                   }
                 },
                 "tropical": {
@@ -126,18 +126,18 @@
                     "Seasonal Cycle Score": 0.9555823
                   },
                   "Bias": {
-                    "Bias": -0.005628399,
-                    "Bias Score": 0.6864329,
-                    "Period Mean": 0.001493039
+                    "Bias": -0.006686052,
+                    "Bias Score": 0.6864332,
+                    "Period Mean": 0.0001137805
                   },
                   "RMSE": {
-                    "RMSE": 0.02314557,
+                    "RMSE": 0.01039501,
                     "RMSE Score": 0.340085
                   },
                   "Spatial Distribution": {
-                    "Correlation": -0.002062556,
-                    "Normalized Standard Deviation": 0.4429994,
-                    "Spatial Distribution Score": 0.2737139
+                    "Correlation": -0.002427251,
+                    "Normalized Standard Deviation": 0.03021406,
+                    "Spatial Distribution Score": 0.001818026
                   }
                 }
               }

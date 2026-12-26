@@ -1,145 +1,145 @@
 {
-  "catalog_hash": "33226421db5c861010ce549574fcd9bef260bc20",
+  "catalog_hash": "2a98913a7a2ccd69c9b9f722c03bc80bcfa66002",
   "committed": {
-    "diagnostic.json": "85c0710b106ca48c041973be2049308b00e50a6a5063b8629bd4d7902d271c0d",
+    "diagnostic.json": "3ec847b4f1d30a6a8daae073a44f3e5490425333163529ef5488041be089e536",
     "output.json": "ba47213909f6848086a5f6483fba53311224548b5686e39eb914613336c10fac",
-    "series.json": "0bd01a8d4ba4fe5b65ffe3ef2940f2d450d1db20d8e9ec16b17797e70908f74a"
+    "series.json": "12d9721829b96ea87fa5988cfb3b78697904a4250dcc9dbff0e991e8ce6ad9c5"
   },
   "diagnostic_version": 3,
   "native": {
     "ACCESS-ESM1-6.csv": {
-      "sha256": "53d56c0c73046ba66718becad684fd83c7a4ae5c0bec059cfb5632a813626810",
-      "size": 1806
+      "sha256": "148135bc6bd2386faf0be61c062b0d1202efda6834a15a1ff9b63b2e0d537515",
+      "size": 1808
     },
     "ACCESS-ESM1-6.nc": {
-      "sha256": "8278fe2f3d21a911220c5488917c213073a3768b51eb1415a15136acfdc306fb",
-      "size": 22693416
+      "sha256": "b82435367e12be0577bb5c78ad2c9c0d553c3e3b70799eda9663a065fdb162bb",
+      "size": 22707253
     },
     "ACCESS-ESM1-6_global_bias.png": {
-      "sha256": "d046351331f5da7dbc4417104cb0c8eba8a299e4e3c830257425e60e7fcba43d",
-      "size": 30791
+      "sha256": "947e544da1f24384a09b6d86a05a8a4ac8fd5baabc6aafae9f17f5bae507e21c",
+      "size": 32286
     },
     "ACCESS-ESM1-6_global_biasscore.png": {
-      "sha256": "6bafe88d18fce55610d894c3a57f79b84512a96ebb833630ffe374be476cb4d6",
-      "size": 42383
+      "sha256": "0ae2d913e65678f58c494a01fd4086e52c521e94975b8440d11f2b51e5f64413",
+      "size": 44847
     },
     "ACCESS-ESM1-6_global_cycle.png": {
-      "sha256": "77f8dc7ac9cb297c2ae19cafe15733a21a75f5c264a92c8f899582f244875aa0",
-      "size": 36914
+      "sha256": "e2065e2bfdb23f65b50a0f7b19d846a1ed4438e68f30a06d7a3fdfcf50d2cb3a",
+      "size": 39731
     },
     "ACCESS-ESM1-6_global_cyclescore.png": {
-      "sha256": "27881c906073e4717e6f65f1b2ffd84488e40c1621d4f491cb4d8dc6cb950f18",
-      "size": 35009
+      "sha256": "8bfb1b2346f50df0506150d33c2eb3666e2cc0ca6d4adf7a6ab76942560616e4",
+      "size": 34344
     },
     "ACCESS-ESM1-6_global_mean.png": {
-      "sha256": "3f6bc543ae45f742665334e9c779325d786419cb39ea002289f2f166b71fa4b8",
-      "size": 25354
+      "sha256": "99d08388538e7c52eca12932eab8bdd223b8c3bad4041d7bf547a7f4b5562203",
+      "size": 24384
     },
     "ACCESS-ESM1-6_global_rmse.png": {
-      "sha256": "658058c35920f82b67e31482f96416f40ed4ef85fb8314a61df47f852d0847f9",
-      "size": 35468
+      "sha256": "6e1b99d215320592d14111bc6d3890507e113eb8c426acfaa11afc96651e0b21",
+      "size": 33653
     },
     "ACCESS-ESM1-6_global_rmsescore.png": {
-      "sha256": "0eda6394d850ef122c6da2f66de756fe1d247b1d7664ee2a0a0b57502d559365",
-      "size": 37128
+      "sha256": "de6f2b0fb57cca919154f5b289a984fbbc12c865e70a846394112447402ee032",
+      "size": 38736
     },
     "ACCESS-ESM1-6_global_shift.png": {
-      "sha256": "b011fbb157730f7e19fbccf6178b9d88da5808ed14b927c22ec74bb3c29ba5da",
-      "size": 34241
+      "sha256": "b22a20802705dec2980098138b16047556a7e60dfad15a35cd102b213fd2799f",
+      "size": 33728
     },
     "ACCESS-ESM1-6_global_tmax.png": {
-      "sha256": "7f4af8a6a3ab9b049ded7e6d2e9e70fd2b2d34a1e09ce746f4cf23ba0f3d98ba",
-      "size": 28393
+      "sha256": "fd3f698fbda16b14dc429626f752b7182662bcde5f1f24eb50f356999958dc03",
+      "size": 27750
     },
     "ACCESS-ESM1-6_global_trace.png": {
-      "sha256": "19137f6b157df6a8ad31bbe50510cc451b32dd31bcb079a647b65802ee10ecad",
-      "size": 80882
+      "sha256": "fe66c0c215e24197e1a0a8683f0b29e9b399265b71e11a41a5c1cf95a5f68dda",
+      "size": 84221
     },
     "ACCESS-ESM1-6_tropical_bias.png": {
-      "sha256": "de9f73a9e2261f2c71871233e97d08474e207c4e8af3e49ebbbce1649de3d128",
-      "size": 12944
+      "sha256": "3083594c3ba68bc403f08554d9ba0d73120bf51760dfaa43a33db0e2f4b97b1e",
+      "size": 12277
     },
     "ACCESS-ESM1-6_tropical_biasscore.png": {
-      "sha256": "c96ee86529ec020fea8a36b203487ebc7cdd4a6659a0d613c1ffee76cfa32623",
-      "size": 16638
+      "sha256": "f70c9e7e8f54b8fa04e568e721335af93a3fb9d9f54494fdd9dfbc94bc9e5aed",
+      "size": 16170
     },
     "ACCESS-ESM1-6_tropical_cycle.png": {
-      "sha256": "4600ce6194712d8fa3c287faaa8d9ec99f02640abe715fc0ddf7175fd580463a",
-      "size": 38515
+      "sha256": "28f649fcee49b567bb160fca0042bf7e74fc0e22a9dd7c35e8258838ef010071",
+      "size": 32142
     },
     "ACCESS-ESM1-6_tropical_cyclescore.png": {
-      "sha256": "a10423e6d1ef2d264326de0915505f474ca5156331866b7c21ccb7ea89bc37f5",
-      "size": 16665
+      "sha256": "cda6faf9d186b33cdcc4f470a22b8a03359873b87c6cf85579efcc5dce2f2ac3",
+      "size": 15654
     },
     "ACCESS-ESM1-6_tropical_mean.png": {
-      "sha256": "72ef13989a5a62095c459dc7a2f845f4cda5f92a8dd70dec76659447c441fc2a",
-      "size": 14156
+      "sha256": "a8607b696c407dcd855a36823bc9ee294f79fc490bdd1d99013fa825afd27a7e",
+      "size": 13599
     },
     "ACCESS-ESM1-6_tropical_rmse.png": {
-      "sha256": "3c80232fc985ec9503d59b654df7ba7ea800913b09522c7493f3ff14eece2f19",
-      "size": 14025
+      "sha256": "c894cd777d25d2bfdc6b2a04116f3acc911d103f4819b5ddf53fc3258b3ac2d3",
+      "size": 12891
     },
     "ACCESS-ESM1-6_tropical_rmsescore.png": {
-      "sha256": "a6e30bf9bb8464de8d5c181c70879850249200d967cd7a98a6dd70873bc2ed80",
-      "size": 16083
+      "sha256": "6aed40866d3ba6f0a22a7323eb8a8d51aee00855c4e5335e4d396c198f346c2b",
+      "size": 15061
     },
     "ACCESS-ESM1-6_tropical_shift.png": {
-      "sha256": "fec1d97617518cdf0cfc66ff6809f7b53d951c98bec2f584174d3c931393e911",
-      "size": 16028
+      "sha256": "321572e1f304a13900587fd28d29217a7d88e15f12a737810f983a8a80e83af7",
+      "size": 15272
     },
     "ACCESS-ESM1-6_tropical_tmax.png": {
-      "sha256": "4fb8823ff82f7f5b99aae09257eac9cb0542ba0ebddd7e70e70e254b004e7a37",
-      "size": 18103
+      "sha256": "83a05648e7d24058b1aa598e64c5b8a643e5ea0b8316fbb92f1fd93087c873a2",
+      "size": 17521
     },
     "ACCESS-ESM1-6_tropical_trace.png": {
-      "sha256": "46f1ed96c2438aa533aa11cb1e47cdcc5d1656b17a406d9fe0ee0850df42e0ca",
-      "size": 43690
+      "sha256": "3d0faa08b99afe0cb421f5fa15eade8b5e86d8df5e8268bd697bd285461195d7",
+      "size": 46493
     },
     "None_global_taylor.png": {
-      "sha256": "ecab733b9e56d539161c8fa2c3d029f203768ca91575b890ffaedf929cbe18ec",
-      "size": 101325
+      "sha256": "c3ce90444d16f08e4b12fccfc3d59e25cc650963ea73a95af1b98f67796cdce2",
+      "size": 103759
     },
     "None_tropical_taylor.png": {
-      "sha256": "6e9d7c697c46bb60d31021bc2066dbe09af09c81f6c04efbf110b5012981607b",
-      "size": 101271
+      "sha256": "c9411b007af4e59b5480d5a90283d39f21490c432371e0bdf6cdccd4ba3ac34a",
+      "size": 103528
     },
     "Reference.nc": {
-      "sha256": "4a9ff2861b072bada04e4d42678a1f0f6820f92134baa4109f829a6a36138e41",
+      "sha256": "b56410a4c2ced9d21ee9823ce6c9919a2948d31aa12414cf29b796333d64a841",
       "size": 4206826
     },
     "Reference_global_mean.png": {
-      "sha256": "60b1437f3d11c2ab1c5321c178a232e425821ebdaa1a0b051b613b39a60da368",
-      "size": 32858
+      "sha256": "9588f846e02d2c3dd1135344715095ded43d674a0c4d93e09c1b9628586ac438",
+      "size": 33173
     },
     "Reference_global_tmax.png": {
-      "sha256": "9892c450cc668b52d471baf592d5f52a2c00d453fd1bbe3bd229429f8e7424df",
-      "size": 38910
+      "sha256": "076959bbd4728ba4fbf91c9b5bc884c0217e1d94fcf362c362f1f9a87dd9c13b",
+      "size": 39242
     },
     "Reference_tropical_mean.png": {
-      "sha256": "d203c341756af68d35c0aa4813b09d291bafd19977e2fb873cce481b8e39152f",
-      "size": 14233
+      "sha256": "92210ecbca29292002012efe0be689ac1d8d81cbf6fc8390eaf3b46200ea9094",
+      "size": 14636
     },
     "Reference_tropical_tmax.png": {
-      "sha256": "1049bb91ce711caf80f7f43fec3cd165dfda57f90efce2186131aef2a17d8973",
-      "size": 19802
+      "sha256": "0688c6f0c574ad24816fae437f9c3493c8e084764ca7621788005e2a0765d81d",
+      "size": 20028
     },
     "diagnostic.json": {
-      "sha256": "ea24d8e2e45c9ec5329ccbb9c16ae85d411ef6357d1fe1a98832a568019c8c4b",
+      "sha256": "8daa667e314b8bd965c36454b27d9379d4d2d5efa778da64e0b27f5b45f0653e",
       "size": 3754
     },
     "index.html": {
-      "sha256": "891f17f353b7f4c7f28d9bb09e54f22803ebb038d8e4bba995bdb71c6f88daa4",
-      "size": 19581
+      "sha256": "4b9b8e152687ab8b7476319e6aecd81a11d1dd14c4eba8152052de3ff13e5eab",
+      "size": 19584
     },
     "output.json": {
       "sha256": "706558300280559e28e151097aca438e37bc158ab18993ebc360fb29d8406a81",
       "size": 13524
     },
     "series.json": {
-      "sha256": "bb6ee6936e60700fb26a587ac549a9b35e45f934940baadfe06889fc5c196c39",
-      "size": 98594
+      "sha256": "ca8a86498684fe0552098935b4b67eac36c9b8216bcda341162f681a39234e9f",
+      "size": 98671
     }
   },
   "schema": 2,
-  "test_case_version": 4
+  "test_case_version": 5
 }

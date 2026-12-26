@@ -4,8 +4,6 @@ Regression test for ESMValTool solver output.
 Uses pre-generated parquet catalogs to verify solver produces consistent results.
 """
 
-from __future__ import annotations
-
 import pytest
 from climate_ref_esmvaltool import provider as esmvaltool_provider
 

@@ -24,8 +24,6 @@ Provided fixtures
 - ``invoke_cli`` -- CLI test runner
 """
 
-from __future__ import annotations
-
 import atexit
 import os
 import re

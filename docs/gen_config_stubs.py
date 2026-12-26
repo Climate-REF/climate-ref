@@ -9,8 +9,6 @@ This script can also be run directly to actually write out those files,
 as a preview.
 """
 
-from __future__ import annotations
-
 import ast
 import inspect
 import os

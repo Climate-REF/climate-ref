@@ -25,8 +25,6 @@ See [Regression Baselines](https://climate-ref.readthedocs.io/en/latest/backgrou
 for more information about the motivation and workflow for regression baselines.
 """
 
-from __future__ import annotations
-
 import enum
 from collections.abc import Iterable
 

@@ -5,8 +5,6 @@ The full decision matrix of :func:`decide_coupling` is exercised offline; no I/O
 or git interaction is involved.
 """
 
-from __future__ import annotations
-
 import pytest
 
 from climate_ref_core.regression.gate import (

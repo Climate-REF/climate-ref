@@ -7,8 +7,6 @@ by experiment and source type.
 This script follows the pattern of gen_doc_stubs.py and gen_config_stubs.py.
 """
 
-from __future__ import annotations
-
 import mkdocs_gen_files
 from loguru import logger
 

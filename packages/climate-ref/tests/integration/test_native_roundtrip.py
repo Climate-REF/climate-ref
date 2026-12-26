@@ -18,8 +18,6 @@ A *separate* temporary directory is used as the ``results_base`` for
 native blob bytes live at ``results_base / fragment / <relpath>``.
 """
 
-from __future__ import annotations
-
 import json
 from pathlib import Path
 from typing import Any

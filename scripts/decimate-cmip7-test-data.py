@@ -14,8 +14,6 @@ Usage::
         $D/fx/areacella/ti-u-hxy-u/g120/v20190429/areacella_*.nc
 """
 
-from __future__ import annotations
-
 from pathlib import Path
 
 import typer

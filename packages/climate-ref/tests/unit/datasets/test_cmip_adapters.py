@@ -5,8 +5,6 @@ patterns that are identical regardless of which concrete adapter
 (CMIP6 / CMIP7) is used.
 """
 
-from __future__ import annotations
-
 from unittest.mock import MagicMock, patch
 
 import numpy as np

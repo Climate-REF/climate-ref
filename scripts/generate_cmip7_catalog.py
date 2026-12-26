@@ -20,8 +20,6 @@ Usage::
     uv run --with h5netcdf --with h5py --with aiohttp python scripts/generate_cmip7_catalog.py
 """
 
-from __future__ import annotations
-
 import json
 import multiprocessing
 import re

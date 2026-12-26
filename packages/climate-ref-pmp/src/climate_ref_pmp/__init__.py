@@ -26,6 +26,9 @@ __version__ = importlib.metadata.version("climate-ref-pmp")
 
 _REGISTRY_NAME = "pmp-climatology"
 
+# regionmask keeps its own cache of the shapes that `pcmdi_metrics` builds land-sea masks from
+_FETCH_LAND_SHAPES = "import regionmask; regionmask.defined_regions.natural_earth_v5_0_0.land_110"
+
 _THREAD_LIMIT_VARS = (
     "OMP_NUM_THREADS",
     "OPENBLAS_NUM_THREADS",
@@ -76,10 +79,14 @@ class PMPDiagnosticProvider(CondaDiagnosticProvider):
             self.env_overrides["DASK_SCHEDULER"] = "synchronous"
 
     def fetch_data(self, config: Any) -> None:
-        """Fetch PMP climatology data and the shapefiles for its maps."""
+        """Fetch PMP climatology data and the shapefiles for its maps and land-sea masks."""
         registry = dataset_registry_manager[_REGISTRY_NAME]
         fetch_all_files(registry, _REGISTRY_NAME, output_dir=None)
         fetch_natural_earth()
+        if self.env_is_installed():
+            self.run(["python", "-c", _FETCH_LAND_SHAPES])
+        else:
+            logger.warning(f"Not fetching the land shapes for {self.slug}, its conda environment is missing")
 
     def validate_setup(self, config: Any) -> bool:
         """Validate conda environment and data checksums."""

@@ -54,6 +54,8 @@ class TestPMPProviderHooks:
         """Test that fetch_data calls fetch_all_files."""
         mock_fetch = mocker.patch("climate_ref_pmp.fetch_all_files")
         mock_shapefiles = mocker.patch("climate_ref_pmp.fetch_natural_earth")
+        mocker.patch.object(provider, "env_is_installed", return_value=True)
+        mock_run = mocker.patch.object(provider, "run")
         mock_config = mocker.Mock()
 
         provider.fetch_data(mock_config)
@@ -64,6 +66,18 @@ class TestPMPProviderHooks:
         assert call_args[0][1] == "pmp-climatology"
         assert call_args[1]["output_dir"] is None
         mock_shapefiles.assert_called_once_with()
+        assert "natural_earth_v5_0_0.land_110" in mock_run.call_args.args[0][-1]
+
+    def test_fetch_data_without_the_environment(self, mocker):
+        """Fetching only the data must not need the conda environment."""
+        mocker.patch("climate_ref_pmp.fetch_all_files")
+        mocker.patch("climate_ref_pmp.fetch_natural_earth")
+        mocker.patch.object(provider, "env_is_installed", return_value=False)
+        mock_run = mocker.patch.object(provider, "run")
+
+        provider.fetch_data(mocker.Mock())
+
+        mock_run.assert_not_called()
 
     def test_validate_setup_env_missing(self, mocker):
         """Test validate_setup returns False when conda env is missing."""

@@ -26,7 +26,7 @@ continue with the [Configure](01-configure.md) tutorial.
 
 ## Prerequisites
 
-- Python 3.12 or newer on Linux or macOS.
+- Python 3.13 or newer on Linux or macOS.
 - Roughly 200 MB of free disk space for the sample data and results.
 
 ## 1. Create an environment and install (~1 min)

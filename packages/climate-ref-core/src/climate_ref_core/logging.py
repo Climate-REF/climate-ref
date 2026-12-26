@@ -237,7 +237,7 @@ def _skip_execution_log_only(inner: Any) -> Any:
 
 
 @contextlib.contextmanager
-def redirect_logs(definition: "ExecutionDefinition", log_level: str) -> Generator[None, None, None]:
+def redirect_logs(definition: "ExecutionDefinition", log_level: str) -> Generator[None]:
     """
     Temporarily redirect log output to a file.
 

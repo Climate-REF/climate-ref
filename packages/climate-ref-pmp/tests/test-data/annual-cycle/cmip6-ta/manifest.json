@@ -8,12 +8,12 @@
   "diagnostic_version": 6,
   "native": {
     "diagnostic.json": {
-      "sha256": "a06eb1e0c82021a547017ce07d836710f8536a1f24c37ceba747c009542d2499",
-      "size": 8981
+      "sha256": "414116f2f4f556430e2d3f84cd958b9710f9bb9b15e282b174c063f1a01d2109",
+      "size": 8975
     },
     "output.json": {
-      "sha256": "6eda0e48a5f03a9e0addeb6275ac6925de8a4b89dcd2a17b236007e7a1437a4c",
-      "size": 8242
+      "sha256": "95f52f21df3fce6078b3a723900c63d5aaeaf31adc615f9256e3b1a047285657",
+      "size": 8236
     },
     "series.json": {
       "sha256": "0238c6194f2c8b7ff6c6ce1748432c736a95157f50a339affc00847edaeea829",
@@ -40,8 +40,8 @@
       "size": 358386
     },
     "ta-200_2.5x2.5_regrid2_metrics_basicTest_cmec.json": {
-      "sha256": "a0969e6407e01cfe61d13bb4fb8f61f2f8217b6b21b48d15695c0be6363ce0d2",
-      "size": 12612
+      "sha256": "fc5aad6c6ff4cfbe331da6e0083202e3aad1e876c31245754f5b3d642af5f06c",
+      "size": 12606
     },
     "ta-200_ACCESS-ESM1-5_historical_r1i1p1f1_clims.198101-200512.AC.v6.png": {
       "sha256": "f5d1852d648b18c0b6d27112130c5b939546993e9da91ec3d57586439cb6c9d8",
@@ -72,8 +72,8 @@
       "size": 354835
     },
     "ta-850_2.5x2.5_regrid2_metrics_basicTest_cmec.json": {
-      "sha256": "d39ae17b9252361d7099fa9ad279ac9eef4ae9f000d8434fe919f95ef4b9b99b",
-      "size": 12599
+      "sha256": "f3c2e189efa5830b2433d54a68489067226db361432da9a97dc5aa646dc82a9a",
+      "size": 12593
     },
     "ta-850_ACCESS-ESM1-5_historical_r1i1p1f1_clims.198101-200512.AC.v6.png": {
       "sha256": "47f070f846bac5263c85a138e76e4e8e502b7bda985d7880cd8466b0bb7fc00c",

@@ -1,5 +1,5 @@
 {
-  "catalog_hash": "850b8c718cab42d8b6297090b4a82076cb7627c1",
+  "catalog_hash": "3bf119c8790b2e850f33dd930fa908e8d57ffe47",
   "committed": {
     "diagnostic.json": "344552f1d59096d837617e672b1fedeeef1a165d961106a9e18dddf6f0fe23e6",
     "output.json": "408b7ddeead1df9a0ee10f40a2ac5e96f22b81d60faee80b0f2e4eb3253619ce",
@@ -8,12 +8,12 @@
   "diagnostic_version": 6,
   "native": {
     "diagnostic.json": {
-      "sha256": "a7cbf049262598ca6935748d2f2ef57d58d13262b4edbb1cc0ef6d7b06695e75",
-      "size": 5528
+      "sha256": "0b3eb8c2bf5e5eedb5588937d49312620e9f3ac12fa3a8ea0e98920cd88c79cb",
+      "size": 5522
     },
     "output.json": {
-      "sha256": "ad4f910a3f18708068b5d1ec1cd91a13950b562ad6ae08d86a25290ca8d0d03d",
-      "size": 5663
+      "sha256": "ed686ee566b35eb8d6b73aeed53b1b069009d6539a4dc950b8a77c25819fb64b",
+      "size": 5657
     },
     "series.json": {
       "sha256": "d3325c43b0e2eea3361f70b4a9315dc289c5b500d1ce898756323d38ad21d119",
@@ -40,11 +40,11 @@
       "size": 362293
     },
     "ts_2.5x2.5_regrid2_metrics_basicTest_cmec.json": {
-      "sha256": "158a3a38c95a29143e8fca5b0896465392b5501a7418d0c2d9608636d742e2c6",
-      "size": 12567
+      "sha256": "5de107ddf19d26058ceb10d8ca62cdd009a2c3c9354ada01b067bc5daab7cedc",
+      "size": 12561
     },
     "ts_ACCESS-ESM1-6_historical_r1i1p1f1_clims.198101-200512.AC.v6.nc": {
-      "sha256": "7ea50cf17e255a309482d1187d4a72d77c924a5cbf24406ec7bc8480df1acbd1",
+      "sha256": "5edec3ef410a8c59de4f92961db6a2579b05dd4295e005e2f913290da2f5994f",
       "size": 2709700
     },
     "ts_ACCESS-ESM1-6_historical_r1i1p1f1_clims.198101-200512.AC.v6.png": {
@@ -52,19 +52,19 @@
       "size": 489038
     },
     "ts_ACCESS-ESM1-6_historical_r1i1p1f1_clims.198101-200512.DJF.v6.nc": {
-      "sha256": "ca432e86b6720ca6019de22e950c8533b363e06db4fe3cdf246575102dc137de",
+      "sha256": "63a04ab75e202a75910c33e081d275b8451ffd8cd50f8fc641e3012dcff4449f",
       "size": 257444
     },
     "ts_ACCESS-ESM1-6_historical_r1i1p1f1_clims.198101-200512.JJA.v6.nc": {
-      "sha256": "5d480c7b8aa63040c047b3f89b7c96fe5a16b9545c6ddb280fb450132436f97e",
+      "sha256": "0c84cdc25efc9ac454615c06963e0676a2ee32ee63186e514552434411d7eea0",
       "size": 257444
     },
     "ts_ACCESS-ESM1-6_historical_r1i1p1f1_clims.198101-200512.MAM.v6.nc": {
-      "sha256": "0336c46df1b70bd3f2ab94c2cc1159f7e1c6503b78df094f9634f4e95cb8bbcb",
+      "sha256": "bf69cda76a5e51b87c0282789eeb9500b7563bdf38c8041971188f4ab6e15c6e",
       "size": 257444
     },
     "ts_ACCESS-ESM1-6_historical_r1i1p1f1_clims.198101-200512.SON.v6.nc": {
-      "sha256": "af0f362b2ba1fcc762a1e3c6b3244737c4bc4bc88a4c07e9adb5e339a07ede7b",
+      "sha256": "fb06e6f2f944366fb8ca50b587c73097cce5bbe0abdce00eb3c7ba09e5dcc79f",
       "size": 257444
     }
   },

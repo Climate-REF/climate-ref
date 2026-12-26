@@ -128,16 +128,16 @@
       "size": 54720
     },
     "ENSO_proc_ACCESS-ESM1-5_historical_r1i1p1f1_cmec.json": {
-      "sha256": "d9752e3975bfd601c65ef4c0d5db78e7d7590a99d54669f0446b54cbe25e66f0",
-      "size": 8674
+      "sha256": "4c4681c11b03f4446afb712f5322689fa20724fd6a1a8d06b7d569264b7db2f9",
+      "size": 8668
     },
     "diagnostic.json": {
-      "sha256": "9ea6ec4d2f2311aaedb7225cc67d59ac4fa963f9a4fc1b385699e4043aba6460",
-      "size": 3441
+      "sha256": "899b5d9569a5cd91c6faf97b4c89bcb718ebf4708d366d00a93781873eed31b9",
+      "size": 3435
     },
     "output.json": {
-      "sha256": "114f37a6f3582dde2d85b62ed211d5c5b03d8a57a89a9c6c866405a01d36d3d1",
-      "size": 10391
+      "sha256": "0553406ec9c4cdad5e3c8a14930a60cc054b3d11c66305eca665370d4e1e8934",
+      "size": 10385
     },
     "series.json": {
       "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",

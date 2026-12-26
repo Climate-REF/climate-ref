@@ -1,5 +1,5 @@
 {
-  "catalog_hash": "1d8c4efa1a8826782b7231ea063bbfbf74734412",
+  "catalog_hash": "1ee73937e82d5eaab99aac84e122cba60fc5350b",
   "committed": {
     "diagnostic.json": "d8295067e2d5c7e71989c4a71e9ea79644e52a5708e09b3e57a304c6c36f14e7",
     "output.json": "3e123ede535d33597c53a038f8128b7b2352caa6e5ecd63428b16de13be22fe3",
@@ -12,7 +12,7 @@
       "size": 28733
     },
     "NPGO_ts_EOF1_monthly_cmip7_ACCESS-ESM1-6_historical_r1i1p1f1_mo_atm_2000-2005.nc": {
-      "sha256": "9f98a62452ecaafb709cb6b0b20b7981474878de16a8115ecafbb26353894d37",
+      "sha256": "f72c1cfc298cfa2e430e256596932778b539741ea43e7b20ec0c44c9ceed2298",
       "size": 690610
     },
     "NPGO_ts_EOF1_monthly_cmip7_ACCESS-ESM1-6_historical_r1i1p1f1_mo_atm_2000-2005.png": {
@@ -24,7 +24,7 @@
       "size": 119202
     },
     "NPGO_ts_EOF2_monthly_cmip7_ACCESS-ESM1-6_historical_r1i1p1f1_mo_atm_2000-2005.nc": {
-      "sha256": "a8b9a401156e1018a8258a281d4094c7315d6f2442c818d9b360411399c53d3f",
+      "sha256": "cbbe0aed7a80c34160e89f92ed0cfc44d8f9fb4d5457eb421f1f42c1af0f1e27",
       "size": 690610
     },
     "NPGO_ts_EOF2_monthly_cmip7_ACCESS-ESM1-6_historical_r1i1p1f1_mo_atm_2000-2005.png": {
@@ -32,7 +32,7 @@
       "size": 66613
     },
     "NPGO_ts_EOF2_monthly_cmip7_ACCESS-ESM1-6_historical_r1i1p1f1_mo_atm_2000-2005_cbf.nc": {
-      "sha256": "0fddde2a5bbe13612c961730dc6fc334a358e07333b1e160917e7db9829c1e12",
+      "sha256": "3e2629f88c3b195b99e90f8466bfd2d3ae65546d1628cc26fb8fe8238e171483",
       "size": 690398
     },
     "NPGO_ts_EOF2_monthly_cmip7_ACCESS-ESM1-6_historical_r1i1p1f1_mo_atm_2000-2005_cbf.png": {
@@ -56,7 +56,7 @@
       "size": 117681
     },
     "NPGO_ts_EOF2_monthly_obs_1900-2005.nc": {
-      "sha256": "ac57e8c562271d0c37f67d1540ee753136e3578fd07a2315716841423c0f935a",
+      "sha256": "a7d6a468884146f93ce2752f1e699683abe16c6097cd65f67b8c25a35082aaf7",
       "size": 1598769
     },
     "NPGO_ts_EOF2_monthly_obs_1900-2005.png": {

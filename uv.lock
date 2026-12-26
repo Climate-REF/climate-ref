@@ -1377,6 +1377,7 @@ name = "climate-ref-ilamb"
 version = "0.21.0"
 source = { editable = "packages/climate-ref-ilamb" }
 dependencies = [
+    { name = "cartopy" },
     { name = "climate-ref-core" },
     { name = "ilamb3" },
 ]
@@ -1388,6 +1389,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "cartopy" },
     { name = "climate-ref-core", editable = "packages/climate-ref-core" },
     { name = "ilamb3", specifier = ">=2026.6.15" },
 ]

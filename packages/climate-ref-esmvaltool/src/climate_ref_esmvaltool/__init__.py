@@ -17,6 +17,7 @@ from climate_ref_core.dataset_registry import (
     fetch_all_files,
     validate_registry_cache,
 )
+from climate_ref_core.natural_earth import fetch_natural_earth
 from climate_ref_core.providers import CondaDiagnosticProvider, DataIngestRequest
 from climate_ref_core.source_types import SourceDatasetType
 from climate_ref_esmvaltool._version import __version__
@@ -40,10 +41,11 @@ class ESMValToolProvider(CondaDiagnosticProvider):
     )
 
     def fetch_data(self, config: Any) -> None:
-        """Fetch ESMValTool reference data."""
+        """Fetch ESMValTool reference data and the shapefiles for its maps."""
         for registry_name in [_DATASETS_REGISTRY_NAME, _RECIPES_REGISTRY_NAME]:
             registry = dataset_registry_manager[registry_name]
             fetch_all_files(registry, registry_name, output_dir=None)
+        fetch_natural_earth()
 
     def data_to_ingest(self, config: Any) -> list[DataIngestRequest]:
         """

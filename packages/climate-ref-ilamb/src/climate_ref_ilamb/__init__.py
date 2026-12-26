@@ -21,6 +21,7 @@ from climate_ref_core.dataset_registry import (
     fetch_all_files,
     validate_registry_cache,
 )
+from climate_ref_core.natural_earth import fetch_natural_earth
 from climate_ref_core.providers import DiagnosticProvider
 from climate_ref_ilamb.standard import ILAMBStandard
 
@@ -32,11 +33,26 @@ _REGISTRY_NAMES = ("ilamb-test", "ilamb", "ilamb-regions")
 class ILAMBProvider(DiagnosticProvider):
     """Provider for ILAMB diagnostics."""
 
+    def _obs4ref_keys(self) -> list[str]:
+        """Get the obs4REF files that diagnostics read by registry key instead of from the catalog."""
+        keys = {
+            key
+            for diagnostic in self.diagnostics()
+            if isinstance(diagnostic, ILAMBStandard)
+            for option in ("sources", "relationships")
+            for key in diagnostic.ilamb_kwargs[option].values()
+            if isinstance(key, str) and key.startswith("obs4REF/")
+        }
+        return sorted(keys)
+
     def fetch_data(self, config: Any) -> None:
-        """Fetch ILAMB reference data from all registries."""
+        """Fetch ILAMB reference data from all registries and the shapefiles for its maps."""
         for name in _REGISTRY_NAMES:
             registry = dataset_registry_manager[name]
             fetch_all_files(registry, name, output_dir=None)
+        obs4ref = dataset_registry_manager["obs4ref"]
+        fetch_all_files(obs4ref, "obs4ref", output_dir=None, keys=self._obs4ref_keys())
+        fetch_natural_earth()
 
     def validate_setup(self, config: Any) -> bool:
         """Validate that all ILAMB data is cached with correct checksums."""
@@ -48,6 +64,8 @@ class ILAMBProvider(DiagnosticProvider):
             registry = dataset_registry_manager[name]
             errors = validate_registry_cache(registry, name)
             all_errors.extend(errors)
+        obs4ref = dataset_registry_manager["obs4ref"]
+        all_errors.extend(validate_registry_cache(obs4ref, "obs4ref", keys=self._obs4ref_keys()))
 
         if all_errors:
             for error in all_errors:

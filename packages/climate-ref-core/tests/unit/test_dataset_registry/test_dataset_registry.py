@@ -417,6 +417,26 @@ def test_fetch_all_files_no_output(mocker, tmp_path):
     assert registry.fetch.call_count == NUM_OBS4REF_FILES
 
 
+def test_fetch_all_files_keys(mocker, tmp_path):
+    registry = mocker.Mock()
+    registry.abspath = tmp_path / "cache"
+    registry.registry = {"first.nc": "sha256:first", "second.nc": "sha256:second"}
+
+    fetch_all_files(registry, "obs4ref", None, keys=["second.nc"])
+
+    registry.fetch.assert_called_once_with("second.nc")
+
+
+def test_validate_registry_cache_keys(mocker, tmp_path):
+    registry = mocker.Mock()
+    registry.abspath = tmp_path / "cache"
+    registry.registry = {"first.nc": "sha256:first", "second.nc": "sha256:second"}
+
+    errors = validate_registry_cache(registry, "obs4ref", keys=["second.nc"])
+
+    assert errors == ["obs4ref: File not cached: second.nc"]
+
+
 def test_fetch_all_files_fetches_in_parallel(mocker, tmp_path):
     mocker.patch("climate_ref_core.dataset_registry._MAX_FETCH_WORKERS", 2)
     registry = mocker.Mock()

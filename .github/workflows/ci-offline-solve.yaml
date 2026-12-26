@@ -3,6 +3,10 @@ name: Offline Solve Test
 on:
   # Allow manual triggering of this workflow
   workflow_dispatch:
+    inputs:
+      image_tag:
+        description: "Container tag to test, e.g. pr-123"
+        default: main
   # Run every other day at 3:00am UTC
   schedule:
     - cron: '0 3 */2 * *'
@@ -18,7 +22,7 @@ jobs:
     if: github.repository == 'Climate-REF/climate-ref'
     runs-on: ubuntu-latest
     env:
-      IMAGE: ghcr.io/climate-ref/climate-ref:latest
+      IMAGE: ghcr.io/climate-ref/climate-ref:${{ inputs.image_tag || 'main' }}
       REF_DIR: /tmp/ref-offline-test
     steps:
       - name: Checkout (for cache key)
@@ -29,12 +33,11 @@ jobs:
             packages/climate-ref-pmp/src/climate_ref_pmp/requirements
           sparse-checkout-cone-mode: false
 
-      - name: Pull latest container from main
+      - name: Pull container
         run: docker pull $IMAGE
 
       # Cache conda environments
       - name: Cache conda environments
-        id: cache-conda
         uses: actions/cache@v6
         with:
           path: /tmp/ref-offline-test/software/conda
@@ -63,9 +66,8 @@ jobs:
             datasets fetch-data --registry sample-data --output-directory /ref/sample-data
 
       - name: Setup provider environments
-        if: steps.cache-conda.outputs.cache-hit != 'true'
         run: |
-          # Run provider setup (creates conda envs and fetches reference data)
+          # Always runs, because only the conda environments are cached and not the reference data
           docker run --rm \
             -v $REF_DIR:/ref \
             $IMAGE \

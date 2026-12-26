@@ -22,6 +22,7 @@ classifiers = [
   "License :: OSI Approved :: Apache Software License",
 ]
 dependencies = [
+  "cartopy",
   "climate-ref-core",
   "ilamb3>=2026.6.15",
 ]

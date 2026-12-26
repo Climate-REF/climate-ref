@@ -42,6 +42,7 @@ class TestESMValToolProviderHooks:
     def test_fetch_data(self, mocker):
         """Test that fetch_data calls fetch_all_files."""
         mock_fetch = mocker.patch("climate_ref_esmvaltool.fetch_all_files")
+        mock_shapefiles = mocker.patch("climate_ref_esmvaltool.fetch_natural_earth")
         mock_config = mocker.Mock()
 
         provider.fetch_data(mock_config)
@@ -51,6 +52,7 @@ class TestESMValToolProviderHooks:
         call = mock_fetch.mock_calls[0]
         assert call.args[1] == _DATASETS_REGISTRY_NAME
         assert call.kwargs["output_dir"] is None
+        mock_shapefiles.assert_called_once_with()
 
     def test_data_to_ingest_path_not_exists(self, mocker, tmp_path, caplog):
         """Nothing has been fetched yet, so there is nothing to ingest."""

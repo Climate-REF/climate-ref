@@ -1,5 +1,5 @@
 {
-  "catalog_hash": "5999b455084382258603b41b7e77d0c52d0fbdc3",
+  "catalog_hash": "6a2d283246ee8a5a8f0aa5566bef6560bb5daca7",
   "committed": {
     "diagnostic.json": "183d82f3963ad19b5a556b8025e6990c444f292adda1d464e12136d05a5ef3b3",
     "output.json": "1cf1bb76dcde0baad6f837afc6975259d5c55ea34675d4c9450d3aae9e0903d8",
@@ -80,51 +80,51 @@
       "size": 1754
     },
     "executions/recipe/work/near-surface_air_temperature/figures/timeseries_tas_ACCESS-ESM1-6_r1i1p1f1_g115_Arctic-Ocean.nc": {
-      "sha256": "633e7e3b91e819e7a964f08b1efe9697803ad37b0902f43bcf8cf36cb09c73cd",
+      "sha256": "6028da613a31856d952ac5d8da53ffd029b95881f6869df588e547a603132d31",
       "size": 24801
     },
     "executions/recipe/work/near-surface_air_temperature/figures/timeseries_tas_ACCESS-ESM1-6_r1i1p1f1_g115_C-North-America.nc": {
-      "sha256": "6bf6094a62150baf87438ce10dedec80b67ff43d3ca19ef62e78c59e9500d051",
+      "sha256": "0d86c014db0f813592dd98ebb781f33b456b231e33fb0ec03b91f0c7539bbce5",
       "size": 24801
     },
     "executions/recipe/work/near-surface_air_temperature/figures/timeseries_tas_ACCESS-ESM1-6_r1i1p1f1_g115_Mediterranean.nc": {
-      "sha256": "c45afa8614bc72e6f0d53786570bc174ff63b6ba08d0dc9fa51ee50fff980edf",
+      "sha256": "2d6e8e81231b12ae7e03d1d6ee5dfcd36a298fa06c3ab732d2ab5b1807ac6037",
       "size": 24801
     },
     "executions/recipe/work/near-surface_air_temperature_anomalies/figures/timeseries_tas_ACCESS-ESM1-6_r1i1p1f1_g115_Arctic-Ocean.nc": {
-      "sha256": "334a8467ad3fb29229eaa01a64a20bad2df3c5e379547ee0cf3cb5915dc78cd5",
+      "sha256": "21781b03e3bd2464035d973ef3290d6e2eda47953be11e5e81580d5a631e2796",
       "size": 24801
     },
     "executions/recipe/work/near-surface_air_temperature_anomalies/figures/timeseries_tas_ACCESS-ESM1-6_r1i1p1f1_g115_C-North-America.nc": {
-      "sha256": "1b3dac3d240fe45d7dfb7b12b3c2b4636af3852b7e1b0fc398fe0cbbca27f76a",
+      "sha256": "48d316835db1c900e5b8ab041f1447cdca3fc78d226c998e3dc005c682c682fe",
       "size": 24801
     },
     "executions/recipe/work/near-surface_air_temperature_anomalies/figures/timeseries_tas_ACCESS-ESM1-6_r1i1p1f1_g115_Mediterranean.nc": {
-      "sha256": "7040ccd3c7bb6bbd3d16cd384f92fda9ed1258ec7011abdedc58cd3901234129",
+      "sha256": "a6028803bbd7f91aa8b7628a396cf54c17b9190610b20a79ee718c2ae48adb76",
       "size": 24801
     },
     "executions/recipe/work/precipitation/figures/timeseries_pr_ACCESS-ESM1-6_r1i1p1f1_g115_Arctic-Ocean.nc": {
-      "sha256": "d7bab1b412fc15b4011c4941be1011ab627b63c30e3d84df6cb9822f4bbf52f8",
+      "sha256": "11b899704307af0a91f406611a49b008ddf3247a6e68fb5421036552622f76fa",
       "size": 24762
     },
     "executions/recipe/work/precipitation/figures/timeseries_pr_ACCESS-ESM1-6_r1i1p1f1_g115_C-North-America.nc": {
-      "sha256": "08fe224b5546ca5e5891e12cd4cce5d5cba5acb7b950196366b6ae6839084a3a",
+      "sha256": "89d1026c01f232b7210f788487554cacaa33b8567c679e1405bfecc852d2cef0",
       "size": 24762
     },
     "executions/recipe/work/precipitation/figures/timeseries_pr_ACCESS-ESM1-6_r1i1p1f1_g115_Mediterranean.nc": {
-      "sha256": "6f8fe490df887aff48500ca1f473fdcb427c0518d9f2279d7d9f8ec7d4d013a5",
+      "sha256": "9023e47edff7b188aff271bcc752c67e5eff717dd415c258b2c3a5ab337272f2",
       "size": 24762
     },
     "executions/recipe/work/precipitation_anomalies/figures/timeseries_pr_ACCESS-ESM1-6_r1i1p1f1_g115_Arctic-Ocean.nc": {
-      "sha256": "5f0b6aa1afdada667d766a3676f77b87cad0dd2f0b6f3bdf9645ea3d68da72eb",
+      "sha256": "ab01ab5eec88715d1fdef6c5e4c7d018ea6b066e12d963fbaac04c3a82946209",
       "size": 24701
     },
     "executions/recipe/work/precipitation_anomalies/figures/timeseries_pr_ACCESS-ESM1-6_r1i1p1f1_g115_C-North-America.nc": {
-      "sha256": "c68c8993e86e2cb4b0761ed4befff12279e3c8c0fe77c25d22d5278dbaf6b072",
+      "sha256": "85427776428573093ee8013dfa46d9f76ac2bcbbb892783c8a848022eac05d5b",
       "size": 24701
     },
     "executions/recipe/work/precipitation_anomalies/figures/timeseries_pr_ACCESS-ESM1-6_r1i1p1f1_g115_Mediterranean.nc": {
-      "sha256": "a1a8a4c638b3d8012f44f538fa8480218350660f568afd940b291fe16eeac3c5",
+      "sha256": "26437abd719e3e90f6aad5b564567990b63c23ffe2d31f18a1a87c894a8a680d",
       "size": 24701
     },
     "output.json": {

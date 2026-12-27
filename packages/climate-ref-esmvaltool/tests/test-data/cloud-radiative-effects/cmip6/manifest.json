@@ -32,43 +32,43 @@
       "size": 173451
     },
     "executions/recipe/run/plot_maps/plot/diagnostic_provenance.yml": {
-      "sha256": "e8561d05c3f8767ba17c1c738dac421a32b6d37362dbfdc3e3e9d1349a1ed0b9",
+      "sha256": "3b67489231e259a0a98b0b7c498a24a03360914c3d80e7596169943e85b97352",
       "size": 3614
     },
     "executions/recipe/run/plot_profiles/plot/diagnostic_provenance.yml": {
-      "sha256": "fb74dcd63283d5bfc2505a163d5a33139c2dc806c5299de716d5dda089a942cb",
+      "sha256": "34eff14844e71b1dd23734294230fc5b8446963cfd145330025577e02bc665e9",
       "size": 1366
     },
     "executions/recipe/work/plot_maps/plot/map_lwcre_CanESM5_Amon_bottom.nc": {
-      "sha256": "9a404959f1d9725d7fa1c4d51641f49a6f58c450cb13d957e13e2cf04abe0f88",
+      "sha256": "16feeeed320de99b8fc4645eadba56994a034036029ef0f52f20be66c46db494",
       "size": 300763
     },
     "executions/recipe/work/plot_maps/plot/map_lwcre_CanESM5_Amon_top_left.nc": {
-      "sha256": "e270518402096e98338ff485a9cae650b0f92b6e5e0467ddc490516e93833a11",
+      "sha256": "da1c75edb42e5d1fdf696bca71a89bc1a005ec26ad84b5005e79cfbd9cf46931",
       "size": 298619
     },
     "executions/recipe/work/plot_maps/plot/map_lwcre_CanESM5_Amon_top_right.nc": {
-      "sha256": "b3d021081c288a805daf62c055b09f38cd215d78c1742adcba36e39ef8ade6fc",
+      "sha256": "df3efd1cdba2abb7d02d0ebd418779e45daa3f827b0d68500dfd7b04e1a0a5ba",
       "size": 295362
     },
     "executions/recipe/work/plot_maps/plot/map_swcre_CanESM5_Amon_bottom.nc": {
-      "sha256": "b268c695458fce252f0167234cac37953b29bf0d5a67bd5b588b29640d35b6ea",
+      "sha256": "cf6e8af6e5d3cc895f179a91d4a1d69e956903b1748d1af4b6e377e2d6b19365",
       "size": 300811
     },
     "executions/recipe/work/plot_maps/plot/map_swcre_CanESM5_Amon_top_left.nc": {
-      "sha256": "6060937066dbfad39a22d26aff18cb4a6593fdc20b49e83aa4081dfb14246432",
+      "sha256": "9d82e5f6c1617c5fa22550a2ed9203eddf51b6cd1d3e96f75be4a73fe650dd61",
       "size": 298516
     },
     "executions/recipe/work/plot_maps/plot/map_swcre_CanESM5_Amon_top_right.nc": {
-      "sha256": "373f5dbdcc24f735e27e11edd566d5c1c49de616900f8f29d17efc4ea9affeb4",
+      "sha256": "11e107b855b5e5a2bc69e9c6828f61b64c579e43ff858fdaf83f636bcbb124f5",
       "size": 295362
     },
     "executions/recipe/work/plot_profiles/plot/variable_vs_lat_lwcre_ambiguous_dataset_Amon.nc": {
-      "sha256": "8896860b36600bf0ef6544ab754eceb187387cd27fce905fa90c78663934bd92",
+      "sha256": "0f832d84574dbc8d3cc80bdc87a1b095bd9dcd5283286d57af534a1b9d1f9423",
       "size": 12752
     },
     "executions/recipe/work/plot_profiles/plot/variable_vs_lat_swcre_ambiguous_dataset_Amon.nc": {
-      "sha256": "d35db32647f317a6d311e540d052d53a1e54b8f75a24e46ca55c4ab379209984",
+      "sha256": "1645f47b06906bc18bf4c1d826ef911cd09e9f67ca0c2e692a373c8038b25023",
       "size": 12753
     },
     "output.json": {

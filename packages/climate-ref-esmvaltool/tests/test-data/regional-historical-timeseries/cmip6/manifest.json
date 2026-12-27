@@ -80,51 +80,51 @@
       "size": 1652
     },
     "executions/recipe/work/near-surface_air_temperature/figures/timeseries_tas_CanESM5_r1i1p1f1_gn_Arctic-Ocean.nc": {
-      "sha256": "e33b266bad592b4c7dd28202e8fc5c3cb7c0f4ab5ad3c9eff5273a205709e30f",
+      "sha256": "c8d0e09005c462f0c87e9c6dd29aac7f1fc04f3a97a3ebb383e51f076b9910b6",
       "size": 24760
     },
     "executions/recipe/work/near-surface_air_temperature/figures/timeseries_tas_CanESM5_r1i1p1f1_gn_C-North-America.nc": {
-      "sha256": "ed338c1b74afc5e4656784b7c460f170f073014e0b94bb17af83e23f2d3b7e10",
+      "sha256": "0c8ecc09c6c4d31a1486a31c84b95741abb7aaa2ef8b88f7214f559564bcc868",
       "size": 24760
     },
     "executions/recipe/work/near-surface_air_temperature/figures/timeseries_tas_CanESM5_r1i1p1f1_gn_Mediterranean.nc": {
-      "sha256": "b6e28a3061535e7fe5d927e54da0bc41daef969ecbc1dca3e59736c44b445147",
+      "sha256": "b2fec6b92fa402ffae5e3d00f11724f6cbf51a747de211211e531edd16d75cca",
       "size": 24760
     },
     "executions/recipe/work/near-surface_air_temperature_anomalies/figures/timeseries_tas_CanESM5_r1i1p1f1_gn_Arctic-Ocean.nc": {
-      "sha256": "749307f4b7a1c5032b6365aaa38d1dc5748e2319128c9b70e91f3adb3b8392d2",
+      "sha256": "5e5152b699ac1d6e57eb64435b3c88f7e166b2cbbe95f88fbf746e598e91096c",
       "size": 24801
     },
     "executions/recipe/work/near-surface_air_temperature_anomalies/figures/timeseries_tas_CanESM5_r1i1p1f1_gn_C-North-America.nc": {
-      "sha256": "5c02a0280703ec9cb98c247da4d3f63d5d91430be76f3363ab107be33cfa7bea",
+      "sha256": "df8a755b606ad2bdc2aef675bf9dc2c5e11dacf4000b3038058c3084c9cb61d8",
       "size": 24801
     },
     "executions/recipe/work/near-surface_air_temperature_anomalies/figures/timeseries_tas_CanESM5_r1i1p1f1_gn_Mediterranean.nc": {
-      "sha256": "d7ed3d04a03e71062a48f388d537321f5d3673da0971a8c4c12361361c30d58c",
+      "sha256": "1befbd348c20b1892c10607e99b9cd5a8bfd7ddaf539289596e98d983e2afcd7",
       "size": 24801
     },
     "executions/recipe/work/precipitation/figures/timeseries_pr_CanESM5_r1i1p1f1_gn_Arctic-Ocean.nc": {
-      "sha256": "bdc88a368ca7b46843fc3d50a479bc93e6ddf7e8ab917e1f28ab14a72c1611f6",
+      "sha256": "c999e2a530126ad0688ea4597014facf3d3cbbbc5a6b28f05f2519fe248ef04c",
       "size": 24762
     },
     "executions/recipe/work/precipitation/figures/timeseries_pr_CanESM5_r1i1p1f1_gn_C-North-America.nc": {
-      "sha256": "716ae45de9009ec2efe1497226943a561d175b7f6cf2f6c0e0812d90a45080f4",
+      "sha256": "32beaee084c93ce3878e230f24610a1d16dc1993b75e877b6bd7d4ae9411e632",
       "size": 24762
     },
     "executions/recipe/work/precipitation/figures/timeseries_pr_CanESM5_r1i1p1f1_gn_Mediterranean.nc": {
-      "sha256": "07780182b4abbc4351b283519f2ad34034cbd7c9d77a32be02add42e24b1bdb2",
+      "sha256": "d6733ebfc7d042badacda46b776fb13fa90ecbfa05a8bd0c4d4088e1b3a7a184",
       "size": 24762
     },
     "executions/recipe/work/precipitation_anomalies/figures/timeseries_pr_CanESM5_r1i1p1f1_gn_Arctic-Ocean.nc": {
-      "sha256": "8c28584d7804b121b6e98a7af48e97bf14d61d0f8a325ca4680277f1b14652b8",
+      "sha256": "c61eefe76e57955f72676f7bdbaf65d874b000ea7d3bc8fd4d2b5d981193e9b2",
       "size": 24762
     },
     "executions/recipe/work/precipitation_anomalies/figures/timeseries_pr_CanESM5_r1i1p1f1_gn_C-North-America.nc": {
-      "sha256": "81d2cccd1584d3aa0b73c7f4b566338b9207ec1e2d588cd9cb14d794d13e95fa",
+      "sha256": "83aab66506333b7f89eb58bc1af3d28beced598d6f89d6760c2448632c0adf45",
       "size": 24701
     },
     "executions/recipe/work/precipitation_anomalies/figures/timeseries_pr_CanESM5_r1i1p1f1_gn_Mediterranean.nc": {
-      "sha256": "73dac91730bd902fcd9989d1f9ddf74114670f59829ba45b4726301c726efd90",
+      "sha256": "7cd4befd183cd7a4ba83cd4d1c0db77369d511f1ec4f12f79e862ee3b0bc9a9c",
       "size": 24762
     },
     "output.json": {

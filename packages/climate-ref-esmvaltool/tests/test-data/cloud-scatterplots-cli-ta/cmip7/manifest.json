@@ -1,5 +1,5 @@
 {
-  "catalog_hash": "e17b30d6143df385851a32e71cad81476c9d98f1",
+  "catalog_hash": "b93e2bba7a3fa98a2e447b0a8b89459d28554093",
   "committed": {
     "diagnostic.json": "183d82f3963ad19b5a556b8025e6990c444f292adda1d464e12136d05a5ef3b3",
     "output.json": "bdce7eefc32c272f75c558fc7b2a0ad95b0588d227b19f05c98acb5039f93c6d",
@@ -16,23 +16,23 @@
       "size": 14461
     },
     "executions/recipe/plots/plot_joint_cli_ta_model/plot/png/jointplot_cli_ta_CMIP7_ACCESS-ESM1-6_r1i1p1f1_g115_1996-2014.png": {
-      "sha256": "293b495ba358d4e56ee2f50508a6bde69be08bf19a4edc0a7986d3c5ab8bce60",
-      "size": 113161
+      "sha256": "ebd04d248723295d984fac20cd787ecb56bbca6af2937fa3c4c00549e3b42b6e",
+      "size": 113076
     },
     "executions/recipe/run/plot_joint_cli_ta_model/plot/diagnostic_provenance.yml": {
       "sha256": "b7d815687c7a4ade142b696fe89425be142f909c9eca5a926d35afc32b22ccbf",
       "size": 2471
     },
     "executions/recipe/work/plot_joint_cli_ta_model/plot/jointplot_cli_ta_CMIP7_ACCESS-ESM1-6_r1i1p1f1_g115_1996-2014_cli_histogram.nc": {
-      "sha256": "98f393da0aa320711968853f677fc2da67891344a174ba8ba903fc432a5e341b",
+      "sha256": "9b69abd202c18662ff5779f3bbb117aa2b0eec4d7b44a8b6ed703eb583019cd9",
       "size": 8862
     },
     "executions/recipe/work/plot_joint_cli_ta_model/plot/jointplot_cli_ta_CMIP7_ACCESS-ESM1-6_r1i1p1f1_g115_1996-2014_cli_ta_histogram.nc": {
-      "sha256": "366eff717f5a88542d51b538592b276c254beff43c6ce246898cc3d64e3feeb8",
+      "sha256": "147b12deac2e96a7240c2a775e6d3bf657bc9ddb3eb1e23d3b485931a22ee94d",
       "size": 13310
     },
     "executions/recipe/work/plot_joint_cli_ta_model/plot/jointplot_cli_ta_CMIP7_ACCESS-ESM1-6_r1i1p1f1_g115_1996-2014_ta_histogram.nc": {
-      "sha256": "25e1394f97cb71183258c73dc1909b45b7919b215e791e9dde367a59c8614892",
+      "sha256": "80643975491597a8c0f5ecf8e03a1dc2ee8607cd3fab5cd0a32441121fe72ded",
       "size": 8862
     },
     "output.json": {

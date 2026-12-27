@@ -176,123 +176,123 @@
       "size": 1631
     },
     "executions/recipe/work/eastward_wind/figures/timeseries_ua_200_ERA-5_Arctic-Ocean.nc": {
-      "sha256": "e9c233d9b36d7281998ef4d9487921d246a70e6832b4250181017474d789f8af",
+      "sha256": "734f766f9ff812fb516fea09157a1cc59f70f34ce5a396eecd0aacf44112ac41",
       "size": 24762
     },
     "executions/recipe/work/eastward_wind/figures/timeseries_ua_200_ERA-5_C-North-America.nc": {
-      "sha256": "d5accc7d70debe1cdf9597bc44c96e867e98fb54febd149a14c4f5fda327f5b9",
+      "sha256": "a2389b95feee75272214f6f67ebadf7d477433e526c66438ded31e2defb0259a",
       "size": 24762
     },
     "executions/recipe/work/eastward_wind/figures/timeseries_ua_200_ERA-5_Mediterranean.nc": {
-      "sha256": "30a425440844908e6a3a6f022390c5574103f540a8b1415f9d1cb4921c204dca",
+      "sha256": "1712ae047f89c1113f09e774ad4ea13bb5b4c651b77c7dc61e0202cd397962b0",
       "size": 24762
     },
     "executions/recipe/work/eastward_wind_anomalies/figures/timeseries_ua_200_ERA-5_Arctic-Ocean.nc": {
-      "sha256": "30e964182515d7d684707f40fac1b4dd506e06b04804d6b3053bfb868c763058",
+      "sha256": "0008b552175369f9d4f87f1cd1c1952e9ce0fc04e99e3a9ec71dece0e37a21f4",
       "size": 24762
     },
     "executions/recipe/work/eastward_wind_anomalies/figures/timeseries_ua_200_ERA-5_C-North-America.nc": {
-      "sha256": "7d2efc27f750fece7c560432cc7d0ec5e60a0e7e3c38a2e8fb9acaecedb1f1d3",
+      "sha256": "4ae110d1facde5215490fcc085896be7c975dfcfc1b9bc27832743ca0f230adf",
       "size": 24762
     },
     "executions/recipe/work/eastward_wind_anomalies/figures/timeseries_ua_200_ERA-5_Mediterranean.nc": {
-      "sha256": "68d106a6b5794e4b974b5ebc4ad57af7ab1a054d2023424d360204a912bd1afa",
+      "sha256": "d3dac4cda589925802af9fbb77705349f8942fa773d71a3d7cb8eea0c4c67aa4",
       "size": 24762
     },
     "executions/recipe/work/near-surface_air_temperature/figures/timeseries_tas_HadCRUT5_Arctic-Ocean.nc": {
-      "sha256": "2d3827340701eb19fed03352b2d9ec49cbfdf86a15d7ab73dbef1b94e97c9237",
+      "sha256": "7667e555700a7823db7a5aa662a54501e971fcac87d22ea26c6c2e6a3aa96602",
       "size": 24718
     },
     "executions/recipe/work/near-surface_air_temperature/figures/timeseries_tas_HadCRUT5_C-North-America.nc": {
-      "sha256": "8f5661e061a17669592f2ffb7028d17872fdc5b70bb51c3270df754311a65ca0",
+      "sha256": "6a188e477276d1c4aa60d8aac8237d31ef75c09177605dd39bc9c614f0bf7842",
       "size": 24718
     },
     "executions/recipe/work/near-surface_air_temperature/figures/timeseries_tas_HadCRUT5_Mediterranean.nc": {
-      "sha256": "2b7ba670af0da678150e509e6f38cba18baebf28e07127b74474f27c56c89ab2",
+      "sha256": "d7c01a08e8ba900665c666179ba2e6577aac4035efe5ef4ad75c28c24ee152c6",
       "size": 24718
     },
     "executions/recipe/work/near-surface_air_temperature_anomalies/figures/timeseries_tas_HadCRUT5_Arctic-Ocean.nc": {
-      "sha256": "0596409b5b7013a52251c04b5a7dfdcf4d74963901205461eb89a3c27bd5aefc",
+      "sha256": "6b5e279e6e9863f1de05fc95d9066e878727a39ab5e4b77f0049fb0872a3a3e8",
       "size": 24760
     },
     "executions/recipe/work/near-surface_air_temperature_anomalies/figures/timeseries_tas_HadCRUT5_C-North-America.nc": {
-      "sha256": "44568b573e539181eed8beb3d8c4e6f9aea16f6836eb23a18d60b22656bbd53f",
+      "sha256": "97a8518b4f092aabf6878bb02460974b1b2483828353a6f06c3c9b76480aa90d",
       "size": 24801
     },
     "executions/recipe/work/near-surface_air_temperature_anomalies/figures/timeseries_tas_HadCRUT5_Mediterranean.nc": {
-      "sha256": "0c12812f0c6fbb31b40fdc4308ffdc802525bd7bb220d9b8c1e7669c370e9548",
+      "sha256": "b67f7fec08fd458df8a321d72175b4c6ee9122fbec8d485f72fdcf8c77abc990",
       "size": 24760
     },
     "executions/recipe/work/precipitation/figures/timeseries_pr_GPCP-V2-3_Arctic-Ocean.nc": {
-      "sha256": "49fb3adc588cba1dba766f0c6d55f601a22abb3e2240d1e3d02edfb58f96abb0",
+      "sha256": "797a98562f7c9f08c14b3dcde97d743a0a01b501055bbaf4a1b5b322ba3c9793",
       "size": 24762
     },
     "executions/recipe/work/precipitation/figures/timeseries_pr_GPCP-V2-3_C-North-America.nc": {
-      "sha256": "2fd7ac51304a45ebfbee904b6cd58ca3bd10547b91a95c72f95150f11e428d7f",
+      "sha256": "31fe0d536b36f150bfb83f7ff94d907d5fb1794e27b232910de59142c4aaea4e",
       "size": 24762
     },
     "executions/recipe/work/precipitation/figures/timeseries_pr_GPCP-V2-3_Mediterranean.nc": {
-      "sha256": "2233f33dbf8e95026223e4edaae7854e94e9cd1fb9d1fbd51f33e1611896358e",
+      "sha256": "8706b2a35f38cf733fc160da79bf05466a418e8d4a05b916894040738cc72b74",
       "size": 24762
     },
     "executions/recipe/work/precipitation_anomalies/figures/timeseries_pr_GPCP-V2-3_Arctic-Ocean.nc": {
-      "sha256": "90c0f1f2bd2a7e00fadb48640d3c1088fb8838d3d1f34ef4ab7fcc899603bccd",
+      "sha256": "a61b9874b8c00d1a40da21a6fbe29480229297086c017602e027ec4fe23fcab3",
       "size": 24762
     },
     "executions/recipe/work/precipitation_anomalies/figures/timeseries_pr_GPCP-V2-3_C-North-America.nc": {
-      "sha256": "b38c528842c6c4d2c0153ac7d72cd8e71d544e308783777e7f0da0684f3844b3",
+      "sha256": "8a0cac160890846dbace908d7340de6c80deb76cde697ff69a0e6cb48a945158",
       "size": 24762
     },
     "executions/recipe/work/precipitation_anomalies/figures/timeseries_pr_GPCP-V2-3_Mediterranean.nc": {
-      "sha256": "e912e165898b697cf583f2c65f567b6059fcce88243207432e86788e2728690d",
+      "sha256": "eda8dd357d2d5ffd8c18fbe1866fdfa4e3a4de63128ae7630cb8528096958703",
       "size": 24762
     },
     "executions/recipe/work/sea_level_pressure/figures/timeseries_psl_ERA-5_Arctic-Ocean.nc": {
-      "sha256": "a202484ae8d085de5e571de7a2715df0b41f0517ffd5ccb7a46ec302785bc765",
+      "sha256": "f30dc24ce228f01de81d0616491ab3e1f5ebc67ecfb402cf3147f97f42643cb4",
       "size": 24770
     },
     "executions/recipe/work/sea_level_pressure/figures/timeseries_psl_ERA-5_C-North-America.nc": {
-      "sha256": "6682e2dd5cb410ebdf9170766169d3911c2f0726c33f5526d1aea54b5de50864",
+      "sha256": "459c6fb100040bb1afc41cbae15cbf2e352cc55b4f08611345f2789625fb2d1c",
       "size": 24770
     },
     "executions/recipe/work/sea_level_pressure/figures/timeseries_psl_ERA-5_Mediterranean.nc": {
-      "sha256": "0e788babb42787f773b78bbe8f5147f03fc2d3c7465a162bac7ff33dbd53a206",
+      "sha256": "fb3fab167e2805ae92e41b7b2c784fd79327c8e55f0782b2662def1527320452",
       "size": 24770
     },
     "executions/recipe/work/sea_level_pressure_anomalies/figures/timeseries_psl_ERA-5_Arctic-Ocean.nc": {
-      "sha256": "9ba54d64cb24d8b263d7d7674438cb9503c2df96785e28589e4b0e9c5e6161a3",
+      "sha256": "c1ff4558ff74c8e2547c5046d0e7916101a616b0e8dc51671ab6a72d7bd5be19",
       "size": 24770
     },
     "executions/recipe/work/sea_level_pressure_anomalies/figures/timeseries_psl_ERA-5_C-North-America.nc": {
-      "sha256": "388130efc73727dc395bf0f5698420c01f6bc7da39506e874b81d7bfedc17eeb",
+      "sha256": "e04709f1ccad24ae8b6c3ddc55282eb045cbcfde73be3e418339cd48005beff0",
       "size": 24770
     },
     "executions/recipe/work/sea_level_pressure_anomalies/figures/timeseries_psl_ERA-5_Mediterranean.nc": {
-      "sha256": "c45ff6868f3a90bf6d6b953a46a36ca2cbd1a469d6b02350ee9d0611c684ff44",
+      "sha256": "6b34c2d44dc3bfe1a7240f9fe9ee94738060f56fec172f91ca23faa6a2d1ce74",
       "size": 24770
     },
     "executions/recipe/work/specific_humidity/figures/timeseries_hus_200_ERA5_Arctic-Ocean.nc": {
-      "sha256": "98a13c744de68f7f16b5be5914f44b3a256dd38f87a91a5fc0bd6053406462d9",
+      "sha256": "1c060df3b9f7306b22f2fc8863ff6a79d1dab97ab9b037a58352bef946dd3db1",
       "size": 24769
     },
     "executions/recipe/work/specific_humidity/figures/timeseries_hus_200_ERA5_C-North-America.nc": {
-      "sha256": "81d64b52976fbc7b3176691dc5bf320a33d53c36904c5125e003bce31f652c5b",
+      "sha256": "5a5c118a5f0acaf2ecea8e67e5297fb353493b650614791455a85304ce731bfb",
       "size": 24769
     },
     "executions/recipe/work/specific_humidity/figures/timeseries_hus_200_ERA5_Mediterranean.nc": {
-      "sha256": "4625c19348af7126659cfdb365c1c126e6b6d9f560c4320db5efc97dc0dab26c",
+      "sha256": "ebc18b54b1a7120bf91b66917752feeb491c6887cc8b48d4ef65d5af4f601ac9",
       "size": 24769
     },
     "executions/recipe/work/specific_humidity_anomalies/figures/timeseries_hus_200_ERA5_Arctic-Ocean.nc": {
-      "sha256": "68de38e84675075a1ebaed3198b24f2924575caef677d63010dc28578a2344e3",
+      "sha256": "057dd39497803f6a850fda6219e9f733533ab3fb84d84d7fbcf0f26eb226da25",
       "size": 24769
     },
     "executions/recipe/work/specific_humidity_anomalies/figures/timeseries_hus_200_ERA5_C-North-America.nc": {
-      "sha256": "36e5eba81176395667809386fb3ac1c01d8f47fb0278c8d13d03b5d060494d1a",
+      "sha256": "fadc5ed49c63696ce55d6deb000cec8d144bfa2fe183ee5586113c452fbdc0d5",
       "size": 24769
     },
     "executions/recipe/work/specific_humidity_anomalies/figures/timeseries_hus_200_ERA5_Mediterranean.nc": {
-      "sha256": "d07c8aa58927e51e13781f45d4cf75852e1c36fb0edc76f8cbaae00adbe511da",
+      "sha256": "e4a28f0acdc0708fd59cba790174f19d620f598390a609ccfe91b49d2e245a1b",
       "size": 24769
     },
     "output.json": {

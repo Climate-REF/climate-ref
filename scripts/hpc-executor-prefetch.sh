@@ -5,7 +5,6 @@
 
 export REF_DATASET_CACHE_DIR=/gpfs/wolf2/cades/cli185/scratch/mfx/wk_climate_ref/cache
 export REF_CONFIGURATION=/gpfs/wolf2/cades/cli185/scratch/mfx/wk_climate_ref/config
-export REF_INSTALLATION_DIR=/ccsopen/home/mfx/MyGit/climate-ref/
 
 # Set env var to avoid ssl error in the uv venv on some machines
 export SSL_CERT_FILE=$(python -m certifi)
@@ -31,9 +30,6 @@ done
 if [ "$RUN_SETUP" = true ]; then
   echo "=== Setting up providers (conda envs + reference data) ==="
   ref providers setup || { echo "Provider setup failed"; exit 1; }
-
-  # Cartopy data (not handled by providers)
-  python ${REF_INSTALLATION_DIR}/scripts/download-cartopy-data.py || exit 1
 fi
 
 # 2. Fetch datasets that need ingestion (if enabled)

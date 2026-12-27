@@ -39,6 +39,7 @@ from climate_ref_core.exceptions import (
     InvalidProviderException,
 )
 from climate_ref_core.logging import execution_log_only
+from climate_ref_core.natural_earth import natural_earth_data_dir
 
 
 def _slugify(value: str) -> str:
@@ -626,7 +627,8 @@ class CondaDiagnosticProvider(CommandLineDiagnosticProvider):
         The live process environment is the base,
         so settings applied to a worker reach every command it launches,
         with the provider's overrides on top.
-        HOME falls back to the conda prefix so micromamba has a writable directory.
+        HOME falls back to the conda prefix so micromamba has a writable directory,
+        and CARTOPY_DATA_DIR to the shapefiles that `ref providers setup` fetched.
 
         Parameters
         ----------
@@ -639,6 +641,7 @@ class CondaDiagnosticProvider(CommandLineDiagnosticProvider):
         env = {**os.environ, **self.env_overrides}
         if "HOME" not in env:
             env["HOME"] = str(self.prefix)
+        env.setdefault("CARTOPY_DATA_DIR", str(natural_earth_data_dir()))
         if not use_lockfiles:
             env.setdefault("MAMBA_USE_LOCKFILES", "false")
         return env

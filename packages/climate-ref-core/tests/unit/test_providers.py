@@ -20,6 +20,7 @@ from climate_ref_core.exceptions import (
     InvalidDiagnosticException,
     InvalidProviderException,
 )
+from climate_ref_core.natural_earth import natural_earth_data_dir
 from climate_ref_core.providers import (
     CondaDiagnosticProvider,
     DiagnosticProvider,
@@ -317,7 +318,15 @@ class TestCondaDiagnosticProvider:
             "new_var": "added",
             "late_var": "set-later",
             "HOME": str(provider.prefix),
+            "CARTOPY_DATA_DIR": str(natural_earth_data_dir()),
         }
+
+    def test_launch_env_keeps_an_explicit_cartopy_directory(self, config, monkeypatch) -> None:
+        monkeypatch.setenv("CARTOPY_DATA_DIR", "/shared/cartopy")
+        provider = CondaDiagnosticProvider("provider_name", "v0.23")
+        provider.configure(config)
+
+        assert provider._launch_env()["CARTOPY_DATA_DIR"] == "/shared/cartopy"
 
     @pytest.mark.parametrize(
         "exists, update, is_stale, should_have_downloaded",

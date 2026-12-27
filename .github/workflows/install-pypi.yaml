@@ -28,6 +28,10 @@ jobs:
         # Test SPEC0 supported python versions https://scientific-python.org/specs/spec-0000/
         python-version: [ "3.12", "3.13" ]
         install-target: [ "climate-ref", "climate-ref[aft-providers]"]
+        exclude:
+          # macOS runners are scarce, and the aft-providers install covers the other packages there
+          - os: macos-latest
+            install-target: climate-ref
     runs-on: "${{ matrix.os }}"
     steps:
     - name: Set up Python "${{ matrix.python-version }}"
@@ -76,7 +80,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ["ubuntu-latest", "macos-latest"]
+        os: ["ubuntu-latest"]
         # Test against all security and bugfix versions: https://devguide.python.org/versions/
         python-version: [ "3.12", "3.13" ]
         install-target: [ "climate-ref-core"]

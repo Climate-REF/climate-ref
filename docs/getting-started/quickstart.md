@@ -38,7 +38,7 @@ that you can update or remove without affecting the rest of your system.
 Using the Python standard library's `venv`:
 
 ```bash
-python -m venv .venv
+python3.14 -m venv .venv          # or python3.13
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install climate-ref climate-ref-example
 ```
@@ -46,7 +46,7 @@ pip install climate-ref climate-ref-example
 If you already use [uv](https://docs.astral.sh/uv/), the equivalent is:
 
 ```bash
-uv venv
+uv venv --python 3.14
 source .venv/bin/activate
 uv pip install climate-ref climate-ref-example
 ```

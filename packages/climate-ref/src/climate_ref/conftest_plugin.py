@@ -311,7 +311,8 @@ def solve_config() -> Config:
 @pytest.fixture
 def config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest) -> Config:
     """Per-test Config with isolated directories."""
-    root_output_dir = Path(os.environ.get("REF_TEST_OUTPUT", tmp_path / "climate_ref"))
+    # Resolved up front because some tests change directory.
+    root_output_dir = Path(os.environ.get("REF_TEST_OUTPUT", tmp_path / "climate_ref")).resolve()
     dir_name = re.sub(r"[^a-zA-Z0-9_.-]", "_", request.node.name)
     # Include the class name so two identically-named tests in different classes don't
     # collide on a shared REF_TEST_OUTPUT dir (request.node.name omits the class).

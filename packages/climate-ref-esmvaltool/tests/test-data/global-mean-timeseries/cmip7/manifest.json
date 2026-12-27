@@ -1,9 +1,9 @@
 {
-  "catalog_hash": "365c8097d6937c8ba308e2fe4148889e2ff288b6",
+  "catalog_hash": "63aedb0fb2fd0c9f5ecb99bad22a8e90814c0e05",
   "committed": {
     "diagnostic.json": "183d82f3963ad19b5a556b8025e6990c444f292adda1d464e12136d05a5ef3b3",
-    "output.json": "39379f71d84bc2132c4baf62f8cd371c98621ea30a7bc887e7a06f3dd1d398bf",
-    "series.json": "c5bef6faad5eec27cbf0522bee99b4454e426729c7d5d88860c0fc1ef440e221"
+    "output.json": "3a28a3d5e89a7978ce270c70cfba005594dc43fb332596569efc3f78484f5d6d",
+    "series.json": "8c22892bc7bf016112018820b1001c0cd8b242f3006d73e191e7d82f6f8f2f89"
   },
   "diagnostic_version": 1,
   "native": {
@@ -12,30 +12,30 @@
       "size": 128
     },
     "executions/recipe/index.html": {
-      "sha256": "26d74bcdb306a6da709647a535afb15360872c266ded29e020431ea6a337e7d6",
+      "sha256": "5d15372c1deb6a859748066101dde9a7d374cd0550728d2efa4fa3f8e043557e",
       "size": 13487
     },
-    "executions/recipe/plots/timeseries/script1/png/tas_tavg-h2m-hxy-u_mon_glb_g115_ACCESS-ESM1-6_historical_r1i1p1f1_18500116T120000-20221216T120000.png": {
-      "sha256": "a56c1e0581848fe5156f9892e53d65113da7eef13c9289593800ec87947b8e40",
-      "size": 36579
+    "executions/recipe/plots/timeseries/script1/png/tas_tavg-h2m-hxy-u_mon_glb_g115_ACCESS-ESM1-6_historical_r1i1p1f1_18500116T120000-20211216T120000.png": {
+      "sha256": "751d27e443ef37246ef50ebbd3cc8242956fe991952b349830be44172a955333",
+      "size": 36265
     },
     "executions/recipe/run/timeseries/script1/diagnostic_provenance.yml": {
-      "sha256": "0d7e5ae5457eb1f8c6ba3f22846bc5f6e5d5ed1f0578d0c86dbd4a1cacafd9c1",
+      "sha256": "c5d445968d5c5c0c726abac7340c43a2d95fe187666d5c3c54b022928905651b",
       "size": 1134
     },
-    "executions/recipe/work/timeseries/script1/tas_tavg-h2m-hxy-u_mon_glb_g115_ACCESS-ESM1-6_historical_r1i1p1f1_18500116T120000-20221216T120000.nc": {
-      "sha256": "607320b46dd0a1efc64a9974fdca7a7869324299c1ca1aae3e63f8dffacd127b",
-      "size": 32292
+    "executions/recipe/work/timeseries/script1/tas_tavg-h2m-hxy-u_mon_glb_g115_ACCESS-ESM1-6_historical_r1i1p1f1_18500116T120000-20211216T120000.nc": {
+      "sha256": "c985cca48719556ce73d7c72a9d2a03a96b648c0b183db595690826c5c05c28d",
+      "size": 32268
     },
     "output.json": {
-      "sha256": "6c0bc169f719ef55bba26e4b3ff5af1ac889625437e51f9c7e14289b05ffba8c",
+      "sha256": "bb0fadadbbab9e203a81cea0e7fb4e7b4109d375f4984d26e65063b2fa66ccc2",
       "size": 1654
     },
     "series.json": {
-      "sha256": "53b3fdecfb97d5ecb71129b71b04494b08987e473fe43f20335844f4130d4e0f",
-      "size": 10282
+      "sha256": "a3ba9f64e0a47f9654367ada11386b24d6e8e62d9053a2e8bf621c3b3ff82039",
+      "size": 10227
     }
   },
   "schema": 2,
-  "test_case_version": 4
+  "test_case_version": 5
 }

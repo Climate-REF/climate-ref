@@ -8,12 +8,12 @@
   "diagnostic_version": 6,
   "native": {
     "diagnostic.json": {
-      "sha256": "3e37dd43ee289e05d14bd1b6696cf9df8f05692dc0e33a5210fc55434ae8a459",
-      "size": 8320
+      "sha256": "29826dc6823f868215b6c8ce04486e320f82105237851acab358488da65610db",
+      "size": 8314
     },
     "output.json": {
-      "sha256": "c38976ee58920cc2bc0e04f351e5b7b9abf4c21104a39a6d7ad23e3155449bfc",
-      "size": 7161
+      "sha256": "1a030dc071c74291155df5edfc0fd50bc9c2f599423e53045e9c4837c292f2e2",
+      "size": 7155
     },
     "pr/pr_ACCESS-ESM1-5_r1i1p1f1_interpolated_regrid2_doubleITCZ_AC_basicTest.png": {
       "sha256": "0f3b1ba0ae66c286cd8c17fa6323ba9ff71a117a389a93648afb63125d1a2859",
@@ -56,8 +56,8 @@
       "size": 390513
     },
     "pr_2.5x2.5_regrid2_metrics_basicTest_cmec.json": {
-      "sha256": "a9e80f73bd7218f040fc63446dbe57e4b129c26e466d6824a36cf70d515f4903",
-      "size": 21771
+      "sha256": "9f7e3edb9f05e79ee6278bca64027f9c2abc37640c40f5b10ab3e3e51a8e4d56",
+      "size": 21765
     },
     "pr_ACCESS-ESM1-5_historical_r1i1p1f1_clims.198101-200512.AC.v6.nc": {
       "sha256": "d3a9bd2e9a8c7962b360b12e647e21e482998308868e7f0a4972082e235fcbef",

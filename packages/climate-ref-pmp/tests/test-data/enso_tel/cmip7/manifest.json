@@ -1,5 +1,5 @@
 {
-  "catalog_hash": "deeb2f28805cb15201283d9e6caeeb627c319b88",
+  "catalog_hash": "3842babd5a9f43cf065ecea44818fa4c37ff4bbd",
   "committed": {
     "diagnostic.json": "60dc0827f5c87f04472150a55108db70c120cf5ee3719c3ca61452860e74b67b",
     "output.json": "ec69ac70c2c3e639034a59cc1dde9276f40bbfbc0a92523536ed581218125b7e",
@@ -120,16 +120,16 @@
       "size": 79021
     },
     "ENSO_tel_ACCESS-ESM1-6_historical_r1i1p1f1_cmec.json": {
-      "sha256": "607bb201f78c6db7a3df3c39cf1185b07e9fc31bde49822c1641487d58cfe339",
-      "size": 5120
+      "sha256": "6d1bce40b03bb074fb3bdbe97bf83b72b95079995a660d7fae2a7953455f1d67",
+      "size": 5114
     },
     "diagnostic.json": {
-      "sha256": "cc4fb2f530257585a2f695a19755d0b9e54d82da1e7e996d5ddea2b81f8a0ab5",
-      "size": 3368
+      "sha256": "e026485faec97cb53a00aeebd2abab74ea28b60245cbaf5e0bafc7e106dbe34a",
+      "size": 3362
     },
     "output.json": {
-      "sha256": "8ba1398ba80a5186b1734acca2681d56a24be3a2201d44207a7e8aa79fc1343a",
-      "size": 9796
+      "sha256": "c48f0a37145a83efe1f633cbcf61176516d55d4edbaca308af44e72ab14089d0",
+      "size": 9790
     },
     "series.json": {
       "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",

@@ -1,5 +1,5 @@
 {
-  "catalog_hash": "252136c029644d4dfd75dad1e625496af7758bf6",
+  "catalog_hash": "3a5f7d90ffe4c64612e3c7f8aa78c550e23cdb20",
   "committed": {
     "diagnostic.json": "3443c93c929f0c7076359549cd1b3b7f791602a2eb7c8bc21b7431ec4dad33da",
     "output.json": "7e561e028628fcf69d29d6ef4864ca70c15dda92de0bac5f6e61922f137b7fa3",
@@ -12,19 +12,19 @@
       "size": 388
     },
     "ACCESS-ESM1-6.nc": {
-      "sha256": "e2fbcb942180abacf8a8cc7bd1ceb2782e918ba8c12c9f490cdda975e8109801",
+      "sha256": "b1b4192ffa8fe3bc37a40fda84b482d986648091142ad210ee42e16bcb15ec24",
       "size": 35902688
     },
     "ACCESS-ESM1-6_None_nbp.png": {
-      "sha256": "1c831b5f662831d688d3de72f9bac68e5b3d75c2de1d6daf636f4e19e254e8c2",
-      "size": 63751
+      "sha256": "e420df66964c16702292f6bf20d932a1d6593fa153dc06a704a770ab6ea97acb",
+      "size": 66185
     },
     "None_None_accumulation.png": {
-      "sha256": "5b087ae4673685efeda69c73f6564b1b3c0e4d5edb8ccd19778a9615dc888407",
-      "size": 64611
+      "sha256": "bcb0a2608777136086e72576d3188c88a208007e42ac747eb1d3b225bed0d510",
+      "size": 69299
     },
     "Reference.nc": {
-      "sha256": "b083cd62de3d9e7a6adef9b13abf16315f42cc9062dafc9ce52d05e9742eabcd",
+      "sha256": "493287511d6ea34161af7f513400fdf941f753e5ff6179ae967b8c6089437045",
       "size": 24984
     },
     "diagnostic.json": {

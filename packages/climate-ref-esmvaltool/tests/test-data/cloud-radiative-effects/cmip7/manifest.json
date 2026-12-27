@@ -1,5 +1,5 @@
 {
-  "catalog_hash": "82b0d597a502ef9f6125f82fe4048663223bc3c0",
+  "catalog_hash": "9cbb10dce6e3b03e25a3e68283052fe33665176c",
   "committed": {
     "diagnostic.json": "183d82f3963ad19b5a556b8025e6990c444f292adda1d464e12136d05a5ef3b3",
     "output.json": "ed07de9e1dbc61f8c218dc1259f2323aa689214609b59dc2cf55f0e5b7c64fe5",
@@ -32,43 +32,43 @@
       "size": 175636
     },
     "executions/recipe/run/plot_maps/plot/diagnostic_provenance.yml": {
-      "sha256": "9a0356e463e974868300e9fdfb945e44ffbaa3f316a64c1bbb365c7cd90abc8c",
+      "sha256": "0ccd3ea0d2ac650b37dd3f713e86a7b051d7b2af80dddecba0c3e5d655a77850",
       "size": 3778
     },
     "executions/recipe/run/plot_profiles/plot/diagnostic_provenance.yml": {
-      "sha256": "9c3907e90db517fd74e05564d47566adab14868556009bb25c6309094c8e8f36",
+      "sha256": "a0f53d0f2defeaf523cd970a6e198ec20977fe768b55d62c03ddc5604d9fbde1",
       "size": 1438
     },
     "executions/recipe/work/plot_maps/plot/map_lwcre_ACCESS-ESM1-6_atmos_bottom.nc": {
-      "sha256": "612658ddb21b44601489cc406cfecc560600311927a7d9834b9cdfaa826a3cfa",
+      "sha256": "74a7c1eaa34ffec42d64688a2381bc6c8a919468a457fdc884444ae59119636e",
       "size": 299898
     },
     "executions/recipe/work/plot_maps/plot/map_lwcre_ACCESS-ESM1-6_atmos_top_left.nc": {
-      "sha256": "d379282de81d84b29774910960c2b6e48b02ed647dd52c13fd1ebc154e4be859",
+      "sha256": "0ff51f34eaac96844205ecd5f74f016cd1f7cdbbba91fa1a9dfc19d9186193d9",
       "size": 297703
     },
     "executions/recipe/work/plot_maps/plot/map_lwcre_ACCESS-ESM1-6_atmos_top_right.nc": {
-      "sha256": "8fea0d940046090b9a7f328b0106cdb7dc9912443329f21c87294a7803fce3ea",
+      "sha256": "06efe35cfc73a8edae9f304937e95e89b3590e6408bcfe6d4c391bde09647ec3",
       "size": 295362
     },
     "executions/recipe/work/plot_maps/plot/map_swcre_ACCESS-ESM1-6_atmos_bottom.nc": {
-      "sha256": "7c47c6488596cd65b0095eaea1aaebaf5e6ddaca92431fca56ac334bd4dec150",
+      "sha256": "687190da9c66c95ef09947873826a98bc067405b83496c9abc6fd52e7b4b0016",
       "size": 299898
     },
     "executions/recipe/work/plot_maps/plot/map_swcre_ACCESS-ESM1-6_atmos_top_left.nc": {
-      "sha256": "d8ad07c1eadbf2890faf4ac0cc95217175dc046ba7466da10ae3da682cf64693",
+      "sha256": "79918ae0727bfa204809683bb82a8a4f59584a69b57e7af38b422fb43bf8deb2",
       "size": 297703
     },
     "executions/recipe/work/plot_maps/plot/map_swcre_ACCESS-ESM1-6_atmos_top_right.nc": {
-      "sha256": "0c6900d9e0b4c12c5afd329edecb4fd3017ddfc2b57efc62b00a7cfb951d5ded",
+      "sha256": "2dd66aeac0048968e48a3f5ca4e4328fef2fe66b07929d134bc7cfe25ede6efa",
       "size": 295362
     },
     "executions/recipe/work/plot_profiles/plot/variable_vs_lat_lwcre_ambiguous_dataset_ambiguous_mip.nc": {
-      "sha256": "96fe87a41caf12f31d2e32da035ea60c9a52abde7e373ba607bc37b8c516b2db",
+      "sha256": "caf3724480ab344bf66f609bcc2c7d2f0353d8c0d9edd03dfa50a42e2315c86f",
       "size": 12752
     },
     "executions/recipe/work/plot_profiles/plot/variable_vs_lat_swcre_ambiguous_dataset_ambiguous_mip.nc": {
-      "sha256": "a093e1613fd7f43f05e0d10ca1ee28f87d13d1d1e18c7ceb96ec15a97a04dfcc",
+      "sha256": "546c6dc40d89c56904498a0020b3769203775530c82237dc337cc53033f3de72",
       "size": 12753
     },
     "output.json": {

@@ -1196,1163 +1196,1163 @@
       "size": 32414
     },
     "executions/recipe/work/eastward_wind_annual_cycle/figures/annual_cycle_ua_200_ERA-5_Arabian-Peninsula.nc": {
-      "sha256": "4f7656566d7a21fd0449954656ee758b1aacb1bc7fa7b80cc4b6d80e7856e2e7",
+      "sha256": "ef924263c8e07af0ea4a5807862099b0a784c209f3741c415c32f79f932f987f",
       "size": 8577
     },
     "executions/recipe/work/eastward_wind_annual_cycle/figures/annual_cycle_ua_200_ERA-5_Arabian-Sea.nc": {
-      "sha256": "f5a23a115d9e3be1d1f8d012d0a91fd35f6576e1902c641b6f93ce1ce0df1a7e",
+      "sha256": "3059af2752402df1e04411f43cd3fb80fc0557cb7e7a354e94fe03b9ab130b38",
       "size": 8577
     },
     "executions/recipe/work/eastward_wind_annual_cycle/figures/annual_cycle_ua_200_ERA-5_Arctic-Ocean.nc": {
-      "sha256": "ac5f17029cb478a29df98da5eb3c65cffec12af1c77e1b201ca702ced8f4edc2",
+      "sha256": "2ce106624eedc164a73ea51d8043ce62ef54948d3673db810f4f50847bd9ee80",
       "size": 8577
     },
     "executions/recipe/work/eastward_wind_annual_cycle/figures/annual_cycle_ua_200_ERA-5_Bay-of-Bengal.nc": {
-      "sha256": "6ff45444af57a38b9be6835c72d10a365ac5c7ed4a8bf473993831a0eef1b232",
+      "sha256": "800f8df4cba74b6d0809a8f6bac099fc0c300d5c527eea5481ba4a3a1a7310fc",
       "size": 8577
     },
     "executions/recipe/work/eastward_wind_annual_cycle/figures/annual_cycle_ua_200_ERA-5_C-Australia.nc": {
-      "sha256": "cf5c35ef0804393ca90c26241b8b660b54ced29f450815ab0cd91287c0f6c6c3",
+      "sha256": "e2f121589fe6ebeda6d54ffea68f5b7e15ce42a8928bd3ebf56976d0223b12e4",
       "size": 8577
     },
     "executions/recipe/work/eastward_wind_annual_cycle/figures/annual_cycle_ua_200_ERA-5_C-North-America.nc": {
-      "sha256": "b71e9b6ce5e22cc629eae3c070d0b213628172d5d8965b71a7c858afda536932",
+      "sha256": "58af884bbd1e32d5612a6cc0d1fadb82341944dd6abec271c5133664acc5e442",
       "size": 8577
     },
     "executions/recipe/work/eastward_wind_annual_cycle/figures/annual_cycle_ua_200_ERA-5_Caribbean.nc": {
-      "sha256": "9e6ca05b1668ee60ab45bbef2a3f021a71ea7569c80cdad7eecf3845abea877d",
+      "sha256": "fd7f94fa4dac09dbe8532f558733584b33bd674f77a7d57b75a43cf55ced26c2",
       "size": 8577
     },
     "executions/recipe/work/eastward_wind_annual_cycle/figures/annual_cycle_ua_200_ERA-5_Central-Africa.nc": {
-      "sha256": "c6a755874070c2511cd922e2ed2ab86ba2f4fb7ec10288d68ffc3c684c2bf3c6",
+      "sha256": "628020ad3ea83ab896c4b564c207605e6230a4cb5e34a13cf5e379e642ad3480",
       "size": 8577
     },
     "executions/recipe/work/eastward_wind_annual_cycle/figures/annual_cycle_ua_200_ERA-5_E-Antarctica.nc": {
-      "sha256": "2f5ab4b7deeed0105dc56b8125273ea89229711d399f775ac2b16625bdb35a3c",
+      "sha256": "d893f56e70ad48c1bed5692c2eb07f5efa687789a97a86067a1fa51dc5d06c76",
       "size": 8577
     },
     "executions/recipe/work/eastward_wind_annual_cycle/figures/annual_cycle_ua_200_ERA-5_E-Asia.nc": {
-      "sha256": "000c82ff58e6fb542b816fb6b5f3abc77c5b70c69bb7bebe71e084f3c26ba9bd",
+      "sha256": "cd800bbbf8e5d5f64831a67ecf5477184fb4a1cdf4c5406d267abe93af368d8d",
       "size": 8577
     },
     "executions/recipe/work/eastward_wind_annual_cycle/figures/annual_cycle_ua_200_ERA-5_E-Australia.nc": {
-      "sha256": "d640194f657c5b844862757e163dff7c67a3136fead02242fa8a386772fc952b",
+      "sha256": "bf2b78416b128a2560bb8a945faad4e30471edd9d0d00b733f37ad04a7b4e77f",
       "size": 8577
     },
     "executions/recipe/work/eastward_wind_annual_cycle/figures/annual_cycle_ua_200_ERA-5_E-C-Asia.nc": {
-      "sha256": "b21b8e2a56a4221fbb8b6bf8a64ddc1793d6a5580e4623e20a27fc880b4f04a7",
+      "sha256": "2c951fd9a2439eadb4057e7ab5251f2a45f755d9048e726dffd8396a020b5a88",
       "size": 8577
     },
     "executions/recipe/work/eastward_wind_annual_cycle/figures/annual_cycle_ua_200_ERA-5_E-Europe.nc": {
-      "sha256": "a32dc0ccbcf600f118e366737d99441004f3f5ecc44519c38c74207a87b74d03",
+      "sha256": "9533fb46c2338857521faf043038f0f0e0244215080e29d62d1afdc52923e7b9",
       "size": 8577
     },
     "executions/recipe/work/eastward_wind_annual_cycle/figures/annual_cycle_ua_200_ERA-5_E-North-America.nc": {
-      "sha256": "aff9ba53acf6930f9c9dddeda6535f2026644144aabde931dbf6ae8094744a3a",
+      "sha256": "e823f707192174f3df8e6a8c476a6fb18ac4471c5f8c9ddb173a00ec150a93d5",
       "size": 8577
     },
     "executions/recipe/work/eastward_wind_annual_cycle/figures/annual_cycle_ua_200_ERA-5_E-Siberia.nc": {
-      "sha256": "1a3d3d731d6b3f21c6bc21d13a00d6006946728d902a167402d09e4050a3afd6",
+      "sha256": "df42e44c323a0b6ef3f4b221bf4fb04815cd8a18099d7ab47469c7c4d997d4ae",
       "size": 8577
     },
     "executions/recipe/work/eastward_wind_annual_cycle/figures/annual_cycle_ua_200_ERA-5_E-Southern-Africa.nc": {
-      "sha256": "787b95248f1d3e2511f0bc84b631dc220b7be312b3925e79b58aa3c8a17a8d01",
+      "sha256": "320c54142b4ea2cc945c0a956dfb1739a6a957c5d5aa727a8717577fef55dab1",
       "size": 8577
     },
     "executions/recipe/work/eastward_wind_annual_cycle/figures/annual_cycle_ua_200_ERA-5_Equatorial-Atlantic-Ocean.nc": {
-      "sha256": "149403e421c1d588ca07bf504b60da80a3924db9ad09ae347db684d7a3245c32",
+      "sha256": "11f98def20682a9b539c0e03ff50b4c3e7a4dde3628b45fd9d817e0d948fab7f",
       "size": 8577
     },
     "executions/recipe/work/eastward_wind_annual_cycle/figures/annual_cycle_ua_200_ERA-5_Equatorial-Indic-Ocean.nc": {
-      "sha256": "ae570090bb7a827b8a41542e8e35265bced727e37417c3657639c9c0fd05517f",
+      "sha256": "de2968babc4e335b648773e75b3fc8c0c7680784b1079df523e7d56788ea658a",
       "size": 8577
     },
     "executions/recipe/work/eastward_wind_annual_cycle/figures/annual_cycle_ua_200_ERA-5_Equatorial-Pacific-Ocean.nc": {
-      "sha256": "ba92a20b37c61ad932da7c5e9d491afdbbeeb6afb3ffca8354a6af076e34452e",
+      "sha256": "26f005bbe9002d7c590c6b1e9ebd024c103dc646fcecf777cab6c6974636b6de",
       "size": 8577
     },
     "executions/recipe/work/eastward_wind_annual_cycle/figures/annual_cycle_ua_200_ERA-5_Greenland-Iceland.nc": {
-      "sha256": "e4911612e8b45294080588be8a00fea0ce1e111dcc59e51202cdba3762a40a99",
+      "sha256": "8c334ef648d2aebb0cb09c783de973841a4e712a8b505b90baa323140b0abadd",
       "size": 8577
     },
     "executions/recipe/work/eastward_wind_annual_cycle/figures/annual_cycle_ua_200_ERA-5_Madagascar.nc": {
-      "sha256": "ec37f0bd54e257bb56ecc0939ad886b9d0e0c287dd0b57750523df93c9c17fa6",
+      "sha256": "e3f3e4fd3a8fc3c937cd4d42c6c2735b0b6d4603ab4689979d530082aafdcee1",
       "size": 8577
     },
     "executions/recipe/work/eastward_wind_annual_cycle/figures/annual_cycle_ua_200_ERA-5_Mediterranean.nc": {
-      "sha256": "a8f51b30bd263825d220492b95a1d79fac87d08237a24298bdec44c4f169cd41",
+      "sha256": "5e884810552b23138b5622c6f900ef609be229d27b3832a70a63f475c71107e0",
       "size": 8577
     },
     "executions/recipe/work/eastward_wind_annual_cycle/figures/annual_cycle_ua_200_ERA-5_N-Atlantic-Ocean.nc": {
-      "sha256": "4d9c58992f68394aaf96a225ae5dd6d735915109502e6b68be9e6511481fea37",
+      "sha256": "0aec1aaa30bae9d652838daff187da5fe969e96b1bb137fc8cb5ae86a91455fc",
       "size": 8577
     },
     "executions/recipe/work/eastward_wind_annual_cycle/figures/annual_cycle_ua_200_ERA-5_N-Australia.nc": {
-      "sha256": "faf7aa9b3c6800b7f90f087bcd594e29d634d906be849842fdaaf3e0e188c97d",
+      "sha256": "0e2d0bbbb5eb616fdea9a42ba561941ac5df255826121216f4e1e874326ec4f5",
       "size": 8577
     },
     "executions/recipe/work/eastward_wind_annual_cycle/figures/annual_cycle_ua_200_ERA-5_N-Central-America.nc": {
-      "sha256": "122da08025264bd9234a63775ef5dfc341ae15800fe63f294d976160d7ceb36e",
+      "sha256": "6705518d916be3f7b94112a29d1bc6ab5825ecf035a13671c08ddf818a838494",
       "size": 8577
     },
     "executions/recipe/work/eastward_wind_annual_cycle/figures/annual_cycle_ua_200_ERA-5_N-E-North-America.nc": {
-      "sha256": "5eb083709086305edd2387e1d071eba2b3d39e43e1ffad1e62609cd22f1bf10d",
+      "sha256": "47c6930b1642a4e05d5ecd013191873fa39fa0fbceac2a2f952ecc938738e8f0",
       "size": 8577
     },
     "executions/recipe/work/eastward_wind_annual_cycle/figures/annual_cycle_ua_200_ERA-5_N-E-South-America.nc": {
-      "sha256": "d35337a840ea6dcadc77cd608699df45624c1a6242c888a19281c20c6d682337",
+      "sha256": "72f250c5f8a36e84fd591b81218a48b3a1109e24a0c5f62db99b1c3ef9ad59e2",
       "size": 8577
     },
     "executions/recipe/work/eastward_wind_annual_cycle/figures/annual_cycle_ua_200_ERA-5_N-Eastern-Africa.nc": {
-      "sha256": "b4a54d5de2b18c6850038c51a2c60c6544156daf7e2de0eb18a09166696b3a81",
+      "sha256": "267d7870bff90fd826efa1b2cdc80865a92b17973f3dbf8758cefd07a62e8310",
       "size": 8577
     },
     "executions/recipe/work/eastward_wind_annual_cycle/figures/annual_cycle_ua_200_ERA-5_N-Europe.nc": {
-      "sha256": "e5cbbbf843f94e9aea848323a123e298b5fd72872d39778de23706a138e26f2b",
+      "sha256": "1d3d78d280e75c917b1d1e50d761a9e6c509cde8cbe42cd0941a694636f7dedc",
       "size": 8577
     },
     "executions/recipe/work/eastward_wind_annual_cycle/figures/annual_cycle_ua_200_ERA-5_N-Pacific-Ocean.nc": {
-      "sha256": "efd877538a370d50ff4cd5428f5da8e63ff3081e9d2d8cd39d9c30fc42f8d2c9",
+      "sha256": "7958d70adf8315d1bfa05beb0eb09f96285dc0039e9234433f3fc50219c8b47f",
       "size": 8577
     },
     "executions/recipe/work/eastward_wind_annual_cycle/figures/annual_cycle_ua_200_ERA-5_N-South-America.nc": {
-      "sha256": "15797bd62147295bb1236fcefc5dc864a5a6beb5f8d313486aeb571902b49543",
+      "sha256": "8337784ea66e9212ba854ee792b5aff630ec017458b884bda8ac0fd413b2d156",
       "size": 8577
     },
     "executions/recipe/work/eastward_wind_annual_cycle/figures/annual_cycle_ua_200_ERA-5_N-W-North-America.nc": {
-      "sha256": "ecd57999982b998c670ca7d964084748e1cd57a607f460470f24d6aaf9fac946",
+      "sha256": "2fcc2ac2fb347196a01d1c4a4f1e6c7e367a0676822fcc29800188cb5409d4d0",
       "size": 8577
     },
     "executions/recipe/work/eastward_wind_annual_cycle/figures/annual_cycle_ua_200_ERA-5_N-W-South-America.nc": {
-      "sha256": "bcdca3c15e7548c31d791849506a0411603b1f87baaf5930bfa2c06a7c51a9bf",
+      "sha256": "a50a346984a9662b155ace63ec5d9f72b143126435d80ad1387a8cb1bc712d00",
       "size": 8577
     },
     "executions/recipe/work/eastward_wind_annual_cycle/figures/annual_cycle_ua_200_ERA-5_New-Zealand.nc": {
-      "sha256": "3cbd4cb99e1ed6d5526616d3fd2c5090a3811f40463f167da0a4b34d38447ac7",
+      "sha256": "8345f25960ebb92c6fad4f4a7433a2f0942047efdbdf9f362fce8de1eb7eeece",
       "size": 8577
     },
     "executions/recipe/work/eastward_wind_annual_cycle/figures/annual_cycle_ua_200_ERA-5_Russian-Arctic.nc": {
-      "sha256": "02fdc47b94316f4e40bfb95691ff981d4a7cd385ee5809c6ddc2111abd8ff8a9",
+      "sha256": "c1d61adc12fb0e61d45b7b35b1f358b9bfb0369d6ca49bb58bc6ae2aeb9258c1",
       "size": 8577
     },
     "executions/recipe/work/eastward_wind_annual_cycle/figures/annual_cycle_ua_200_ERA-5_Russian-Far-East.nc": {
-      "sha256": "0bb8f913e01a368a93830f6826f7ea74a9d88a7c91566318aa324136c2fcf578",
+      "sha256": "00f732a5b4d9ba60958ce4c3b3c7f44a8b7dd7b37e97bbc758bf63acd2b5ef06",
       "size": 8577
     },
     "executions/recipe/work/eastward_wind_annual_cycle/figures/annual_cycle_ua_200_ERA-5_S-Asia.nc": {
-      "sha256": "72acdbc186354f70636ea38218b65acaadeb11f737c806cef6aaa63bec98c1c7",
+      "sha256": "905a47a12c49c9e92059c06fe0a9a49c2fc7b8ae2a7fd508ee165f5c0f6feca9",
       "size": 8577
     },
     "executions/recipe/work/eastward_wind_annual_cycle/figures/annual_cycle_ua_200_ERA-5_S-Atlantic-Ocean.nc": {
-      "sha256": "9eb1ab3b97ddbf074541b479c6447df58cb0f7e19a745e982259ef6579aaffe3",
+      "sha256": "c88c11369692a57a06cd5da48fa8d1d361739bf6fa531bd156957b448ee7c3cb",
       "size": 8577
     },
     "executions/recipe/work/eastward_wind_annual_cycle/figures/annual_cycle_ua_200_ERA-5_S-Australia.nc": {
-      "sha256": "978673a8e2b1ca8ab68d9ee12a0a07ba47d4981e1176b0b277eb217a3d82858c",
+      "sha256": "8e44e7ffe2b343805ca62bb496d4fecb3bc1663258b418142a4ed8089daf8bb5",
       "size": 8577
     },
     "executions/recipe/work/eastward_wind_annual_cycle/figures/annual_cycle_ua_200_ERA-5_S-Central-America.nc": {
-      "sha256": "d7e68cf618967e7eaff08af539d96f220f86582b0032b1f0beaf061a61993471",
+      "sha256": "79a7f024a2fb42dd3b8ed49a9db31905ebe979641573bda7fc206cffd257ebb9",
       "size": 8577
     },
     "executions/recipe/work/eastward_wind_annual_cycle/figures/annual_cycle_ua_200_ERA-5_S-E-Asia.nc": {
-      "sha256": "1177bd70da24d96f7a27f0dd3fd0394f82431b71341bf8a5b2f349f2f802fe7d",
+      "sha256": "0db08fa1d07fc563abc7cd5c06d4c310b469a37fcd001ffaed4d890ce067167a",
       "size": 8577
     },
     "executions/recipe/work/eastward_wind_annual_cycle/figures/annual_cycle_ua_200_ERA-5_S-E-South-America.nc": {
-      "sha256": "889ad1c7431889464f49e7eb5948977a56b737c7937127d31af14c7d36f0c945",
+      "sha256": "090596bb2ea9cf5f7e2468cf84d67f60116001a59ac8aefa26e81ca6c940cfad",
       "size": 8577
     },
     "executions/recipe/work/eastward_wind_annual_cycle/figures/annual_cycle_ua_200_ERA-5_S-Eastern-Africa.nc": {
-      "sha256": "9aecc03c245c86cfc1700dbbddf3d93e16f9064cbefbdb5ecf5e3e335ee66f9a",
+      "sha256": "b6643a9c0668d45bd8e32774f867ada3423e60d7264618af5d78f66dbe9f96e4",
       "size": 8577
     },
     "executions/recipe/work/eastward_wind_annual_cycle/figures/annual_cycle_ua_200_ERA-5_S-Indic-Ocean.nc": {
-      "sha256": "223fe961f4dfa97fbe5f7bdfd657d2b8c36de69f818b63a532022c58e760ad11",
+      "sha256": "b7a1647fe9cd4b3074b38b45006710b6ab0c08b0852caa7450977afc12f28180",
       "size": 8577
     },
     "executions/recipe/work/eastward_wind_annual_cycle/figures/annual_cycle_ua_200_ERA-5_S-Pacific-Ocean.nc": {
-      "sha256": "c59289f491a5775ae3108da28e8e4583590f06a1124a93bd2f4b5074159f3ad4",
+      "sha256": "337599979fa9e73dfa070dcb65a3c50cf41f5b79d38bb2374ff6cf77ad213f6c",
       "size": 8577
     },
     "executions/recipe/work/eastward_wind_annual_cycle/figures/annual_cycle_ua_200_ERA-5_S-South-America.nc": {
-      "sha256": "d86ea2358ab5c2f0092c0c0d57ee04f8a19b1d8d48f99b0a5a6fab853b80c81e",
+      "sha256": "ba8c0154caf2fbe7cde443d85cd73f4e91081daba4a3fc29f4d2cb4a179939d8",
       "size": 8577
     },
     "executions/recipe/work/eastward_wind_annual_cycle/figures/annual_cycle_ua_200_ERA-5_S-W-South-America.nc": {
-      "sha256": "8caa25017b4445a7fbaa480284d6031a308bcb9b4a7e0feffd2e3801e3e80eb3",
+      "sha256": "d8dc3e128af6a101e0d64f89211c27ce6181265cb9e0ab89a8479dbe116f0470",
       "size": 8577
     },
     "executions/recipe/work/eastward_wind_annual_cycle/figures/annual_cycle_ua_200_ERA-5_Sahara.nc": {
-      "sha256": "db10f9e36887fc6747ed7404d58026209f602495957876aa5bc5f02accf0b0b9",
+      "sha256": "c98cd18ff6a30c8755779dccfc780d0c6501e04a62ed57983d35ffc2ce65289c",
       "size": 8577
     },
     "executions/recipe/work/eastward_wind_annual_cycle/figures/annual_cycle_ua_200_ERA-5_South-American-Monsoon.nc": {
-      "sha256": "98473c132e1558f352d5f2b94441b36644d99dcb5a8b4f72adad5a3433067b6c",
+      "sha256": "dd64043b9b9da013c732d652a7f7676e26de5bb4e71e6ea6ef10823960e22a82",
       "size": 8577
     },
     "executions/recipe/work/eastward_wind_annual_cycle/figures/annual_cycle_ua_200_ERA-5_Southern-Ocean.nc": {
-      "sha256": "3c175408b54cd7c39aae3d04a09ac52c4189873205b6846f13c88481a6a23cd1",
+      "sha256": "7bb891e0992831070591f192df306b6a203f6f643f39312bf722f099fce4c225",
       "size": 8577
     },
     "executions/recipe/work/eastward_wind_annual_cycle/figures/annual_cycle_ua_200_ERA-5_Tibetan-Plateau.nc": {
-      "sha256": "6d721192f8322d48f40f951544f105deb7742c0e8ceb4e0e1e0b0bc1e2b513ce",
+      "sha256": "bcad4b2175f77f2c539ab3879f978de548ad668188204dda71c4c4fb388d1c06",
       "size": 8577
     },
     "executions/recipe/work/eastward_wind_annual_cycle/figures/annual_cycle_ua_200_ERA-5_W-Antarctica.nc": {
-      "sha256": "7c1f35949b54dc64ee680a5221487d77d490dfbe8c0d9586386ee7217cbe21d1",
+      "sha256": "92172aaf106cec7633eeea92fb0bd2e2c52e9abea97eaa5102ac2511fd776bb1",
       "size": 8577
     },
     "executions/recipe/work/eastward_wind_annual_cycle/figures/annual_cycle_ua_200_ERA-5_W-C-Asia.nc": {
-      "sha256": "1a680bf56309014f474f84f54cd9d3748bef6105053ab4da542ac3818694d847",
+      "sha256": "9764063d0790046a59eecefc1bcb9ba52f1d50bb344b145cad0c6ec72147cb72",
       "size": 8577
     },
     "executions/recipe/work/eastward_wind_annual_cycle/figures/annual_cycle_ua_200_ERA-5_W-North-America.nc": {
-      "sha256": "fe62434870beef73903497b2ed44d6423abb97a2981dc3d0c13a92eb7747a886",
+      "sha256": "a73dce4201562e232586e61d99a4e1d73514fb2d9642abc8c321a15385f6a875",
       "size": 8577
     },
     "executions/recipe/work/eastward_wind_annual_cycle/figures/annual_cycle_ua_200_ERA-5_W-Siberia.nc": {
-      "sha256": "9893469c3a3db3268a64f69efa06ee89191a6d53dd0d4175de364318511f9144",
+      "sha256": "89e834666557301a6f0bd357f37bf658c8d795d1e69a8e539edfd95b6fc09fd2",
       "size": 8577
     },
     "executions/recipe/work/eastward_wind_annual_cycle/figures/annual_cycle_ua_200_ERA-5_W-Southern-Africa.nc": {
-      "sha256": "5b3f6e42cb795067328a77b497ad66dcd59aabd5a43eb00a91e791bc48f79c5b",
+      "sha256": "1be946646c649a6a0e702e72c52f993967c62853128cbb3b86f3a34bccfe5661",
       "size": 8577
     },
     "executions/recipe/work/eastward_wind_annual_cycle/figures/annual_cycle_ua_200_ERA-5_West-Central-Europe.nc": {
-      "sha256": "e618c732af67f912e2590e765985e53289451be0d7b3d67670f6c5cbbd0c0c8e",
+      "sha256": "8e73fce0f57a1b29348adba9288c027b2a369655e38268a7d4dd9353bfcd9085",
       "size": 8577
     },
     "executions/recipe/work/eastward_wind_annual_cycle/figures/annual_cycle_ua_200_ERA-5_Western-Africa.nc": {
-      "sha256": "3ac92f679fdd5c2fe8c4f35ba9f1df9e55c142f4468f9fd1facc50401c1016ee",
+      "sha256": "69c048462ca6a6b14a27b8a3e1d4391849cb0b335c6937bb6f953363a0f2d5a2",
       "size": 8577
     },
     "executions/recipe/work/near-surface_air_temperature_annual_cycle/figures/annual_cycle_tas_HadCRUT5_Arabian-Peninsula.nc": {
-      "sha256": "b80e4c237690a46c36a98bab77b510abad494b9a81d3501c42c16d1f60d7745d",
+      "sha256": "aedefc8faa375e7c5b9693b754741c4fc08a360b7bcb76212a08a878930f95ae",
       "size": 8596
     },
     "executions/recipe/work/near-surface_air_temperature_annual_cycle/figures/annual_cycle_tas_HadCRUT5_Arabian-Sea.nc": {
-      "sha256": "90239367559c8f1029d8ecea5b5249dec85126ee7001134ae4728efe7c6d1eda",
+      "sha256": "1de3ad0cb92d38939f4a0167209b93610db3fc44ce65219b8f85d846b2ac7a57",
       "size": 8596
     },
     "executions/recipe/work/near-surface_air_temperature_annual_cycle/figures/annual_cycle_tas_HadCRUT5_Arctic-Ocean.nc": {
-      "sha256": "b7bfb5c0b70e77f4c8be35e2fa73e95cd945c056d3a069f71b4defcde13a1a19",
+      "sha256": "3a99d8488153203012adc5ab2e2863c8035137782e7584fbff75671f031b1445",
       "size": 8596
     },
     "executions/recipe/work/near-surface_air_temperature_annual_cycle/figures/annual_cycle_tas_HadCRUT5_Bay-of-Bengal.nc": {
-      "sha256": "d41c23e0eed57c59d58a45d8ac1a29f9a28148066f36497daaf27f7351ff51d2",
+      "sha256": "1c3868aeb6ae25dd50278643b436691b3fe067ed2712b5afcaec46cdcb5a095e",
       "size": 8596
     },
     "executions/recipe/work/near-surface_air_temperature_annual_cycle/figures/annual_cycle_tas_HadCRUT5_C-Australia.nc": {
-      "sha256": "9a82cd5bed467c9b59de3d267009a27638faae62193d1b4f9e462e234c9132a2",
+      "sha256": "1a1a7015edfb49af801fd105c57ae2b98306d12d9319f77858c863e3f889f4bf",
       "size": 8596
     },
     "executions/recipe/work/near-surface_air_temperature_annual_cycle/figures/annual_cycle_tas_HadCRUT5_C-North-America.nc": {
-      "sha256": "de961313a53c59b98180d84e7f213107ec244fe125060c58a19bcfc49d05b2c0",
+      "sha256": "20c54057f3fbbf8eb516b70af60363576d72ed3eae6bd44fc28a90820c3a2365",
       "size": 8596
     },
     "executions/recipe/work/near-surface_air_temperature_annual_cycle/figures/annual_cycle_tas_HadCRUT5_Caribbean.nc": {
-      "sha256": "64df942d2eb76bb016d064dd7a2d086a30162d1a2548b33fa138b909e1ea3d67",
+      "sha256": "d913169919f06e8dd071bb5c90d1d185d55dd81661597286329ddb51c37bd147",
       "size": 8596
     },
     "executions/recipe/work/near-surface_air_temperature_annual_cycle/figures/annual_cycle_tas_HadCRUT5_Central-Africa.nc": {
-      "sha256": "883e64a84263a05c0b37240659abc26dbea95b8d0e67563c4825c80b621cd9e4",
+      "sha256": "075f96abd9513b3d10aec54e220c13ea42b1f0696dd8dbf9b7a9b6c8f3b41690",
       "size": 8596
     },
     "executions/recipe/work/near-surface_air_temperature_annual_cycle/figures/annual_cycle_tas_HadCRUT5_E-Antarctica.nc": {
-      "sha256": "20b4e2022f8f4117fd9a8ae9cfcdd4cdc2c489b75e45e2da3163a13f166f971d",
+      "sha256": "cf9a8aa58858bc4b5a12a5c56abb8a4368fcb8176a2ea624712553fe35cebb61",
       "size": 8596
     },
     "executions/recipe/work/near-surface_air_temperature_annual_cycle/figures/annual_cycle_tas_HadCRUT5_E-Asia.nc": {
-      "sha256": "9c6ebbd2336e611dfdeefd8e0bbf3d5e30952dc6042ec89b03a04e7a961be711",
+      "sha256": "02960f762f1b824737e84f0cf73f88c1d0d319f34f23c671615ef279b1f23421",
       "size": 8596
     },
     "executions/recipe/work/near-surface_air_temperature_annual_cycle/figures/annual_cycle_tas_HadCRUT5_E-Australia.nc": {
-      "sha256": "dfd0eabf750f23dd3304857ed23fb9d84a10ec6faf61499804c9a0e51d8f4041",
+      "sha256": "b0a512b898c1a4ea4bd9482634357d97fbcc36dde9c8707948da0b936c3025a6",
       "size": 8596
     },
     "executions/recipe/work/near-surface_air_temperature_annual_cycle/figures/annual_cycle_tas_HadCRUT5_E-C-Asia.nc": {
-      "sha256": "555af09b5463828b437618e3cea0c69a56650067dc9e8c438e83f5ede254c5f8",
+      "sha256": "4069b23070af134755e0001a09d188a7c00345aee1ec510e1fd688ee6cab0bff",
       "size": 8596
     },
     "executions/recipe/work/near-surface_air_temperature_annual_cycle/figures/annual_cycle_tas_HadCRUT5_E-Europe.nc": {
-      "sha256": "5c3a93f5beb626e5c26bab55b6c3fc210500324b48bef87d999cfb462ae6ab13",
+      "sha256": "222e8b882cb3aa71e67659d452978102c88a938e9d6924fec66fa1a1dcb7429d",
       "size": 8596
     },
     "executions/recipe/work/near-surface_air_temperature_annual_cycle/figures/annual_cycle_tas_HadCRUT5_E-North-America.nc": {
-      "sha256": "e319b3f84988b9f21298485cca82ca9668a27b1d9e916f51bb094a0fa8bb78a3",
+      "sha256": "da28e1e190af9c13ce7ec0aabc691df2cab9c11c0e0df8e0d9982c3c8265832a",
       "size": 8596
     },
     "executions/recipe/work/near-surface_air_temperature_annual_cycle/figures/annual_cycle_tas_HadCRUT5_E-Siberia.nc": {
-      "sha256": "c88d9dcb6bb4e573fc9229c3a4ae2708466c0beb55d6e58dec000155c66c80cd",
+      "sha256": "e83712e1b38a2108c979a518984e73a61b40eec4f8bbb6372b9409fa9d20dff8",
       "size": 8596
     },
     "executions/recipe/work/near-surface_air_temperature_annual_cycle/figures/annual_cycle_tas_HadCRUT5_E-Southern-Africa.nc": {
-      "sha256": "c50081875b731fef3fc2817c2414dd49e72fc2a41e889d2c44401f6cfe21a14f",
+      "sha256": "159bbbb5d861cffa00ba005a38ce763836358d017ab6be65d002d396786a01e7",
       "size": 8596
     },
     "executions/recipe/work/near-surface_air_temperature_annual_cycle/figures/annual_cycle_tas_HadCRUT5_Equatorial-Atlantic-Ocean.nc": {
-      "sha256": "a535679eb654c05944383f743c9ad89c4fb8bca7940db1f502ba1f328bdf7c84",
+      "sha256": "3879bc143cd5bbea18c3a5473dbfc965e9056d39992b0717316ace9e5e97d2e7",
       "size": 8596
     },
     "executions/recipe/work/near-surface_air_temperature_annual_cycle/figures/annual_cycle_tas_HadCRUT5_Equatorial-Indic-Ocean.nc": {
-      "sha256": "0616545a2ce31db3728da80b2d4749fe739c836bdfd3b68ec1f7cb21389b984a",
+      "sha256": "b2cd9f1516b66928da4d57e413496770d143686e483be1003f116ddaa2ed7bf2",
       "size": 8596
     },
     "executions/recipe/work/near-surface_air_temperature_annual_cycle/figures/annual_cycle_tas_HadCRUT5_Equatorial-Pacific-Ocean.nc": {
-      "sha256": "bd751ef438e36b9612dfbbce122bdefb2612cbb75cca3c4502fb930b6a51debc",
+      "sha256": "765d59b9ac391cca73b981424a1cefeac7d2ca5ba8c7d2e44580030e918337d7",
       "size": 8596
     },
     "executions/recipe/work/near-surface_air_temperature_annual_cycle/figures/annual_cycle_tas_HadCRUT5_Greenland-Iceland.nc": {
-      "sha256": "1f9368f31bfea24cabfef104237aa5d2c76574e64d645fcfcef8132e9080b915",
+      "sha256": "ec8f8a6f891d512b24c705cadae56971ef1f904588fe21a93c826ed2a691a9ba",
       "size": 8596
     },
     "executions/recipe/work/near-surface_air_temperature_annual_cycle/figures/annual_cycle_tas_HadCRUT5_Madagascar.nc": {
-      "sha256": "dc147b39bb0f7e62aa0cf8669a419a3d0b1e08fef4fd931108978dd3de22bfee",
+      "sha256": "5301195d1e1cf0359d79a4c3d96c0ea389318ad906fa1b0171487722f1418830",
       "size": 8596
     },
     "executions/recipe/work/near-surface_air_temperature_annual_cycle/figures/annual_cycle_tas_HadCRUT5_Mediterranean.nc": {
-      "sha256": "01363f0356c9ab477cd52da3dfc5de629cf21a6338ac7eef54f2d9a07815fca0",
+      "sha256": "1469db16035b9ce304336e69da16bf89d1df66d7b6d90d4dcf71afa77645f1a5",
       "size": 8596
     },
     "executions/recipe/work/near-surface_air_temperature_annual_cycle/figures/annual_cycle_tas_HadCRUT5_N-Atlantic-Ocean.nc": {
-      "sha256": "1baad87d7b72acd60cbc1657f7fa5d5bbb6170cc22d5329926e55a7b21dc63b9",
+      "sha256": "3dd9856bdc77b4005959b1f12efbb8ff6a73a085867d60233a556d2adfd295e1",
       "size": 8596
     },
     "executions/recipe/work/near-surface_air_temperature_annual_cycle/figures/annual_cycle_tas_HadCRUT5_N-Australia.nc": {
-      "sha256": "293c0c14d4e6f4aedbe75c4a49ad13793c5a4d8734cae62f88dca34c6912ce03",
+      "sha256": "e2b45d7be666a5a5469be3ebadc575369c870ec2c894e134bc45f6eb309f669b",
       "size": 8596
     },
     "executions/recipe/work/near-surface_air_temperature_annual_cycle/figures/annual_cycle_tas_HadCRUT5_N-Central-America.nc": {
-      "sha256": "6a376646b2dc1236428d69a79f999487ff026ffc40a45a6ab655c3386af1d487",
+      "sha256": "6d545721571f6eb54ba272c267db94de983f3bb7527ee13f1f262ccdac4a9bb4",
       "size": 8596
     },
     "executions/recipe/work/near-surface_air_temperature_annual_cycle/figures/annual_cycle_tas_HadCRUT5_N-E-North-America.nc": {
-      "sha256": "77287985572abb2925cbefe5eb4642750e3ced2726467597523508ad9d5bde59",
+      "sha256": "dee56421b4234276e3e074050b472a4cfd2077d50aec0dcae3eee193fae17e02",
       "size": 8596
     },
     "executions/recipe/work/near-surface_air_temperature_annual_cycle/figures/annual_cycle_tas_HadCRUT5_N-E-South-America.nc": {
-      "sha256": "2cb2c51868e8d6c7baa3127d8d2c314e6b8343d0440555582128f66476e0e40c",
+      "sha256": "1ce7a7355bb40bd811c62fa75d0de450b9ecb490d665d59595b349e4aa4bd68a",
       "size": 8596
     },
     "executions/recipe/work/near-surface_air_temperature_annual_cycle/figures/annual_cycle_tas_HadCRUT5_N-Eastern-Africa.nc": {
-      "sha256": "f061016dd483d711f91c1c2acc0638ee1ed05c332ee3a5b86fc07658a57ea6a2",
+      "sha256": "6a2540ac0971905b5a0b9d152e35305ee5976976dbc439e17d97fefc84f53f81",
       "size": 8596
     },
     "executions/recipe/work/near-surface_air_temperature_annual_cycle/figures/annual_cycle_tas_HadCRUT5_N-Europe.nc": {
-      "sha256": "04b1c49a53db8a7c4abb50bc47752e92541d9d82de34a9a5d9d81c219357d8c0",
+      "sha256": "24f74d24910eb36f36c5e0f0e7ac44a92c1ec4ccf3cf8e55a8646f7e0fd967d0",
       "size": 8596
     },
     "executions/recipe/work/near-surface_air_temperature_annual_cycle/figures/annual_cycle_tas_HadCRUT5_N-Pacific-Ocean.nc": {
-      "sha256": "abfa28b395118cc2b1053a59b3de5af37cfcc57e5e8900aa7b656d91bd293bbb",
+      "sha256": "91f2b8adbe29971bcc666ec2d971b83f46dbe140f8d0eced0b531e92d1951ea2",
       "size": 8596
     },
     "executions/recipe/work/near-surface_air_temperature_annual_cycle/figures/annual_cycle_tas_HadCRUT5_N-South-America.nc": {
-      "sha256": "eb16a61d4f497dec476503c46704e116721658262246d753ee6abcc12114121a",
+      "sha256": "25906e9f680fb7f1a2277f1856041a611d79769b5b60c497c07cb6026da74fe3",
       "size": 8596
     },
     "executions/recipe/work/near-surface_air_temperature_annual_cycle/figures/annual_cycle_tas_HadCRUT5_N-W-North-America.nc": {
-      "sha256": "875907b43d036c64d79896ddb1606287c373c851342fd187af4b607084a275b9",
+      "sha256": "b26a32ef21db92a47aca824076bf5ceee9f71402817413a8843cdb75f12ff026",
       "size": 8596
     },
     "executions/recipe/work/near-surface_air_temperature_annual_cycle/figures/annual_cycle_tas_HadCRUT5_N-W-South-America.nc": {
-      "sha256": "74085c735521bf0389163e101c6d2c4dc2057b81de27c57043bc46d9451ce959",
+      "sha256": "8df6a85e3e68e502db95145cbb73d27bf77b8db64ec4c19d83b5184e2d080e7a",
       "size": 8596
     },
     "executions/recipe/work/near-surface_air_temperature_annual_cycle/figures/annual_cycle_tas_HadCRUT5_New-Zealand.nc": {
-      "sha256": "f3499025e7ab7649b37e49811b9a7c3dad58496a0df9a0656ae3e1f04482690a",
+      "sha256": "09d64e67a0441ac5bafbb72d7e1ed5a4254dabac0abc70388fa73e5046c75b49",
       "size": 8596
     },
     "executions/recipe/work/near-surface_air_temperature_annual_cycle/figures/annual_cycle_tas_HadCRUT5_Russian-Arctic.nc": {
-      "sha256": "736f8ce2bba991fdfbfcacba98a9f2afe88769087f35c3366f1fa4c80e939d41",
+      "sha256": "c33813ffa7aec9d0fe46599de8898edc50a2d84eef9271f926130ef8b64bae8f",
       "size": 8596
     },
     "executions/recipe/work/near-surface_air_temperature_annual_cycle/figures/annual_cycle_tas_HadCRUT5_Russian-Far-East.nc": {
-      "sha256": "064fa0eac713d432c1b0b9fbe55b32542014a949f2eba40ed0c5b0652c7c06bf",
+      "sha256": "80cd864999d131b8f4703884e07d57ab290d3d96ebaa1c3a6ffa33e93d05cb8c",
       "size": 8596
     },
     "executions/recipe/work/near-surface_air_temperature_annual_cycle/figures/annual_cycle_tas_HadCRUT5_S-Asia.nc": {
-      "sha256": "d61d35e7f6b2f2f44bd14b0e3347ec88a616e35b691c1567c8b4ff8b88c479fd",
+      "sha256": "431dbcfe81e2b4cb1164e1facc496b8cc32509e4027561d348fc5db9adf0476a",
       "size": 8596
     },
     "executions/recipe/work/near-surface_air_temperature_annual_cycle/figures/annual_cycle_tas_HadCRUT5_S-Atlantic-Ocean.nc": {
-      "sha256": "0fed17960fc3c62977bad3f23b3ecf6f191a064601d7998506642e8cd8390674",
+      "sha256": "37d4ea2b682727f9305e7e085621abebdf2f94db44fa92becaa7387bd5d7a354",
       "size": 8596
     },
     "executions/recipe/work/near-surface_air_temperature_annual_cycle/figures/annual_cycle_tas_HadCRUT5_S-Australia.nc": {
-      "sha256": "38c035a055e813952075edb051bf243cdf00b0d6fca62c18cf1ee5d4bb68b059",
+      "sha256": "6fa4629af7550c90fdf45b44351a55961c2fce4ec1488532db94df6949d76e32",
       "size": 8596
     },
     "executions/recipe/work/near-surface_air_temperature_annual_cycle/figures/annual_cycle_tas_HadCRUT5_S-Central-America.nc": {
-      "sha256": "fce18d85af165a4a4b3636a6e96e15f39d5dc1196799d3bd1c10479f47fb8f83",
+      "sha256": "8b65db4590cf7857ed48d09090ded6230c38589e88a587fd07ee646e9769e692",
       "size": 8596
     },
     "executions/recipe/work/near-surface_air_temperature_annual_cycle/figures/annual_cycle_tas_HadCRUT5_S-E-Asia.nc": {
-      "sha256": "ab584f83f931e987c0e6d8769daf96d16de07d4e9e03a01c721969486f8097cb",
+      "sha256": "10efcdb34c1aed0431b0bb7d076eb094db697320e0d0b8db10030f466643a979",
       "size": 8596
     },
     "executions/recipe/work/near-surface_air_temperature_annual_cycle/figures/annual_cycle_tas_HadCRUT5_S-E-South-America.nc": {
-      "sha256": "e2e619aa5a7338a06423a5b673f2d6fc2462439cd5d2420d8804075edc742ea0",
+      "sha256": "5fd2b084a3ca66d194c60371f82afb2603903dbbacb9c1d8752968e15bd1dc57",
       "size": 8596
     },
     "executions/recipe/work/near-surface_air_temperature_annual_cycle/figures/annual_cycle_tas_HadCRUT5_S-Eastern-Africa.nc": {
-      "sha256": "5c69f3518470717d7776672ca70eea5fcb4d8d80935221b7d6519051f0b209d9",
+      "sha256": "2bd872dd19d644c2325986199a4a696c00127d7f30634d168ddaad754f8bed7e",
       "size": 8596
     },
     "executions/recipe/work/near-surface_air_temperature_annual_cycle/figures/annual_cycle_tas_HadCRUT5_S-Indic-Ocean.nc": {
-      "sha256": "d889d933a1a813e41621a17b9227333374f526fd798973c7fcb80586a160a3f2",
+      "sha256": "da4a6a005d18efbdc04c30e96b6360ae8d694c4b1fe2bbd5a9b538dd6a252c1a",
       "size": 8596
     },
     "executions/recipe/work/near-surface_air_temperature_annual_cycle/figures/annual_cycle_tas_HadCRUT5_S-Pacific-Ocean.nc": {
-      "sha256": "24f26b4e08f1157ca29b39b9d2f10566071cb25e773d51a92875c349428d4d58",
+      "sha256": "01f55ae060ea4d5f984938f77eb2b3ea9586dd890fa5a96ee095b2973da95bf4",
       "size": 8596
     },
     "executions/recipe/work/near-surface_air_temperature_annual_cycle/figures/annual_cycle_tas_HadCRUT5_S-South-America.nc": {
-      "sha256": "dc4a68dd73c46b453ce89e9b5942c2f3db5bb892c28b81b793d741b74613f4bd",
+      "sha256": "50d50e01e75badedd77ade0bbd2ab97603c0de3be3a0f11cf3f27da59acb66eb",
       "size": 8596
     },
     "executions/recipe/work/near-surface_air_temperature_annual_cycle/figures/annual_cycle_tas_HadCRUT5_S-W-South-America.nc": {
-      "sha256": "7d1be089521389af5db7a286d7bae15261b37b170ad71006cf9f3ffbfcb07c92",
+      "sha256": "4fad18da77d260ffb567b5e7ee7cd25a07da0b085166c369d00ce79821360b54",
       "size": 8596
     },
     "executions/recipe/work/near-surface_air_temperature_annual_cycle/figures/annual_cycle_tas_HadCRUT5_Sahara.nc": {
-      "sha256": "2cbee6d49a743cf4f92a4db2683e1b0dc3346ad3f2b55452b1a45e732181e74f",
+      "sha256": "b647aa16459b91238a37b2d4936199c72c96e65e49128cf4aab665e5998d9a01",
       "size": 8596
     },
     "executions/recipe/work/near-surface_air_temperature_annual_cycle/figures/annual_cycle_tas_HadCRUT5_South-American-Monsoon.nc": {
-      "sha256": "1855bd3a59775f1abb6e3991a2bbbb36fcd7452003528f0d8594f646a6ccecb1",
+      "sha256": "f40035418b1bbb15e98039de0cc4f2bc278ac909f13536f082389ed2afcefa13",
       "size": 8596
     },
     "executions/recipe/work/near-surface_air_temperature_annual_cycle/figures/annual_cycle_tas_HadCRUT5_Southern-Ocean.nc": {
-      "sha256": "ed1e5c0c3740bb44bcb921931c87185d72772c0d36e6aba546803ebf826e5767",
+      "sha256": "f95902bb7bb03502453ba7d3984649ddec2504d2ba145e0495bfed9f3d4ac928",
       "size": 8596
     },
     "executions/recipe/work/near-surface_air_temperature_annual_cycle/figures/annual_cycle_tas_HadCRUT5_Tibetan-Plateau.nc": {
-      "sha256": "69594e47f62cdadd7711b8c0e925f98ec25e78d4a3ca18cbdfb494ac7a003a20",
+      "sha256": "30b8416f8591f61ea72c6b848dc4f3f14a9868e977ca1649a58be959df0c46c0",
       "size": 8596
     },
     "executions/recipe/work/near-surface_air_temperature_annual_cycle/figures/annual_cycle_tas_HadCRUT5_W-Antarctica.nc": {
-      "sha256": "4a59011f7a00796a8d31f2273713232924e946682979d7c74ccfbf7b78c08b12",
+      "sha256": "056554c94c45e42c8a0e9404c2aa7a5d2d666382127886f0435187fa88aeff95",
       "size": 8596
     },
     "executions/recipe/work/near-surface_air_temperature_annual_cycle/figures/annual_cycle_tas_HadCRUT5_W-C-Asia.nc": {
-      "sha256": "30a1cafea6c14830b149177a53ed572404cf2b8a4c0b5640fbadf539cca373d7",
+      "sha256": "657c34a53a0fcdc7eb4917d241268b86a1fc6dcb199c3501237537ce5862c2d5",
       "size": 8596
     },
     "executions/recipe/work/near-surface_air_temperature_annual_cycle/figures/annual_cycle_tas_HadCRUT5_W-North-America.nc": {
-      "sha256": "8abeefb825649a3e675f2c6596e49134bac7a5ff6226c1df977e66da4e2f2345",
+      "sha256": "0af2c2f4f45b4231c88b3180196e966a64c6e3dc7d9dc7bd24f9b1704cb8438c",
       "size": 8596
     },
     "executions/recipe/work/near-surface_air_temperature_annual_cycle/figures/annual_cycle_tas_HadCRUT5_W-Siberia.nc": {
-      "sha256": "f203999b36b349d135fea0afc473f6b191b633612bfa895575747d9a79f85c5f",
+      "sha256": "4583894a0de9a80eccbc15e4982d7012b445bd5b258ab094d06a172a47144e48",
       "size": 8596
     },
     "executions/recipe/work/near-surface_air_temperature_annual_cycle/figures/annual_cycle_tas_HadCRUT5_W-Southern-Africa.nc": {
-      "sha256": "e401da6f8a77b3b55e2f4baed55398643718b5ce7f21a53409b7747db46566df",
+      "sha256": "89496d263c8df392a42add6699605533884d58571bc603c2334c50dc66ca696b",
       "size": 8596
     },
     "executions/recipe/work/near-surface_air_temperature_annual_cycle/figures/annual_cycle_tas_HadCRUT5_West-Central-Europe.nc": {
-      "sha256": "83360ef7cb2e523d98302176bca0257f97c38b07c3a61d0144b801caa6d44b31",
+      "sha256": "9c9dbba2891ce1228965defc3fb1834b018386028136688a3fcedd68b52a28c7",
       "size": 8596
     },
     "executions/recipe/work/near-surface_air_temperature_annual_cycle/figures/annual_cycle_tas_HadCRUT5_Western-Africa.nc": {
-      "sha256": "e794af143224067a164276cd76b89d08fe20585e9c63b11256a8badae4b2cc75",
+      "sha256": "21e6fab12d296bdd988b3b67c26d43a85b2bc6d199cb6e9910c8545cb8495573",
       "size": 8596
     },
     "executions/recipe/work/precipitation_annual_cycle/figures/annual_cycle_pr_GPCP-V2-3_Arabian-Peninsula.nc": {
-      "sha256": "d15c92ded41e2826574d2bd59f1a0512b2850b8caa1b70e75edc6a1ef9dba5ea",
+      "sha256": "211a548f33a01bddc2bdf0c64ad2e353352ebfbeb9a0050af208334164d0b267",
       "size": 8581
     },
     "executions/recipe/work/precipitation_annual_cycle/figures/annual_cycle_pr_GPCP-V2-3_Arabian-Sea.nc": {
-      "sha256": "5ce23bdd7a934d0f6b72630ea64d0b0130445a3154d4bbfdfa9fbc1174b93cfc",
+      "sha256": "1d62db2984995066fc64beda239c050cb85978c2e223f4325de51599ea96225c",
       "size": 8581
     },
     "executions/recipe/work/precipitation_annual_cycle/figures/annual_cycle_pr_GPCP-V2-3_Arctic-Ocean.nc": {
-      "sha256": "7fed4539661f43850d5b7c98bc7e6e4bfba1370e36ec2c34395fe895d210cf46",
+      "sha256": "15aa9e41019bf367482f3f6bf9a1f68ea1bd07a9ef434dbe28d548d2ac3c5ae5",
       "size": 8581
     },
     "executions/recipe/work/precipitation_annual_cycle/figures/annual_cycle_pr_GPCP-V2-3_Bay-of-Bengal.nc": {
-      "sha256": "847df3dca331c2d117e91d75dfed0c54d2e7378951b18d74f462d8f496b4630d",
+      "sha256": "d8c863bb9270cf90512fd28f1f4c7cba82189b88b0f465e620c31782a00204dd",
       "size": 8581
     },
     "executions/recipe/work/precipitation_annual_cycle/figures/annual_cycle_pr_GPCP-V2-3_C-Australia.nc": {
-      "sha256": "f4eeae589c8fe8db08bc9f80a8a3a9193baf2194b60da9711cc4988b26941081",
+      "sha256": "f1c5d653c966e0ae21e79b7d4c703db9813c1bcb594c0f4e5d477cfe9460097e",
       "size": 8581
     },
     "executions/recipe/work/precipitation_annual_cycle/figures/annual_cycle_pr_GPCP-V2-3_C-North-America.nc": {
-      "sha256": "7bee78db3c0e619c3e008f957f16b54d4fbd321e39698fa8c22f23ec5fb1b7a7",
+      "sha256": "c7a1d74c0cb98fea961b07955d2fd32667105a058ff4cf5efe65de5aeb35e775",
       "size": 8581
     },
     "executions/recipe/work/precipitation_annual_cycle/figures/annual_cycle_pr_GPCP-V2-3_Caribbean.nc": {
-      "sha256": "c365a65b6723676f4dc9d233fde69ad59789cfe6965e905d69df44079da7da98",
+      "sha256": "0d21ad05d46e360903dd57b73cba59e026713d6b9bec889d1dffdddbb29abf65",
       "size": 8581
     },
     "executions/recipe/work/precipitation_annual_cycle/figures/annual_cycle_pr_GPCP-V2-3_Central-Africa.nc": {
-      "sha256": "ed4bf610076299f1ed0a14e8b2e7ab41b7528391979a4beae446e0d8276115c1",
+      "sha256": "dbf295059567174a17226bdf84d0955f90a3a461d1a3a952b05bb3c7e3e7be5a",
       "size": 8581
     },
     "executions/recipe/work/precipitation_annual_cycle/figures/annual_cycle_pr_GPCP-V2-3_E-Antarctica.nc": {
-      "sha256": "75940faa62b88f2ea1cb7a9071533bfeb904c4a227231956a12c9f1642e83d9a",
+      "sha256": "d4f3a36015f84325a1db61e4eb5c595330d322ddbc2697ef3a381405178a45d1",
       "size": 8581
     },
     "executions/recipe/work/precipitation_annual_cycle/figures/annual_cycle_pr_GPCP-V2-3_E-Asia.nc": {
-      "sha256": "38efd86e20ae025eccd9256cd4ae05df9fca3aba79bbc9d198543ef386d3ad60",
+      "sha256": "37e25b9f99e721007d48bf4b6bba9441af61567f14d2655dbc76710ac5c9c31a",
       "size": 8581
     },
     "executions/recipe/work/precipitation_annual_cycle/figures/annual_cycle_pr_GPCP-V2-3_E-Australia.nc": {
-      "sha256": "534e92e75bc7d2a5ebbdf02965eca7fc2a7098f0d795db354792f815caaf3abc",
+      "sha256": "c85ef82dc345c0881afbf8d746f4c360ae5aa0ce574a405d4f0fd597594506c0",
       "size": 8581
     },
     "executions/recipe/work/precipitation_annual_cycle/figures/annual_cycle_pr_GPCP-V2-3_E-C-Asia.nc": {
-      "sha256": "86970146c1899b6a503e9aaf29cc629e6067855358a822f75199cb37617a4840",
+      "sha256": "4831d29d38c0d4e55135464a58217e8e6c301d021c4d382e5723f385e505cc4a",
       "size": 8581
     },
     "executions/recipe/work/precipitation_annual_cycle/figures/annual_cycle_pr_GPCP-V2-3_E-Europe.nc": {
-      "sha256": "800754bee45dd695d9b878867f944a8b7ec1e96186c29d4e9ed42ab9bcdb6b23",
+      "sha256": "e63eea8f65f49573057c2925979e20c921ce00b0faeb64c7966701bd1412de59",
       "size": 8581
     },
     "executions/recipe/work/precipitation_annual_cycle/figures/annual_cycle_pr_GPCP-V2-3_E-North-America.nc": {
-      "sha256": "b191a00083911bc28b28cf71d5fc9030d0722d6c882e3f7eebb7e7bd380034fc",
+      "sha256": "b5d5c765bb825cf62b4ce618ea631bfd44cbc292f2969be8a0656c852a93c1c1",
       "size": 8581
     },
     "executions/recipe/work/precipitation_annual_cycle/figures/annual_cycle_pr_GPCP-V2-3_E-Siberia.nc": {
-      "sha256": "67dbb0c23b512bc626de12daeec96922d60d2d88a20feff43337149608083950",
+      "sha256": "47e410268fbef0be5b2b68e124e0f368dfd132642ffcaafd4eb040e4b52eb89d",
       "size": 8581
     },
     "executions/recipe/work/precipitation_annual_cycle/figures/annual_cycle_pr_GPCP-V2-3_E-Southern-Africa.nc": {
-      "sha256": "c0c72e7541ae040baff828c797bee1687e598e3cdffecdb313dbf4bcabfe795e",
+      "sha256": "845a7f1543c3045b7b2b0d1ad98ef3cb7911cbb2b6e2553e05590825c1860276",
       "size": 8581
     },
     "executions/recipe/work/precipitation_annual_cycle/figures/annual_cycle_pr_GPCP-V2-3_Equatorial-Atlantic-Ocean.nc": {
-      "sha256": "16c86b402b26aca97573fdcf61bf54ca1d2a4f325171aa0bc366a3c4d6a12510",
+      "sha256": "a43915c59a801d5c3e05b0f403cd31df5441d78147c061c73cf8b24866eed2f5",
       "size": 8581
     },
     "executions/recipe/work/precipitation_annual_cycle/figures/annual_cycle_pr_GPCP-V2-3_Equatorial-Indic-Ocean.nc": {
-      "sha256": "d27e5e0f4eac538f451bf692ab5fb06fe285de6211c3ec68eac6fc5e32aac7e0",
+      "sha256": "5a063bfb2c380199bd21950df15a83e323355412e28cdd2ad9a84668547d2815",
       "size": 8581
     },
     "executions/recipe/work/precipitation_annual_cycle/figures/annual_cycle_pr_GPCP-V2-3_Equatorial-Pacific-Ocean.nc": {
-      "sha256": "67471e2e07e93c8a1bb0b38c6500626370732980b9253c035210594bb09fab4d",
+      "sha256": "7dd75b2cd80039e2e80a64f2692bc9073140c58576ae195a5d03e507bb0e4dc9",
       "size": 8581
     },
     "executions/recipe/work/precipitation_annual_cycle/figures/annual_cycle_pr_GPCP-V2-3_Greenland-Iceland.nc": {
-      "sha256": "16df6824fed83d52338527a660e4523766b80939196cb62db09312468055912b",
+      "sha256": "f20db2022461847ebed5c5771ae565d58658794037c70cad0d42035aeb7f6dae",
       "size": 8581
     },
     "executions/recipe/work/precipitation_annual_cycle/figures/annual_cycle_pr_GPCP-V2-3_Madagascar.nc": {
-      "sha256": "a082ec2bebf2d0098d36dcc2aee7d21919c1ddf7f459c5c462387cdce7bc0759",
+      "sha256": "c9d395f4e60e45a9cbee4f22e19c59c64a95468d7181219e5bccdd1250710793",
       "size": 8581
     },
     "executions/recipe/work/precipitation_annual_cycle/figures/annual_cycle_pr_GPCP-V2-3_Mediterranean.nc": {
-      "sha256": "e19e497c8ac42db48a3e7444468a627a6a9d8fb3e80cbecedd3bb950515d3577",
+      "sha256": "efc2141f8082ab8e34c2d05b9f497c5b8fd2e90e0165767d568edfc29a7cc6ab",
       "size": 8581
     },
     "executions/recipe/work/precipitation_annual_cycle/figures/annual_cycle_pr_GPCP-V2-3_N-Atlantic-Ocean.nc": {
-      "sha256": "75c856f75286b404cc481445dabf25efd2df990d2d060a525be5f7f7906d8056",
+      "sha256": "dbd0aa1a533eac506daba77ad0d54e7d414dbd3216edd83390a204bd44aeff03",
       "size": 8581
     },
     "executions/recipe/work/precipitation_annual_cycle/figures/annual_cycle_pr_GPCP-V2-3_N-Australia.nc": {
-      "sha256": "39bcc9b3a2bc8d9a314da4c77025692bac35c5c9a749afc0f054178841eada83",
+      "sha256": "1e2b4ea5ddc0e662761545f570a9985b63efd70b8ffa52bbb074a0360bd905a9",
       "size": 8581
     },
     "executions/recipe/work/precipitation_annual_cycle/figures/annual_cycle_pr_GPCP-V2-3_N-Central-America.nc": {
-      "sha256": "edc3f13a1864c75c018a70ade61c35ca4665d23831da67d64857c143336f2f9e",
+      "sha256": "78a651b0e0edd8ea4b8f8d1eaa8bb1d7de5adbb5641c954ed5ca7e947c3ce7e8",
       "size": 8581
     },
     "executions/recipe/work/precipitation_annual_cycle/figures/annual_cycle_pr_GPCP-V2-3_N-E-North-America.nc": {
-      "sha256": "4ad1b4165a518c411abb638da0defb3e1ec37ac741056e1488564d43a051b09b",
+      "sha256": "6d9c19729d0ff4c3c3493b19745d6eafac3d587de5c03b0ee260a289a8ec99c1",
       "size": 8581
     },
     "executions/recipe/work/precipitation_annual_cycle/figures/annual_cycle_pr_GPCP-V2-3_N-E-South-America.nc": {
-      "sha256": "0b402d2ac24973a8f91f80d711e651d59b0114c88497c73560d32954536f60a5",
+      "sha256": "5a3a8ffac640daf0a6c131e15de9ff2cd488416d6212290fc95982cda526e3d1",
       "size": 8581
     },
     "executions/recipe/work/precipitation_annual_cycle/figures/annual_cycle_pr_GPCP-V2-3_N-Eastern-Africa.nc": {
-      "sha256": "7ee82505321cc8e8e380d75fb2f744091f8dc48303ab594405d1e14f4276cfa9",
+      "sha256": "d2763207ff060c9e951930d1d169f37836a8e061421e97c780d794459712a542",
       "size": 8581
     },
     "executions/recipe/work/precipitation_annual_cycle/figures/annual_cycle_pr_GPCP-V2-3_N-Europe.nc": {
-      "sha256": "08a4d330aa1ed478f5b454bd1052d1b0fc93b3ce7d8bef5f10559f2774e9461f",
+      "sha256": "d50fbc916f81f1ebf3f7fb67dc407109b47b0c261e633b4391b4b6e030f487ab",
       "size": 8581
     },
     "executions/recipe/work/precipitation_annual_cycle/figures/annual_cycle_pr_GPCP-V2-3_N-Pacific-Ocean.nc": {
-      "sha256": "b8c4af9ce6148f63d380a086e56d7936d725d8e98997a940d8c9fd2a3f972461",
+      "sha256": "d2f638b84eedf0d1825c0b0d2d6389066d12f5c25003e23e48af362042e0bb4f",
       "size": 8581
     },
     "executions/recipe/work/precipitation_annual_cycle/figures/annual_cycle_pr_GPCP-V2-3_N-South-America.nc": {
-      "sha256": "f88af5543a68f3decf86ef5cef6766693f11891a897d208152ff06c3bf5ef90f",
+      "sha256": "3b51bb00f11221232f8fd6b4fe2c7c398754ac078aeddec9fce88d73c7d3168c",
       "size": 8581
     },
     "executions/recipe/work/precipitation_annual_cycle/figures/annual_cycle_pr_GPCP-V2-3_N-W-North-America.nc": {
-      "sha256": "91a3b2a3d50984064fd77a45863eea960ac3b3d925cd678fcb6612b308d382ce",
+      "sha256": "04a0570f923726f52ed2fe77de21e0da36696efef52443e8115908586183f05a",
       "size": 8581
     },
     "executions/recipe/work/precipitation_annual_cycle/figures/annual_cycle_pr_GPCP-V2-3_N-W-South-America.nc": {
-      "sha256": "86d93d63f23923000f04b735d0a75e490169c4d5a895447e2a6eee4f1e428f80",
+      "sha256": "90ccf18becbcc982335c52dac9f22a01ab7443aacd38eb90ac03c17d9703a79c",
       "size": 8581
     },
     "executions/recipe/work/precipitation_annual_cycle/figures/annual_cycle_pr_GPCP-V2-3_New-Zealand.nc": {
-      "sha256": "0cd7efbd6cde9eb6d3c01cdcd94b42dead245583cb154c258be4d95977dd397e",
+      "sha256": "3232518160dbd51a072f1b6463722227e3e339e4a0ae95147dd61378e99b7046",
       "size": 8581
     },
     "executions/recipe/work/precipitation_annual_cycle/figures/annual_cycle_pr_GPCP-V2-3_Russian-Arctic.nc": {
-      "sha256": "c74956a7fe7c9f96a6b0ed96ff29858fa1c68e1a175cd7baf45c515cf4413ceb",
+      "sha256": "5d2bc19e21664c9cb2347d13f8507b9566160d4a1472ed405998a594f48c0c3a",
       "size": 8581
     },
     "executions/recipe/work/precipitation_annual_cycle/figures/annual_cycle_pr_GPCP-V2-3_Russian-Far-East.nc": {
-      "sha256": "4ea629f86df16b9c8bc62583395846fe2370893e2048cf0142f1efffc0c77ef2",
+      "sha256": "c669b86616c140c10cd7dd4d544364fc978c4845b736ba8a16e36164a822b323",
       "size": 8581
     },
     "executions/recipe/work/precipitation_annual_cycle/figures/annual_cycle_pr_GPCP-V2-3_S-Asia.nc": {
-      "sha256": "e7bb5fef4e25ae0aa78d039eaea4ec61281c02a0124d35a2a0ceecca29a65dcf",
+      "sha256": "971239200c4ccc4c4902157d739776b8383e85fff2dba9f03c724f10b2109a0f",
       "size": 8581
     },
     "executions/recipe/work/precipitation_annual_cycle/figures/annual_cycle_pr_GPCP-V2-3_S-Atlantic-Ocean.nc": {
-      "sha256": "0884ba47704330e98cc3d478372a1ad87424d1788bb0ab12582314d3ca357766",
+      "sha256": "8974ec105bcb1588c2d07d6dec60cdaada6716042c5b2c53c431afd4301b682d",
       "size": 8581
     },
     "executions/recipe/work/precipitation_annual_cycle/figures/annual_cycle_pr_GPCP-V2-3_S-Australia.nc": {
-      "sha256": "9bddb4eda8c9fd59367093ca74991e0ac3643f184adc3fb95508da8086498780",
+      "sha256": "d7b351e15a89e53e10901c6d41bcdef22c73910867b0e44e178cb0025ccf786a",
       "size": 8581
     },
     "executions/recipe/work/precipitation_annual_cycle/figures/annual_cycle_pr_GPCP-V2-3_S-Central-America.nc": {
-      "sha256": "f80c5e8a42c80718f8c3b329096d4f6a0213008c6942c00e1198a57ff26ae34a",
+      "sha256": "7b3257aaca8a58112140faf2aba3004b30502322b8a0247a9925586bf838bb31",
       "size": 8581
     },
     "executions/recipe/work/precipitation_annual_cycle/figures/annual_cycle_pr_GPCP-V2-3_S-E-Asia.nc": {
-      "sha256": "592c6414ed4737ff97677189fc9cf43242da1922ce6943a78edc71a75df5822a",
+      "sha256": "06fe511e588f9e4f1b6c828628fd7822150509ef9f34fd31419763b1e8b203e0",
       "size": 8581
     },
     "executions/recipe/work/precipitation_annual_cycle/figures/annual_cycle_pr_GPCP-V2-3_S-E-South-America.nc": {
-      "sha256": "b6a4a4434c2184fe9d0535d4f73c8674e5920e6cbedbd5ad59ff14930de3f60d",
+      "sha256": "2ef2d3e7e5ad371fc4a897ef97215e4ec6911af76330bb3ff6acc00c9a89c6dd",
       "size": 8581
     },
     "executions/recipe/work/precipitation_annual_cycle/figures/annual_cycle_pr_GPCP-V2-3_S-Eastern-Africa.nc": {
-      "sha256": "d3de9a03ccea750a5be1fd55844777c216af12eb332a48edf48dbfc815345326",
+      "sha256": "f93df4387de6034a0f1db60a919b4d6405b8e0280ce3d95bb4a023fdddff2d2c",
       "size": 8581
     },
     "executions/recipe/work/precipitation_annual_cycle/figures/annual_cycle_pr_GPCP-V2-3_S-Indic-Ocean.nc": {
-      "sha256": "72b8cb42534dfc3ec833200aeff484b09436d6af1d0fd63f6f48c38eadb2741c",
+      "sha256": "a425350d76d8b79a422d044a3a922de5c8f891df4daffc4d245293c30d597976",
       "size": 8581
     },
     "executions/recipe/work/precipitation_annual_cycle/figures/annual_cycle_pr_GPCP-V2-3_S-Pacific-Ocean.nc": {
-      "sha256": "7abf2d3761a41d23a7523d64fdadf6319cc2c2480e8f25b0c48e2fb20b0c783b",
+      "sha256": "1faa488acf646bbb9816507aa6e1c16d04813b1cc12a00821f55ee23560ceab8",
       "size": 8581
     },
     "executions/recipe/work/precipitation_annual_cycle/figures/annual_cycle_pr_GPCP-V2-3_S-South-America.nc": {
-      "sha256": "408983bd0ea7e0dbbc8ca73b4ceb56a81bfb27f333f00a7ab011c0a4b4098bf2",
+      "sha256": "d67b5312758980d5fb0938dc02f0648d26b5489b6dcd41838099aa0e3f6f58d8",
       "size": 8581
     },
     "executions/recipe/work/precipitation_annual_cycle/figures/annual_cycle_pr_GPCP-V2-3_S-W-South-America.nc": {
-      "sha256": "fb642fd58b63120548b4e259da6ec5f53c7812728bfe8b65f8e591989a8e01f5",
+      "sha256": "76673e3dca5733aa06b286e79f1c02f245b08de2014346a3f9cb86f83983d8ca",
       "size": 8581
     },
     "executions/recipe/work/precipitation_annual_cycle/figures/annual_cycle_pr_GPCP-V2-3_Sahara.nc": {
-      "sha256": "7c1ba8b24a432e483776da4e84f5418d6f56aec101dee7324f9c56a9d5fe90f7",
+      "sha256": "e682d3d26c0d73b4269d6a4e416fcad5a7173179881b069ddf3b618d4a5eb23a",
       "size": 8581
     },
     "executions/recipe/work/precipitation_annual_cycle/figures/annual_cycle_pr_GPCP-V2-3_South-American-Monsoon.nc": {
-      "sha256": "5c51865baea2e903bb74cb9fa2a5ed627f38a5aae1db8fdd99b17720043e9e4e",
+      "sha256": "491d2ddbf4c09f81b60fbc3a55fac8940eae4df0f25090a9672c8a8135bfcda2",
       "size": 8581
     },
     "executions/recipe/work/precipitation_annual_cycle/figures/annual_cycle_pr_GPCP-V2-3_Southern-Ocean.nc": {
-      "sha256": "6fe264f1fcfbb57d9b847d282d93dfa2b8fe931ad5b35c50be369f586f4c78dc",
+      "sha256": "ce0d256a916909ac96ea059a8589d2828677995b9e8da2b0b41fd1933d797718",
       "size": 8581
     },
     "executions/recipe/work/precipitation_annual_cycle/figures/annual_cycle_pr_GPCP-V2-3_Tibetan-Plateau.nc": {
-      "sha256": "c85780bc3acf76e0e519be6444f7135011a198c76c3a1c2cc6f12bc5f3aa31d9",
+      "sha256": "8f56656e93f52c08806cd40bdc536b8569b0a7679e2e2774614cc5c161c6c5d7",
       "size": 8581
     },
     "executions/recipe/work/precipitation_annual_cycle/figures/annual_cycle_pr_GPCP-V2-3_W-Antarctica.nc": {
-      "sha256": "920181db893d70ac396ebbbc2bbfc967dbc59be55abdc0daeaea4c609bd19e30",
+      "sha256": "96362e469bfd64e65aefb49e189721f32f5be4b60edac09690dc3ea12b059781",
       "size": 8581
     },
     "executions/recipe/work/precipitation_annual_cycle/figures/annual_cycle_pr_GPCP-V2-3_W-C-Asia.nc": {
-      "sha256": "cf3b588d664d55c5693e00989fd20d6a8b8064f8108b3d0f2adc93c83472e496",
+      "sha256": "87aea3cb1d5a99f63ff6a5940f2494a54fbc9aad9c72592349100ed6114f10d6",
       "size": 8581
     },
     "executions/recipe/work/precipitation_annual_cycle/figures/annual_cycle_pr_GPCP-V2-3_W-North-America.nc": {
-      "sha256": "c128b4326907ee02d5b8deb4d8b8b51e51ae3e92d8ca5615b6716d94f0e775a1",
+      "sha256": "8584a36794f9772ed73c9d9207424648d77801c13e180d8ed46efcaf3789314a",
       "size": 8581
     },
     "executions/recipe/work/precipitation_annual_cycle/figures/annual_cycle_pr_GPCP-V2-3_W-Siberia.nc": {
-      "sha256": "072a746397d8f24259c271407b43cea0733294be2de4f1cf6dd5ae26b3bfc22b",
+      "sha256": "0c045fd99c66cbea77f19e7dc35b4b0c9eeaa65db6d5406467ca4fb1a1981cbb",
       "size": 8581
     },
     "executions/recipe/work/precipitation_annual_cycle/figures/annual_cycle_pr_GPCP-V2-3_W-Southern-Africa.nc": {
-      "sha256": "f51bd64f481cea4c8de3c2220ca4929f8aa877fda06722a20bddace96f921e61",
+      "sha256": "db635672cc586651e55b5f22345b9cd77d4ef4b99cb9307772352c0d95392087",
       "size": 8581
     },
     "executions/recipe/work/precipitation_annual_cycle/figures/annual_cycle_pr_GPCP-V2-3_West-Central-Europe.nc": {
-      "sha256": "dbfa8c4a8e34206b809f9da93f82e23ac866923db14016375d316182fe6b3cf3",
+      "sha256": "4eb1edbf540d742221705ec776751cdc9d05c4d0dd8c01d3c5fcfd10eb6235a3",
       "size": 8581
     },
     "executions/recipe/work/precipitation_annual_cycle/figures/annual_cycle_pr_GPCP-V2-3_Western-Africa.nc": {
-      "sha256": "4eb746358bc77c434a6fd7e966ceb2f7fd5708c5c27b6fefa784d1195ed382c3",
+      "sha256": "b2fd8e695caa9d54fe5c17cb7502b53e16644e8cd6a86ab4709f6265f8521a9f",
       "size": 8581
     },
     "executions/recipe/work/sea_level_pressure_annual_cycle/figures/annual_cycle_psl_ERA-5_Arabian-Peninsula.nc": {
-      "sha256": "a21dfce753ffc88053c6a7fb7dcc84a2cd23fe92d9774658419c7adb7528c8ef",
+      "sha256": "0bea21b38961c0d640bd1746def22da33059faf0bc14bb6ed99db208915fe063",
       "size": 8583
     },
     "executions/recipe/work/sea_level_pressure_annual_cycle/figures/annual_cycle_psl_ERA-5_Arabian-Sea.nc": {
-      "sha256": "d7a616365f2703e8d50ad6ff09412b728b8d36a5303f6dfc7a80a361ac43f825",
+      "sha256": "62be4f82b3525f1b7ec8cbc76cfa04c431beb0297cbacafc6a61007237a16b3a",
       "size": 8583
     },
     "executions/recipe/work/sea_level_pressure_annual_cycle/figures/annual_cycle_psl_ERA-5_Arctic-Ocean.nc": {
-      "sha256": "27b69dfd12d4026a7af73973f1a177e0a53cfcfc363b5d4bf8ba157be26b74f0",
+      "sha256": "97abf650e1ab68e8a255c10b9a5b4183e284765e9dba5a6ba54263dd1d05f98b",
       "size": 8583
     },
     "executions/recipe/work/sea_level_pressure_annual_cycle/figures/annual_cycle_psl_ERA-5_Bay-of-Bengal.nc": {
-      "sha256": "9c0cb46377ee3146d57cfdecc78cfa2a0dc6cb61eb7039e24b186923d3abdcfe",
+      "sha256": "f7ac6bbca76a9d28129cced187967d3320537a4a04c2b17acd807ffba680ad41",
       "size": 8583
     },
     "executions/recipe/work/sea_level_pressure_annual_cycle/figures/annual_cycle_psl_ERA-5_C-Australia.nc": {
-      "sha256": "cfc96b5fd288e886a7e23e90c7c3e063a35b9bab06233fdaf737786978f0eb8f",
+      "sha256": "1df4cdc2ee203933e10b2e1ce196c70c46018fbbcc5b577b4d1d96caf2a4fa96",
       "size": 8583
     },
     "executions/recipe/work/sea_level_pressure_annual_cycle/figures/annual_cycle_psl_ERA-5_C-North-America.nc": {
-      "sha256": "9b188529193197a5b9bdf396e8a6d3ded9f523311032b756a11f4a65e55eb39d",
+      "sha256": "ba0db1284809ac61c7f6866001bdc6be9f7489881f2cfae73e9048168eec5c3b",
       "size": 8583
     },
     "executions/recipe/work/sea_level_pressure_annual_cycle/figures/annual_cycle_psl_ERA-5_Caribbean.nc": {
-      "sha256": "265d3379709e8998a351c88a3d42419862297aa45c501a7b00e412aff01ab667",
+      "sha256": "a5a196398d17a20adcccc40ef313e960b528278b139d8e7a83319a81886f864f",
       "size": 8583
     },
     "executions/recipe/work/sea_level_pressure_annual_cycle/figures/annual_cycle_psl_ERA-5_Central-Africa.nc": {
-      "sha256": "09b4cc5c817fbfff34aa8e572350308662f8734c858700d8a39d07d5181f5beb",
+      "sha256": "e46b15dfe1b6396f20eb3ae34a99248f0d73944d5184737b26ec81f2ee3d6745",
       "size": 8583
     },
     "executions/recipe/work/sea_level_pressure_annual_cycle/figures/annual_cycle_psl_ERA-5_E-Antarctica.nc": {
-      "sha256": "43b5d67cf40d42092082238247efd72e16299d2846ae780516c93e13113d6e8c",
+      "sha256": "ffb647c9fe1446329b1acdc839577fa553b968a85f2f7a2af39b3d620769156a",
       "size": 8583
     },
     "executions/recipe/work/sea_level_pressure_annual_cycle/figures/annual_cycle_psl_ERA-5_E-Asia.nc": {
-      "sha256": "68402e66817b4f188204f21d0fe6698d512cd043f7c15601aee3db2fb971af18",
+      "sha256": "e17aaa26b1a1b7cb8a38dddee969c1a8bb1ffe0f2de95e2c2fe527a5a29d3b76",
       "size": 8583
     },
     "executions/recipe/work/sea_level_pressure_annual_cycle/figures/annual_cycle_psl_ERA-5_E-Australia.nc": {
-      "sha256": "eac5e9c4d3c4a2c2ce2128bdd6e43257cc821d479bad691c14ee5a4678e343ee",
+      "sha256": "48e7f44347412b570de0d93689c6a7111af30cbd1a0a98e1743a8fdfdb4fcdb6",
       "size": 8583
     },
     "executions/recipe/work/sea_level_pressure_annual_cycle/figures/annual_cycle_psl_ERA-5_E-C-Asia.nc": {
-      "sha256": "29fd3672c8a780fd8afc45f96c45943f39922956878a381be031b6490a4827b8",
+      "sha256": "0fa6bd4a3556dfa7fde77ec355874e6279a73cae6f79880053d76c564217b82d",
       "size": 8583
     },
     "executions/recipe/work/sea_level_pressure_annual_cycle/figures/annual_cycle_psl_ERA-5_E-Europe.nc": {
-      "sha256": "fb332f3126768f3461443e0158d1fbe25eb4d01820f93c0da5907bc494cb2c3e",
+      "sha256": "570146a8da40a920b41da1a08f9c4a9c3c9a3fa5cb03a52896c995679806f932",
       "size": 8583
     },
     "executions/recipe/work/sea_level_pressure_annual_cycle/figures/annual_cycle_psl_ERA-5_E-North-America.nc": {
-      "sha256": "c1f81e13303e9ec29315c806bcdc098cb178273cdd5d9f538a0c6a243769e485",
+      "sha256": "950a1d51c0e4e49f0cb98cb32647d9ae431dcf80ccc785e3eb89635efa8bc43b",
       "size": 8583
     },
     "executions/recipe/work/sea_level_pressure_annual_cycle/figures/annual_cycle_psl_ERA-5_E-Siberia.nc": {
-      "sha256": "e523dc314971d8eefa27b80b9de092865f4f84f48e0605020fb6cb2dc8243f5f",
+      "sha256": "12f6fbf6985b520b5bae0ed34ccb0578ab3443ce1f8051f0342c6274444f24f6",
       "size": 8583
     },
     "executions/recipe/work/sea_level_pressure_annual_cycle/figures/annual_cycle_psl_ERA-5_E-Southern-Africa.nc": {
-      "sha256": "8c6f43e8649f97d36e41be2265cb450c8c82b5df15325385b52a82ee8a4e7f90",
+      "sha256": "80a582df3873d89e9338ca554cc5c99ead56cc03c642be6454aea8f4cfc136f8",
       "size": 8583
     },
     "executions/recipe/work/sea_level_pressure_annual_cycle/figures/annual_cycle_psl_ERA-5_Equatorial-Atlantic-Ocean.nc": {
-      "sha256": "e0dd83d942a69b51ff8e480660843ab01914b6d4cdd31f84efc21a2873d92df5",
+      "sha256": "491add3b4817fa6f91c36d0277f3ba92f9f1dfd936da4a857969a3ca4bafc5af",
       "size": 8583
     },
     "executions/recipe/work/sea_level_pressure_annual_cycle/figures/annual_cycle_psl_ERA-5_Equatorial-Indic-Ocean.nc": {
-      "sha256": "b2ea966c9c140345cbe898b81fcef4c855305245dcd8ee4344f215d03cb8d14a",
+      "sha256": "188d54623581772aec9a538fb892214b9818db2e04004ec1e747394eba3ef167",
       "size": 8583
     },
     "executions/recipe/work/sea_level_pressure_annual_cycle/figures/annual_cycle_psl_ERA-5_Equatorial-Pacific-Ocean.nc": {
-      "sha256": "6f490d97e65548cedbbbf71cbe3ec4927787d651e271b30840c8e971371f8063",
+      "sha256": "c35b1f09daac1434521df6fcdda82599d000acbd4f31404c37f009dc7b315019",
       "size": 8583
     },
     "executions/recipe/work/sea_level_pressure_annual_cycle/figures/annual_cycle_psl_ERA-5_Greenland-Iceland.nc": {
-      "sha256": "704ad2ec4062534b6b6ed3c5ce9acd8b6401f0ee07ad053872a74f949548b889",
+      "sha256": "551352cecce7439b7ab7b3fd510b18f741bacdc49838c32ffa10c8de2b58cebc",
       "size": 8583
     },
     "executions/recipe/work/sea_level_pressure_annual_cycle/figures/annual_cycle_psl_ERA-5_Madagascar.nc": {
-      "sha256": "55ca6826623832ec60d8a62a8e18fcf943a26faf67b5b09b263d3d6d03a964ea",
+      "sha256": "08ec022cb4dfca27b099955aae798484caa353d0fbbf32d263d4230b3bd8a342",
       "size": 8583
     },
     "executions/recipe/work/sea_level_pressure_annual_cycle/figures/annual_cycle_psl_ERA-5_Mediterranean.nc": {
-      "sha256": "b98f156d3da0f304292e3c2d09e2013901d99e25defa1e795a7c36284210d0de",
+      "sha256": "2a5ba5f6cb97275eefa9c1c0fe593b75a8468235488c5d68eec8d60d483965ce",
       "size": 8583
     },
     "executions/recipe/work/sea_level_pressure_annual_cycle/figures/annual_cycle_psl_ERA-5_N-Atlantic-Ocean.nc": {
-      "sha256": "d725a14742396c58e824c035e8eb411444ef17f07f32742dfcb70c6541e39e08",
+      "sha256": "15dc444161bdf07ecbe79035f48332904e7faeb00f635c895c53d2d5d0b3d8ae",
       "size": 8583
     },
     "executions/recipe/work/sea_level_pressure_annual_cycle/figures/annual_cycle_psl_ERA-5_N-Australia.nc": {
-      "sha256": "ed45672c46820bf7a8f490c4dc039c1d41ec953b81d22c05cf0a56ceca85a2d0",
+      "sha256": "f0da2f962f1cf8f021d53807ac6d4f571e639fa2e17a16368879df88cf284705",
       "size": 8583
     },
     "executions/recipe/work/sea_level_pressure_annual_cycle/figures/annual_cycle_psl_ERA-5_N-Central-America.nc": {
-      "sha256": "9483e643dc8d53884879a4bd2613b5caa7b0b6b7aec3fdf1325501c9437f1298",
+      "sha256": "afae5b07102c1d0dc504036a56e21d5e0bd2c56b4ed26f1752730503911309c1",
       "size": 8583
     },
     "executions/recipe/work/sea_level_pressure_annual_cycle/figures/annual_cycle_psl_ERA-5_N-E-North-America.nc": {
-      "sha256": "2e210f8a6f989ba90f1dde4ed80b136937f0927d609a61f7e552936491584566",
+      "sha256": "d583543aaed73521debdd15a3869fa739fc69b9439da1c420e9d9756425eeeca",
       "size": 8583
     },
     "executions/recipe/work/sea_level_pressure_annual_cycle/figures/annual_cycle_psl_ERA-5_N-E-South-America.nc": {
-      "sha256": "5769cbe4b6663bbb9f19d65362aefdbd4382509c157a8ed477b4e746c2d0cc8d",
+      "sha256": "df89ee43f720009613d79c8afa175316179e7ae126cb005c544dd084a58fe454",
       "size": 8583
     },
     "executions/recipe/work/sea_level_pressure_annual_cycle/figures/annual_cycle_psl_ERA-5_N-Eastern-Africa.nc": {
-      "sha256": "d797b73abf842de4fe9be46b251aa35020f7b143ae03983b33527b270474e924",
+      "sha256": "2e9f3c13180b13809b7ca7cdb0f206854cf7d9d28fed471999b870e52267f5cb",
       "size": 8583
     },
     "executions/recipe/work/sea_level_pressure_annual_cycle/figures/annual_cycle_psl_ERA-5_N-Europe.nc": {
-      "sha256": "879b03fd25b4478b615d5e531e5917f397fef49358126860ba6f66b6e325e1d2",
+      "sha256": "700b03a337bbbe6d06189d087cb904ef4a3769ff69d6106ec051b26ad031d0ef",
       "size": 8583
     },
     "executions/recipe/work/sea_level_pressure_annual_cycle/figures/annual_cycle_psl_ERA-5_N-Pacific-Ocean.nc": {
-      "sha256": "498c1cbebf34694b1994258a31bebd2d155fccbf5eb24d4d93077ac43561ff51",
+      "sha256": "314a19d1561075de9f9ad24aacb1bff64c81e21eac93a609e69d669d2640745a",
       "size": 8583
     },
     "executions/recipe/work/sea_level_pressure_annual_cycle/figures/annual_cycle_psl_ERA-5_N-South-America.nc": {
-      "sha256": "10b5ce64eec2376b2a445c2f6f7188cef9d3ca21f3374ca6a499cbeac520851d",
+      "sha256": "299e32c4e6b64efa44eaa2236035eedf53e0f3841f4f2fdd8db328b51a81438e",
       "size": 8583
     },
     "executions/recipe/work/sea_level_pressure_annual_cycle/figures/annual_cycle_psl_ERA-5_N-W-North-America.nc": {
-      "sha256": "63393264c5300abf602bb5730ffa414c8e71b49628545a362c5ed1264d909b15",
+      "sha256": "1c332e084526c678caeb105831037774798e9efcf513d85ca072dadf5428ed93",
       "size": 8583
     },
     "executions/recipe/work/sea_level_pressure_annual_cycle/figures/annual_cycle_psl_ERA-5_N-W-South-America.nc": {
-      "sha256": "9bff8ee1fdddcfe31bbc191a84f94ca15b943286770c886ecb21ed83d6dd6349",
+      "sha256": "eec67c5766d419c321f45c3017e170a03146a6df732fddbe58f17a9601d4fcc6",
       "size": 8583
     },
     "executions/recipe/work/sea_level_pressure_annual_cycle/figures/annual_cycle_psl_ERA-5_New-Zealand.nc": {
-      "sha256": "e6881a636e7f96f8123ad1e9407c2a147d63c5a6c3fc0b0a2a37f4f3064a4d4c",
+      "sha256": "b7e40f4e27fcbb7bbfc500a2136eba0212ac551cd310d4724e7b8588cd276e24",
       "size": 8583
     },
     "executions/recipe/work/sea_level_pressure_annual_cycle/figures/annual_cycle_psl_ERA-5_Russian-Arctic.nc": {
-      "sha256": "67662df49caa055b19828eed0f04f3a1742f6e2f8dc8f3a167ab2d12cdbbe331",
+      "sha256": "ecfad9efe38a48e1c78b325681a0f364004e4959a6dbe9193ea76cc2e21fef81",
       "size": 8583
     },
     "executions/recipe/work/sea_level_pressure_annual_cycle/figures/annual_cycle_psl_ERA-5_Russian-Far-East.nc": {
-      "sha256": "29db3aba05e8186cd8dd824576112b7072e0cab1578896042fd62283e6f91e3e",
+      "sha256": "b095dc9369dd371f19a3f1442d3d2485fcdc7223504ddf5636168df9df4ffd25",
       "size": 8583
     },
     "executions/recipe/work/sea_level_pressure_annual_cycle/figures/annual_cycle_psl_ERA-5_S-Asia.nc": {
-      "sha256": "045bb1c0741269ec2932691d5f078b9cb888364ef44eb24578d6f3a636c7bd39",
+      "sha256": "0c8f61325b236c53433f1cb2537a406d2aa6948fb8c66ed374a76ed3e3bedbf9",
       "size": 8583
     },
     "executions/recipe/work/sea_level_pressure_annual_cycle/figures/annual_cycle_psl_ERA-5_S-Atlantic-Ocean.nc": {
-      "sha256": "d58f1e03d5a4354fcf992af1ddfb1492e8b240797ac9a1ddb492d358ea6412b9",
+      "sha256": "f5708cf9bc0836c54e613bc28e489dbb276ffc98263a5a744b828e0e9e8f346c",
       "size": 8583
     },
     "executions/recipe/work/sea_level_pressure_annual_cycle/figures/annual_cycle_psl_ERA-5_S-Australia.nc": {
-      "sha256": "2283d2b32be63ac31e80b54e18b6d43c7ed58ea9b8d7052bb4811dc3996dd77b",
+      "sha256": "23f9a4495d69042cd6ff4d39b844f928defee68fb0668c5c0e994e155d939ba3",
       "size": 8583
     },
     "executions/recipe/work/sea_level_pressure_annual_cycle/figures/annual_cycle_psl_ERA-5_S-Central-America.nc": {
-      "sha256": "ecf01c4b1aeded007c8785a9c122a3b856c63d8d41b2b696340cd0c97f1a0029",
+      "sha256": "76bb06bbbb44ad2ad62570f278df8157f0a2db23de7f82ebb29f42537ae41997",
       "size": 8583
     },
     "executions/recipe/work/sea_level_pressure_annual_cycle/figures/annual_cycle_psl_ERA-5_S-E-Asia.nc": {
-      "sha256": "d42f132d1b331020414b7c0c4cd4aa2d53f7a45cceadb970ae4648c5064bc67f",
+      "sha256": "642f474aa6bd4f6c08a77659bee28bb0c0c6c26638a62579aab228cc345615c2",
       "size": 8583
     },
     "executions/recipe/work/sea_level_pressure_annual_cycle/figures/annual_cycle_psl_ERA-5_S-E-South-America.nc": {
-      "sha256": "3159bad4972735b6b0a73d63dac2602c88e6bf546aabe8cea867c3f41a9806dc",
+      "sha256": "123f802ef581c863e2cf45989a8215154d0b2735e46a8e47af21bdcf450e0c22",
       "size": 8583
     },
     "executions/recipe/work/sea_level_pressure_annual_cycle/figures/annual_cycle_psl_ERA-5_S-Eastern-Africa.nc": {
-      "sha256": "03a807d1c3e43c8b0b6380442a16c69aa976d8ab400c1653b9a1a74b7138a678",
+      "sha256": "bd151ffc40d354d90ed5cc947c668c057dde3931d57b75b4ea2e852a51957ab7",
       "size": 8583
     },
     "executions/recipe/work/sea_level_pressure_annual_cycle/figures/annual_cycle_psl_ERA-5_S-Indic-Ocean.nc": {
-      "sha256": "f00273e6918320cda64e487a8967c0836711bc3943a2574450c4a9c41f11f62a",
+      "sha256": "2bd96ebd056b317705545d8441e701bc2298d3b1f9e7b906e2c2793ed1b1c4d4",
       "size": 8583
     },
     "executions/recipe/work/sea_level_pressure_annual_cycle/figures/annual_cycle_psl_ERA-5_S-Pacific-Ocean.nc": {
-      "sha256": "1ee71a5fa0631b33856493374df2cd60b930ebe42cb9cd3be656518665635a31",
+      "sha256": "fc23f485a92f5a7c363815602aa0ca1a3d56683e9a1c7bb5e0f3ca51e3950fbd",
       "size": 8583
     },
     "executions/recipe/work/sea_level_pressure_annual_cycle/figures/annual_cycle_psl_ERA-5_S-South-America.nc": {
-      "sha256": "6c6cb330a356ade761175fbb5b7c8ab9e43a1494dcc67bc4d6cdab70538fc7ef",
+      "sha256": "a1ebd1fd3719581f75023a688fa8934011da66b3b93aa92027d37ea7545b0da0",
       "size": 8583
     },
     "executions/recipe/work/sea_level_pressure_annual_cycle/figures/annual_cycle_psl_ERA-5_S-W-South-America.nc": {
-      "sha256": "1d8a78d8888cf08d7853eecc7c52c3be1cfc790ab7671992b90beebc509410fb",
+      "sha256": "42de86c74a42cf7cc0a4fb10f8715c61c4277a1b3ed9e4ecaabb0fc23ba6b5af",
       "size": 8583
     },
     "executions/recipe/work/sea_level_pressure_annual_cycle/figures/annual_cycle_psl_ERA-5_Sahara.nc": {
-      "sha256": "302545b0cbe5b42029ac0d1c05618b91465ad044ac16a7ce44eacf3e7f86224b",
+      "sha256": "a03266916cf8196deaabaa7c4c590cc0580a4ae86d83901483a8804434994e5a",
       "size": 8583
     },
     "executions/recipe/work/sea_level_pressure_annual_cycle/figures/annual_cycle_psl_ERA-5_South-American-Monsoon.nc": {
-      "sha256": "4399e8a0facce83d3898087a3faa35d922bc00efb7e169f54ca0658210c93461",
+      "sha256": "5b8e33228db1bf109790749e922fbb5c9ad4567d42dbd456c76b23d80965c99a",
       "size": 8583
     },
     "executions/recipe/work/sea_level_pressure_annual_cycle/figures/annual_cycle_psl_ERA-5_Southern-Ocean.nc": {
-      "sha256": "8fe22115a7616ed2837ed51a95ab9b79c99eb029f7c38d217be5474e4dbebe58",
+      "sha256": "eea08e6448dbdc26459dbc4b8725055c0a448c9d6ae7990e8fd8172f0bad02f4",
       "size": 8583
     },
     "executions/recipe/work/sea_level_pressure_annual_cycle/figures/annual_cycle_psl_ERA-5_Tibetan-Plateau.nc": {
-      "sha256": "8d767188c2346a5e0864e3fd9904fd9942ff4770f5088f6f5c7ca6a3e6689061",
+      "sha256": "12b34c2aeb9767229ef3272d91dc00790aa08aa527302be034c393dbfd507fe9",
       "size": 8583
     },
     "executions/recipe/work/sea_level_pressure_annual_cycle/figures/annual_cycle_psl_ERA-5_W-Antarctica.nc": {
-      "sha256": "a66a4c25165b45ee07ea530fc470ee4e265c8078839282d22cc61bd1e2ce8849",
+      "sha256": "e1dd85c8399b9c4899a99dd81542d0d4efea97bab152e3068ed785c46cb2b137",
       "size": 8583
     },
     "executions/recipe/work/sea_level_pressure_annual_cycle/figures/annual_cycle_psl_ERA-5_W-C-Asia.nc": {
-      "sha256": "797642ed862956f543c34fd3059220f4e5157cf0c21fa2a2aa35e53ab9926599",
+      "sha256": "418a8d8ec4bdf2408b2a136d9731b1f072aebcec0f954a1194f8a30b0ad98da9",
       "size": 8583
     },
     "executions/recipe/work/sea_level_pressure_annual_cycle/figures/annual_cycle_psl_ERA-5_W-North-America.nc": {
-      "sha256": "8c23ac0504e31f002fb478c30237fd03c41353a6cc4a0fcbf0ebaee3bfe46960",
+      "sha256": "986275ac66d70c02e5e8c757cb4ff58c1e112f4ba6c5082cdb81331f0c3c3769",
       "size": 8583
     },
     "executions/recipe/work/sea_level_pressure_annual_cycle/figures/annual_cycle_psl_ERA-5_W-Siberia.nc": {
-      "sha256": "b452dda5250a7e9b43c3dac7250df80d38ddc0a8dda0bd9089011900889b61f7",
+      "sha256": "3246c60032378b18e99a72a3735c4aa64c6145f241ff5b40beb9afa1d0e2ff57",
       "size": 8583
     },
     "executions/recipe/work/sea_level_pressure_annual_cycle/figures/annual_cycle_psl_ERA-5_W-Southern-Africa.nc": {
-      "sha256": "4233643a0a146cfe627c375170768083073f303ea7da1b3255a8af8e348b15c8",
+      "sha256": "1ff1f7e39afb97337f78f1dfb2aef5537f7eb1887432ce8537fd08ad8f1a04a8",
       "size": 8583
     },
     "executions/recipe/work/sea_level_pressure_annual_cycle/figures/annual_cycle_psl_ERA-5_West-Central-Europe.nc": {
-      "sha256": "4260ddb2540918f9b79b340572809e3f29d71e5a8698873fc170038f770879e9",
+      "sha256": "eb9940a48b57275d89bbd027a0e80eb64a6e7ff66d225a08fd4abe4b00d8c74f",
       "size": 8583
     },
     "executions/recipe/work/sea_level_pressure_annual_cycle/figures/annual_cycle_psl_ERA-5_Western-Africa.nc": {
-      "sha256": "41d9a771c0b5d4e09c02a88002f3b311e1257910b8014efc31c88763ead910b7",
+      "sha256": "75c97607aed0b8d0b8441ad26dc7d653b6f15ad6b01edd09e1aa63621166726d",
       "size": 8583
     },
     "executions/recipe/work/specific_humidity_annual_cycle/figures/annual_cycle_hus_200_ERA5_Arabian-Peninsula.nc": {
-      "sha256": "df4d2b4be3fea332d20086e7fa0e4055a05101fd3782e6fc8b7a8972cc115666",
+      "sha256": "8ace365d21f4b7122ee327e0ac39878b5367f42b00f86e65521734fb972e717d",
       "size": 8581
     },
     "executions/recipe/work/specific_humidity_annual_cycle/figures/annual_cycle_hus_200_ERA5_Arabian-Sea.nc": {
-      "sha256": "143e326209df416c3960d97464eae33d3151f9a0f450db6f4ac157d26f688f7d",
+      "sha256": "b14d35e46048443f61030b0df9d1f388e45a73f47c63aba43c2bda4214936131",
       "size": 8581
     },
     "executions/recipe/work/specific_humidity_annual_cycle/figures/annual_cycle_hus_200_ERA5_Arctic-Ocean.nc": {
-      "sha256": "8f9521bdb46f2e82d9c0d0bd1f45142ea4e320f41a7855a6e4c42b008512dde5",
+      "sha256": "99b42d1ff919a6b8505b6ec976017e3e01f2c68a1d23978730c184eaf8127e15",
       "size": 8581
     },
     "executions/recipe/work/specific_humidity_annual_cycle/figures/annual_cycle_hus_200_ERA5_Bay-of-Bengal.nc": {
-      "sha256": "a1d73fd03022b6f65b3a55ded1e8f94d9bbd604d75ed63f34b08b06495b1d96d",
+      "sha256": "15b05fb27f40bdb6d23abcfa389a3a712926db91d6306de413c2c1713871dc6f",
       "size": 8581
     },
     "executions/recipe/work/specific_humidity_annual_cycle/figures/annual_cycle_hus_200_ERA5_C-Australia.nc": {
-      "sha256": "a23877434f2961b0b912538bca5e718ff603b751d5b71caf00a35082cdb558e9",
+      "sha256": "2bb71cd6cc15dec3da730aa8bd865503aa27ced1e0a6bc81582e352435bf0d14",
       "size": 8581
     },
     "executions/recipe/work/specific_humidity_annual_cycle/figures/annual_cycle_hus_200_ERA5_C-North-America.nc": {
-      "sha256": "000400764e4be990bddd0e7a7b78a5f7b204fc05609cbe4f966a4b0e65b249c0",
+      "sha256": "bd05597976c24f6a4f9844dcef6dcd3f2d5af0c1e1074e3d19c570a9b9ced67b",
       "size": 8581
     },
     "executions/recipe/work/specific_humidity_annual_cycle/figures/annual_cycle_hus_200_ERA5_Caribbean.nc": {
-      "sha256": "bd3023319d9faf640d54e2222557ea17563c997e12abb2cdfc32064dcb9b9f8e",
+      "sha256": "d00c95f1ae469e485a00f7ae097217f36ea44bd238af0df730718b5e5cae5cc7",
       "size": 8581
     },
     "executions/recipe/work/specific_humidity_annual_cycle/figures/annual_cycle_hus_200_ERA5_Central-Africa.nc": {
-      "sha256": "669061a82c2e1799e83f37a0ea4db61e5e9c6fd4f1dd176509c308bbdc9de4f6",
+      "sha256": "418e6a23698635780bb226158b709aa3bda54e4b5063cba9d34ec81c7eeb46e8",
       "size": 8581
     },
     "executions/recipe/work/specific_humidity_annual_cycle/figures/annual_cycle_hus_200_ERA5_E-Antarctica.nc": {
-      "sha256": "6da573a1abd38c6f4ab32de2d61cc109df68cd92c06167db89f78ddcb6e768c3",
+      "sha256": "fb87364933242d898832e8010b6a5669e29ba494542657bac6b42653a1cd44f2",
       "size": 8581
     },
     "executions/recipe/work/specific_humidity_annual_cycle/figures/annual_cycle_hus_200_ERA5_E-Asia.nc": {
-      "sha256": "ba633a21f35d4d114e0ccbbf793da585ac5b6596e7def62dd4a45b148c739b91",
+      "sha256": "ba078a75087cfd215c873982db06511ed51b8cecbc76afeea19d9a3574eb892c",
       "size": 8581
     },
     "executions/recipe/work/specific_humidity_annual_cycle/figures/annual_cycle_hus_200_ERA5_E-Australia.nc": {
-      "sha256": "78d0740aa454c2faca42b6b06b195cc6971e42d13783d6f41f87b4ab9000449d",
+      "sha256": "fa5585758c0def323cc3ec538119859dcb4009d0b24fcd02677f2f6317c79ecf",
       "size": 8581
     },
     "executions/recipe/work/specific_humidity_annual_cycle/figures/annual_cycle_hus_200_ERA5_E-C-Asia.nc": {
-      "sha256": "4b4b9a730643e68823ee0a28ee8f4b278cf38e2941b33e9746296e0b5edc8e75",
+      "sha256": "08b3ed374aef5b2d00a24a786096e88e458f989f03de054735d8dba4810959b2",
       "size": 8581
     },
     "executions/recipe/work/specific_humidity_annual_cycle/figures/annual_cycle_hus_200_ERA5_E-Europe.nc": {
-      "sha256": "5a5a76284e83f1210172dd979f362e3ea7bd02c18dfdbafef5c8a8832174297d",
+      "sha256": "70c8c5562051842864d2d67be2ac84d84cac8fb7abc2a69ba15652ece1a89561",
       "size": 8581
     },
     "executions/recipe/work/specific_humidity_annual_cycle/figures/annual_cycle_hus_200_ERA5_E-North-America.nc": {
-      "sha256": "f566f604bc05841e4928393902701c3bc8c59088828eafaea4e0c92affec9548",
+      "sha256": "772a8c7263bb5514c11dbc8234c43281d784a71a2e5ac18193e18e2d98ed27bb",
       "size": 8581
     },
     "executions/recipe/work/specific_humidity_annual_cycle/figures/annual_cycle_hus_200_ERA5_E-Siberia.nc": {
-      "sha256": "70df2a06ab539e6db72ea8346e696ea60818ac080633b5a34ac2290ea6f9fe5a",
+      "sha256": "5f9318e3f2d61083c6b4833f399991e07c6cf6218fc2df16bc516b46831adabe",
       "size": 8581
     },
     "executions/recipe/work/specific_humidity_annual_cycle/figures/annual_cycle_hus_200_ERA5_E-Southern-Africa.nc": {
-      "sha256": "4e259d3f3cc10f7660d9c667d2e3efba764d2261f4a898c64a2e034b1146c69f",
+      "sha256": "6015fdd53668086601d6e0c880fd91928d8073810c8d76d7806d2cf84cd8419b",
       "size": 8581
     },
     "executions/recipe/work/specific_humidity_annual_cycle/figures/annual_cycle_hus_200_ERA5_Equatorial-Atlantic-Ocean.nc": {
-      "sha256": "fe530f47d58c764caaf7acf990eb3bbc1d8e3a8f9007ac398d6ca42f9c6a645f",
+      "sha256": "05e9bc11544888758c3bedaa4492a530e14caf8770bcaed484483009a8e063b7",
       "size": 8581
     },
     "executions/recipe/work/specific_humidity_annual_cycle/figures/annual_cycle_hus_200_ERA5_Equatorial-Indic-Ocean.nc": {
-      "sha256": "eb032fa94d80512eb12ec30cd6ec2fc420b68660aa4371870b41aaebc766c649",
+      "sha256": "bdd3db6cb4ceea2ee0dc4748d52b551b76adab75a985dc0cd29ad42a396c4788",
       "size": 8581
     },
     "executions/recipe/work/specific_humidity_annual_cycle/figures/annual_cycle_hus_200_ERA5_Equatorial-Pacific-Ocean.nc": {
-      "sha256": "077b9dcfb3df031ee4a9e7fe47a78221154777ecb9fc304527aae38a3efdd8c3",
+      "sha256": "6ee1ef017686f2c0f964d1ede7d6abffa201be0b42674fb219abbf4755b0a2b7",
       "size": 8581
     },
     "executions/recipe/work/specific_humidity_annual_cycle/figures/annual_cycle_hus_200_ERA5_Greenland-Iceland.nc": {
-      "sha256": "32fbde1e1be1579ddb7f0c77311371c6dc41ea155ac81c4363cd927e4f28f790",
+      "sha256": "703c4de0c64f507926343725c7a0f869a8b0a1a014269edc34ef556727757d98",
       "size": 8581
     },
     "executions/recipe/work/specific_humidity_annual_cycle/figures/annual_cycle_hus_200_ERA5_Madagascar.nc": {
-      "sha256": "c78b48f73a4aa57c42911df5727d40ad97ec20cf2b9aab3d46ade6e76881f019",
+      "sha256": "45415df130a4c96df65880a274b8ec1a39e8c9349f67cf1a7e560ace8a693102",
       "size": 8581
     },
     "executions/recipe/work/specific_humidity_annual_cycle/figures/annual_cycle_hus_200_ERA5_Mediterranean.nc": {
-      "sha256": "0231172d7beb6f428ac354af5cc919ce20b4278b283a895bd808519a1af55127",
+      "sha256": "ca6be1ec7a6904ba3af70ec8bbc8849827ce644f85a960a068d8fe2fba99d8f8",
       "size": 8581
     },
     "executions/recipe/work/specific_humidity_annual_cycle/figures/annual_cycle_hus_200_ERA5_N-Atlantic-Ocean.nc": {
-      "sha256": "6d8cfec3bf476e7fc1877ee9b036a5ed160daa5a09f07f3a84d875ee6a320bb0",
+      "sha256": "523badba45794f7bc259f055a35d2ca370a15ab49831c2b37e0f23611dc9704a",
       "size": 8581
     },
     "executions/recipe/work/specific_humidity_annual_cycle/figures/annual_cycle_hus_200_ERA5_N-Australia.nc": {
-      "sha256": "0ce2489da370f65317b651ebeb23b6b9f8e88cb91cd99ee9bc673e4632099f42",
+      "sha256": "d4ad20204eea98af7b123f936f40baa968e36c8f59f282edc35ca48f756eccaa",
       "size": 8581
     },
     "executions/recipe/work/specific_humidity_annual_cycle/figures/annual_cycle_hus_200_ERA5_N-Central-America.nc": {
-      "sha256": "441b0dd3f61b720287a2aa3886eca9f023ebdf8ff866fb14452662cc6ec16d34",
+      "sha256": "bead519a9701424473b8a5e669629ca4123a9c39d68e78332d05b6a06fd9e287",
       "size": 8581
     },
     "executions/recipe/work/specific_humidity_annual_cycle/figures/annual_cycle_hus_200_ERA5_N-E-North-America.nc": {
-      "sha256": "2459081af2d5c70ff18a33b67dc2ab816afc628f5387df4fcdb627668a1736ac",
+      "sha256": "910af5e0b856ab30577b6e91079ff30a6c8ca7a469367b096125b54a27dd3a67",
       "size": 8581
     },
     "executions/recipe/work/specific_humidity_annual_cycle/figures/annual_cycle_hus_200_ERA5_N-E-South-America.nc": {
-      "sha256": "e74d5c27603011af8f1d28f0d097418fe864856b0495587d285c9d50207c8578",
+      "sha256": "36a029160be4d639307c911bf398df6a3daec5660b4a6b384aab9956542e7a29",
       "size": 8581
     },
     "executions/recipe/work/specific_humidity_annual_cycle/figures/annual_cycle_hus_200_ERA5_N-Eastern-Africa.nc": {
-      "sha256": "42ff8ddb64b82e9aa3ebd0c4f30fec2d3de5948aabaa49246521783c9204d80e",
+      "sha256": "47ca88a66299267b24f2457625fd8cfc48abd52b65e5737da790344cb9b5b292",
       "size": 8581
     },
     "executions/recipe/work/specific_humidity_annual_cycle/figures/annual_cycle_hus_200_ERA5_N-Europe.nc": {
-      "sha256": "836301b20aee4647e0970252182a1e0a9e046c2caab2f06ecb6c054335a9469a",
+      "sha256": "7256225e2df37d408061098b21a0b44ed19c1814332a9a135e3cf96f2eb3966f",
       "size": 8581
     },
     "executions/recipe/work/specific_humidity_annual_cycle/figures/annual_cycle_hus_200_ERA5_N-Pacific-Ocean.nc": {
-      "sha256": "aae2939310b6dba361c6e86f0840b8ff493c1c76d772d202aa2e8f06802db0a0",
+      "sha256": "b35843c81fe3591bc55d1ed26be1a2540450e71390bbc1cbfac79395bcfbdbaf",
       "size": 8581
     },
     "executions/recipe/work/specific_humidity_annual_cycle/figures/annual_cycle_hus_200_ERA5_N-South-America.nc": {
-      "sha256": "b64839531a7309ff5d3e43b82dd651c079fbecbb9717470440fc39756a338b14",
+      "sha256": "cb6e2d418329ba2f61f02156008027dd0bf109ccc61f52dccea0d9eb7ada08a6",
       "size": 8581
     },
     "executions/recipe/work/specific_humidity_annual_cycle/figures/annual_cycle_hus_200_ERA5_N-W-North-America.nc": {
-      "sha256": "553de303d4198adc929b6f0b96f3d341d8b1813168bcf98e81378d57631ba2c5",
+      "sha256": "20926aebd8d2c8611d4e430f5d584a5c933a121251d3306252e787fd031e147e",
       "size": 8581
     },
     "executions/recipe/work/specific_humidity_annual_cycle/figures/annual_cycle_hus_200_ERA5_N-W-South-America.nc": {
-      "sha256": "475634083770b1e47d8ba6381c00b764d487221c7e0d29f8cf2911d6704b4684",
+      "sha256": "308fa070c5101df72439b566469b34233d67481da2ec3b7b7e212b0936ab8546",
       "size": 8581
     },
     "executions/recipe/work/specific_humidity_annual_cycle/figures/annual_cycle_hus_200_ERA5_New-Zealand.nc": {
-      "sha256": "e4097bb03fef53d7ee9378cc01255d2c51a53ee59fb151221110f6f209035afd",
+      "sha256": "f26f50f882c8dfc89763cd86d9d2ddb5e596362a45e1e792bc3a8784ac857c47",
       "size": 8581
     },
     "executions/recipe/work/specific_humidity_annual_cycle/figures/annual_cycle_hus_200_ERA5_Russian-Arctic.nc": {
-      "sha256": "ac958a9cc1d9587dfee1a0e9334316919a6df4ca8fdff663ce7e04f937feb2d8",
+      "sha256": "e30bf1d72e2b38016a3476356ff4a640ec8807f7ed8fae7ad78f21be3999c55a",
       "size": 8581
     },
     "executions/recipe/work/specific_humidity_annual_cycle/figures/annual_cycle_hus_200_ERA5_Russian-Far-East.nc": {
-      "sha256": "140927f4563b32b8e85cc3b8b315a268e2514ff9e54efd8b6f3737e18b6a790d",
+      "sha256": "f9f160ef743c2db9e62bec2393cc3c7561b768e8ee6276daafd2f0793c3a12fa",
       "size": 8581
     },
     "executions/recipe/work/specific_humidity_annual_cycle/figures/annual_cycle_hus_200_ERA5_S-Asia.nc": {
-      "sha256": "a3418faf160f387436212d83eb6c6aa4e64a597ffd7a9a1a0946b72e021ae769",
+      "sha256": "b4262ea1372111d3ea2b9fca5063fb4c8e1ad06e0b56de20bcd8b58478ac219a",
       "size": 8581
     },
     "executions/recipe/work/specific_humidity_annual_cycle/figures/annual_cycle_hus_200_ERA5_S-Atlantic-Ocean.nc": {
-      "sha256": "39d7f667111256c6d1a284bd6e684bd497754f67f161bfd8ebc0ec2fd059141c",
+      "sha256": "540f19420e8bf137f5e901920700aafc807aaee18730735d13700f1422afa346",
       "size": 8581
     },
     "executions/recipe/work/specific_humidity_annual_cycle/figures/annual_cycle_hus_200_ERA5_S-Australia.nc": {
-      "sha256": "bc1a486d8c5344d6faf8de6991ae64daa7284437b12be76e90b6414ae8959bc7",
+      "sha256": "4223a9742dd81cd064554fbad9e7d26925e625ccadd048d78ffb12b1ba1e89b5",
       "size": 8581
     },
     "executions/recipe/work/specific_humidity_annual_cycle/figures/annual_cycle_hus_200_ERA5_S-Central-America.nc": {
-      "sha256": "bf3fc67b2cc9ebdbc02985d7b6829d774d936965a9b367c0dececddac3f5cbfe",
+      "sha256": "39df445d5187c5ed88d7436b5761db6b744d029d07dab5c07ecd0faa574e10f9",
       "size": 8581
     },
     "executions/recipe/work/specific_humidity_annual_cycle/figures/annual_cycle_hus_200_ERA5_S-E-Asia.nc": {
-      "sha256": "c90b8067274da6292b74c149d647dd0866d1ae991e770246e614836e8d8443d3",
+      "sha256": "80d25b2b9db76a0be9b7972179dedf44293e04a3107400f9b282461eba2b63b9",
       "size": 8581
     },
     "executions/recipe/work/specific_humidity_annual_cycle/figures/annual_cycle_hus_200_ERA5_S-E-South-America.nc": {
-      "sha256": "9bdda96c7fc4457366c4f8fa347db0f6a303454d5bf073fdf182c0b85bc9a0cf",
+      "sha256": "cb4a02c0829f87cef96b8ec087941b16b0b550690eedae7b07144a8f21fa1394",
       "size": 8581
     },
     "executions/recipe/work/specific_humidity_annual_cycle/figures/annual_cycle_hus_200_ERA5_S-Eastern-Africa.nc": {
-      "sha256": "094078f6a13d0706cdaae19d16bad5a54a466f82466957afeb9a4a1eee2eef8d",
+      "sha256": "86d38b06a291c8eff8db9d0ac2ed0b3b5d62e7c77b9694efac14723382cd05cc",
       "size": 8581
     },
     "executions/recipe/work/specific_humidity_annual_cycle/figures/annual_cycle_hus_200_ERA5_S-Indic-Ocean.nc": {
-      "sha256": "8fe8dc99a0093a49090a5a0b37bfe863c6b5a7299cb2df94a98fa2ee92a61fe3",
+      "sha256": "eaf30a06af4be17f56ef2906f968911b0ed63c1826bd31191c3a1ec6e4117623",
       "size": 8581
     },
     "executions/recipe/work/specific_humidity_annual_cycle/figures/annual_cycle_hus_200_ERA5_S-Pacific-Ocean.nc": {
-      "sha256": "647beeae03ad6603a8c1448201b12008f59fc63fd404221d64d8c5f5b15fc35d",
+      "sha256": "dd0c1b0ad722ca3dbd8584f1ac58e9a50493272596515edc828e549f36f36268",
       "size": 8581
     },
     "executions/recipe/work/specific_humidity_annual_cycle/figures/annual_cycle_hus_200_ERA5_S-South-America.nc": {
-      "sha256": "8772d021524c90356160a05f1184ca1eb96bd0a3c4a5673c4f75c21a12658d22",
+      "sha256": "cc222cf77b16188c788734ac67f0604ddf27bc9bc8587a09d2c55e0e0ab98aff",
       "size": 8581
     },
     "executions/recipe/work/specific_humidity_annual_cycle/figures/annual_cycle_hus_200_ERA5_S-W-South-America.nc": {
-      "sha256": "c0ee0b7a45ba14d6297a7cc368fad611a751cde7f41fb87fd56219d1fd276632",
+      "sha256": "f971360f3b6fa00d59f1868afe7720763191cb3ccf8d2922ad91898d2e2d2606",
       "size": 8581
     },
     "executions/recipe/work/specific_humidity_annual_cycle/figures/annual_cycle_hus_200_ERA5_Sahara.nc": {
-      "sha256": "b71b1028a71a3dc5686e86a284209b20a56963b15dbdc33a60d652bfce54dd8f",
+      "sha256": "cde88a8a0b3cee37c398e2cf9457a3b15ab362bfafca00047122f2da9a631705",
       "size": 8581
     },
     "executions/recipe/work/specific_humidity_annual_cycle/figures/annual_cycle_hus_200_ERA5_South-American-Monsoon.nc": {
-      "sha256": "d3669122e08c865f2516cc288745858a29d9638dc7fdfcce3dc5254da56fc6a2",
+      "sha256": "7aa656ecdacfb88dd2296135fd2b18de42a4330b5bb971d7234c41a3a04818ae",
       "size": 8581
     },
     "executions/recipe/work/specific_humidity_annual_cycle/figures/annual_cycle_hus_200_ERA5_Southern-Ocean.nc": {
-      "sha256": "ad95c161ae7be618b3a382ed05a2f52e719a4693661dde59dc27da0576b30be8",
+      "sha256": "45d555c3f0d8177a1a2ca05e2433c6535012b5583a115893345b92d02027dc9d",
       "size": 8581
     },
     "executions/recipe/work/specific_humidity_annual_cycle/figures/annual_cycle_hus_200_ERA5_Tibetan-Plateau.nc": {
-      "sha256": "cc332021a4ab4e5e1d1c3b931673b2a49809142dddc53496aa5576fe3f10975a",
+      "sha256": "611f93f5b30572921d32499029787a336d98c519a00937c61ceb45532ac1347d",
       "size": 8581
     },
     "executions/recipe/work/specific_humidity_annual_cycle/figures/annual_cycle_hus_200_ERA5_W-Antarctica.nc": {
-      "sha256": "64ed5c21c28b9cd7975a20707eeeedbfeee21bbc3bca7021aa1e4a44d3d56be2",
+      "sha256": "92cb02f33a41803d9dcf0ee8776644e3c0ac97bd705e9033f09a7b0db614be70",
       "size": 8581
     },
     "executions/recipe/work/specific_humidity_annual_cycle/figures/annual_cycle_hus_200_ERA5_W-C-Asia.nc": {
-      "sha256": "51344dad98676b54520164617d30ad124f71b8e8f615593751ec9f355469c5c5",
+      "sha256": "2f17d0954fc53862fea91dee4db97bceec5edf9b76dcda832233f7c2b7787ea2",
       "size": 8581
     },
     "executions/recipe/work/specific_humidity_annual_cycle/figures/annual_cycle_hus_200_ERA5_W-North-America.nc": {
-      "sha256": "f03552b22bc26a70ed80e8f4234a2e89dad491f8ddada7584bd2597ee7e12102",
+      "sha256": "ec38876a7d03b77019101988327f97039cdabae22128024cbcd9d66305dc4ef6",
       "size": 8581
     },
     "executions/recipe/work/specific_humidity_annual_cycle/figures/annual_cycle_hus_200_ERA5_W-Siberia.nc": {
-      "sha256": "37809955cff8068d4faa8d7967b912b0fd9d5a9b68c9021e0d1af47e52b6f6a1",
+      "sha256": "da9d12c6059704e38afab84e078e78843a7d106045b8c2779b2f116f409e5efe",
       "size": 8581
     },
     "executions/recipe/work/specific_humidity_annual_cycle/figures/annual_cycle_hus_200_ERA5_W-Southern-Africa.nc": {
-      "sha256": "d27135f307609749bcd49b80f03fe0d51a0fefdaaf915676f874c4d8054ffab6",
+      "sha256": "1fa115b7f8efb46ba788880099f82fc54ffb61d25ab9a066e16c7bedb3cf0da0",
       "size": 8581
     },
     "executions/recipe/work/specific_humidity_annual_cycle/figures/annual_cycle_hus_200_ERA5_West-Central-Europe.nc": {
-      "sha256": "641767f7fc2a27790e668ee0ab2ae0682c9dec206806e69a8a9c3a40a8381d91",
+      "sha256": "848a68be99f4f0697af2e3ff4117ca41451865fe6a258595a4a2db6411c0ca89",
       "size": 8581
     },
     "executions/recipe/work/specific_humidity_annual_cycle/figures/annual_cycle_hus_200_ERA5_Western-Africa.nc": {
-      "sha256": "74b074c05ad380a103d161059a8892ce5b71fc21667758bec8c4b20b82d49e1a",
+      "sha256": "3350149d5e1132089e1e9a1f81c02dc9cb1ea018ad0afad2db036ca30afc5bb0",
       "size": 8581
     },
     "output.json": {

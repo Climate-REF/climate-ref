@@ -1,5 +1,5 @@
 {
-  "catalog_hash": "a2b2924163f3e378072f0112ed5bd6a14aba3f92",
+  "catalog_hash": "20951c3e07e4f9bb25031b342e86755178e68653",
   "committed": {
     "diagnostic.json": "e8fde16e9cc249df61eefb961f3922ef0fa736ccd731e1ba6c1c38c0495c2989",
     "output.json": "e338385342dc32ededb2f3d389705be3443b0bf5e019926ca1a3f3ef4f9e59cf",
@@ -24,7 +24,7 @@
       "size": 28579
     },
     "NAO_psl_EOF1_DJF_cmip7_ACCESS-ESM1-6_historical_r1i1p1f1_mo_atm_2000-2005.nc": {
-      "sha256": "8376f08d7febc82b67ae01ba5c2df313cba09b83c822fa15037ad11211fb04f3",
+      "sha256": "91dd544ac8fecf059e18a3ce727300107ebac7308d6e50dbd72bb4cc75b3421f",
       "size": 690082
     },
     "NAO_psl_EOF1_DJF_cmip7_ACCESS-ESM1-6_historical_r1i1p1f1_mo_atm_2000-2005.png": {
@@ -32,7 +32,7 @@
       "size": 84340
     },
     "NAO_psl_EOF1_DJF_cmip7_ACCESS-ESM1-6_historical_r1i1p1f1_mo_atm_2000-2005_cbf.nc": {
-      "sha256": "567fd2c7dff0158ac1e34a9e354bc8e4b077e657f96feca0ef67914462f32437",
+      "sha256": "7aa061c472431194f55afed34ed03640645b6e801077f43a25c76bac4459d28d",
       "size": 689870
     },
     "NAO_psl_EOF1_DJF_cmip7_ACCESS-ESM1-6_historical_r1i1p1f1_mo_atm_2000-2005_cbf.png": {
@@ -56,7 +56,7 @@
       "size": 114006
     },
     "NAO_psl_EOF1_DJF_obs_1900-2005.nc": {
-      "sha256": "5aa06e56606465d0d5bead57740192193a2f30e4d2d4f191fe776b56da6b6e1d",
+      "sha256": "7d65f109a61475b679718c701554766ad19fa6aa97771d354ad3d4f62f369da7",
       "size": 415708
     },
     "NAO_psl_EOF1_DJF_obs_1900-2005.png": {
@@ -68,7 +68,7 @@
       "size": 104219
     },
     "NAO_psl_EOF1_JJA_cmip7_ACCESS-ESM1-6_historical_r1i1p1f1_mo_atm_2000-2005.nc": {
-      "sha256": "a381276d3d28186152483446498307fbf5975962aacb97c446d6eed59bd67bab",
+      "sha256": "5bc7635579ea106a2ebee37c6251fb8fdea2082252b4ffe3097bfa97ab971cda",
       "size": 690082
     },
     "NAO_psl_EOF1_JJA_cmip7_ACCESS-ESM1-6_historical_r1i1p1f1_mo_atm_2000-2005.png": {
@@ -76,7 +76,7 @@
       "size": 78591
     },
     "NAO_psl_EOF1_JJA_cmip7_ACCESS-ESM1-6_historical_r1i1p1f1_mo_atm_2000-2005_cbf.nc": {
-      "sha256": "f4196ed3c49ea62d23ae93990c8dcbfee55d8da79d09dc4f7c9002663555c924",
+      "sha256": "2e948297176b99c9d54469436e80b0b2636c318404f7e09f088e9f6fc9aacda9",
       "size": 689870
     },
     "NAO_psl_EOF1_JJA_cmip7_ACCESS-ESM1-6_historical_r1i1p1f1_mo_atm_2000-2005_cbf.png": {
@@ -100,7 +100,7 @@
       "size": 109132
     },
     "NAO_psl_EOF1_JJA_obs_1900-2005.nc": {
-      "sha256": "992719e71f31545860e017f25c60b4854b3874e5a417f0180bf092732b27adc4",
+      "sha256": "7b2f0add71da7072003804b9c215a7027df9769d18bb608346a7b6eef83d0293",
       "size": 415708
     },
     "NAO_psl_EOF1_JJA_obs_1900-2005.png": {
@@ -112,7 +112,7 @@
       "size": 105612
     },
     "NAO_psl_EOF1_MAM_cmip7_ACCESS-ESM1-6_historical_r1i1p1f1_mo_atm_2000-2005.nc": {
-      "sha256": "6a156087edc6543f1d4fafc5a18f061f8c20c7b4f5703458389a6f2a8467de01",
+      "sha256": "c95c2cce42c338fc7580a7f06db01a82162245770abdec04471128ca2423d154",
       "size": 690082
     },
     "NAO_psl_EOF1_MAM_cmip7_ACCESS-ESM1-6_historical_r1i1p1f1_mo_atm_2000-2005.png": {
@@ -120,7 +120,7 @@
       "size": 82210
     },
     "NAO_psl_EOF1_MAM_cmip7_ACCESS-ESM1-6_historical_r1i1p1f1_mo_atm_2000-2005_cbf.nc": {
-      "sha256": "395ec49fcd979f79e44cbc88f5c08a0177a2f33b5f2182b0b5df14b240613115",
+      "sha256": "a1bce79bded739a4fe53f66e6dfb944b36ce78da7153410349eba78a609cfc6a",
       "size": 689870
     },
     "NAO_psl_EOF1_MAM_cmip7_ACCESS-ESM1-6_historical_r1i1p1f1_mo_atm_2000-2005_cbf.png": {
@@ -144,7 +144,7 @@
       "size": 110580
     },
     "NAO_psl_EOF1_MAM_obs_1900-2005.nc": {
-      "sha256": "710541bc9ece6dcca71ea57de59310c47c572d5500acaaf2bf43b84a803f9fda",
+      "sha256": "787f0cd1807528865d54a2da268b08b6a992c1509c7a3d728cee451df5050a6c",
       "size": 415708
     },
     "NAO_psl_EOF1_MAM_obs_1900-2005.png": {
@@ -156,7 +156,7 @@
       "size": 104528
     },
     "NAO_psl_EOF1_SON_cmip7_ACCESS-ESM1-6_historical_r1i1p1f1_mo_atm_2000-2005.nc": {
-      "sha256": "7e592e5cc6258205f2d8f91acb337033e93afab0c7bf2cb82a741d5b0b09e48a",
+      "sha256": "7d474aaec2ed8a6f229baeba2a1e23290458bbfa9b2f93c295aaff5cbf56d475",
       "size": 690082
     },
     "NAO_psl_EOF1_SON_cmip7_ACCESS-ESM1-6_historical_r1i1p1f1_mo_atm_2000-2005.png": {
@@ -164,7 +164,7 @@
       "size": 81935
     },
     "NAO_psl_EOF1_SON_cmip7_ACCESS-ESM1-6_historical_r1i1p1f1_mo_atm_2000-2005_cbf.nc": {
-      "sha256": "654961a41834679bb5f941cae7d0c262edf78e2db9dd4a991bf068f32edc944f",
+      "sha256": "2a1d1acf7bead850857f7acb4e1ad9f0aa76961ac093c760e089099083ef4f19",
       "size": 689870
     },
     "NAO_psl_EOF1_SON_cmip7_ACCESS-ESM1-6_historical_r1i1p1f1_mo_atm_2000-2005_cbf.png": {
@@ -188,7 +188,7 @@
       "size": 111082
     },
     "NAO_psl_EOF1_SON_obs_1900-2005.nc": {
-      "sha256": "e4337eb74b030871baffa78aa35e928c8074b3b467a2be80cd058894b8837944",
+      "sha256": "c5a8c5703f665fb417d0ff8780bc8ed5feda2c61d2473d22c299a31b9cba6c1f",
       "size": 415708
     },
     "NAO_psl_EOF1_SON_obs_1900-2005.png": {

@@ -84,26 +84,26 @@
               "g115": {
                 "global": {
                   "Bias": {
-                    "Bias": -8.175594,
-                    "Bias Score": 0.5942183,
-                    "Period Mean": 5.754383
+                    "Bias": -8.175765,
+                    "Bias Score": 0.5942134,
+                    "Period Mean": 5.754229
                   },
                   "Spatial Distribution": {
-                    "Correlation": 0.2976494,
-                    "Normalized Standard Deviation": 0.2968046,
-                    "Spatial Distribution Score": 0.1931064
+                    "Correlation": 0.2976507,
+                    "Normalized Standard Deviation": 0.2967989,
+                    "Spatial Distribution Score": 0.1931004
                   }
                 },
                 "tropical": {
                   "Bias": {
-                    "Bias": -7.786156,
-                    "Bias Score": 0.603071,
-                    "Period Mean": 5.584347
+                    "Bias": -7.786273,
+                    "Bias Score": 0.6030653,
+                    "Period Mean": 5.584218
                   },
                   "Spatial Distribution": {
-                    "Correlation": 0.06646378,
-                    "Normalized Standard Deviation": 0.2078688,
-                    "Spatial Distribution Score": 0.084686
+                    "Correlation": 0.06645856,
+                    "Normalized Standard Deviation": 0.2078674,
+                    "Spatial Distribution Score": 0.08468455
                   }
                 }
               }

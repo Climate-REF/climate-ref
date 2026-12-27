@@ -12,7 +12,7 @@
       "size": 943
     },
     "global_mean_surface_temperature.nc": {
-      "sha256": "81ce0822796d7427d64678779e5cc805460f24d58bb5e295f2960008e43ca58a",
+      "sha256": "ee5737f4d727dddb349d1802551bb70b72b04ea3f70c5e1795b2d87e93d99db0",
       "size": 18723
     },
     "output.json": {
@@ -24,12 +24,12 @@
       "size": 17531
     },
     "surface_temperature_bias.png": {
-      "sha256": "09a3e4b19be93fb1747f9f6b730f2395df1bb5ad3c4ea70859c3c07c3d1e7050",
-      "size": 60869
+      "sha256": "ef9d1b5065bea78add854d3c6c34a24ea6550d6ab4e1513a4eab3e847c5302fb",
+      "size": 62238
     },
     "surface_temperature_timeseries.png": {
-      "sha256": "c0077cb839a45e77b3de688f78100f8e87e9e1a3b251b052ae7f1bab51497c82",
-      "size": 75085
+      "sha256": "f32ef77cdf203176ab7237b1fdec71a5c1a5ffcc5faf037046ff8546855dec84",
+      "size": 75170
     }
   },
   "schema": 2,

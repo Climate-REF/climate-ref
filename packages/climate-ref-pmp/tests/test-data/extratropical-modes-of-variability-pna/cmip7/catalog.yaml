@@ -1,6 +1,6 @@
 _metadata:
   format_version: 1
-  hash: a2b2924163f3e378072f0112ed5bd6a14aba3f92
+  hash: 20951c3e07e4f9bb25031b342e86755178e68653
 obs4mips:
   slug_column: instance_id
   selector:
@@ -59,7 +59,7 @@ cmip7:
     finalised: true
     frequency: mon
     grid_label: g115
-    instance_id: CMIP7.CMIP.ACCESS-Consortium.ACCESS-ESM1-6.historical.r1i1p1f1.glb.mon.psl.tavg-u-hxy-u.g115.v20261008
+    instance_id: CMIP7.CMIP.ACCESS-Consortium.ACCESS-ESM1-6.historical.r1i1p1f1.glb.mon.psl.tavg-u-hxy-u.g115.v20261130
     institution_id: ACCESS-Consortium
     license_id: CC-BY-4.0
     long_name: Sea Level Pressure
@@ -78,11 +78,11 @@ cmip7:
     start_time: '2000-01-16 12:00:00'
     time_range: 2000-01-16 12:00:00-2009-12-16 12:00:00
     time_units: days since 1970-01-01 00:00:00
-    tracking_id: hdl:21.14107/ec6c911e-2048-447e-822c-d1b8bb4bed66
+    tracking_id: hdl:21.14107/d40dc07d-a78f-458a-a5fd-cb168386920b
     units: Pa
     variable_id: psl
     variant_label: r1i1p1f1
-    version: v20261008
+    version: v20261130
   - activity_id: CMIP
     branch_time_in_child: 675333.0
     branch_time_in_parent: 73048.0
@@ -96,7 +96,7 @@ cmip7:
     finalised: true
     frequency: mon
     grid_label: g115
-    instance_id: CMIP7.CMIP.ACCESS-Consortium.ACCESS-ESM1-6.historical.r1i1p1f1.glb.mon.psl.tavg-u-hxy-u.g115.v20261008
+    instance_id: CMIP7.CMIP.ACCESS-Consortium.ACCESS-ESM1-6.historical.r1i1p1f1.glb.mon.psl.tavg-u-hxy-u.g115.v20261130
     institution_id: ACCESS-Consortium
     license_id: CC-BY-4.0
     long_name: Sea Level Pressure
@@ -115,8 +115,8 @@ cmip7:
     start_time: '2010-01-16 12:00:00'
     time_range: 2010-01-16 12:00:00-2019-12-16 12:00:00
     time_units: days since 1970-01-01 00:00:00
-    tracking_id: hdl:21.14107/e9065f71-3723-4b5e-af95-1ad00e2f322c
+    tracking_id: hdl:21.14107/44c55c92-f4d5-430e-a5e9-1253fc2596e6
     units: Pa
     variable_id: psl
     variant_label: r1i1p1f1
-    version: v20261008
+    version: v20261130

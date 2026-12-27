@@ -1,5 +1,5 @@
 {
-  "catalog_hash": "c20fae2a1daae892a81d83bd9ebe4ecc45f0cccf",
+  "catalog_hash": "fcece80d311ff0a47faf6af0f1382aa081c310b1",
   "committed": {
     "diagnostic.json": "29dddfed21b0bd78dca8c34d8ebee88ee42f64ca52091b5862e3f9021b145d6e",
     "output.json": "330e3c6efa0de632257e708e033a95ca9bb803dc58f1069a3a5388f628faf52e",
@@ -12,52 +12,52 @@
       "size": 768
     },
     "ACCESS-ESM1-6.nc": {
-      "sha256": "f292c8dae5d453b03bbe4c5c4d3bee21a3a5541f75dca30843af7228a0346e3d",
+      "sha256": "026acad3c396293bfa4ff899e3f95448ec56401bf19296d29c13ed8c7967ed57",
       "size": 3146783
     },
     "ACCESS-ESM1-6_None_bias.png": {
-      "sha256": "df9dd57118401be9fafb5fa2294b341d546c1f06a056243c2a5cd38a987f8aad",
-      "size": 47322
+      "sha256": "c3f31dc0271af7aa610a9fd6e0fc751402e01f8342905bd8c2171deed40f0ebf",
+      "size": 46794
     },
     "ACCESS-ESM1-6_None_biasscore.png": {
-      "sha256": "45d012ab435ba5d4cc7ea7b1b04c1a06376ed3568b647a2942fc182e9d5f1a91",
-      "size": 61198
+      "sha256": "1295aaa3f3524c10e5027ed9e35bc6f4cf4ebfabb4043501715ef57605c1b1e0",
+      "size": 60593
     },
     "ACCESS-ESM1-6_None_cycle.png": {
-      "sha256": "2f4959e9d9f282f2bdc9cc1ab61ffbd4cff6124bed4bf957e2ff4b960ae00730",
-      "size": 40339
+      "sha256": "fc8eb29e4d286ecc232d143e9f1df61075e6167e12197682dfd4d6d3907791ef",
+      "size": 40865
     },
     "ACCESS-ESM1-6_None_cyclescore.png": {
-      "sha256": "659c006244e007e29f5875837139732a831c00afd1cb518e37b5d1013e65732b",
-      "size": 50945
+      "sha256": "9e70c540dff9278d855d72f3e7fb3e57ae6bfaee3702ba1bf36d19ef248ba5f3",
+      "size": 50563
     },
     "ACCESS-ESM1-6_None_mean.png": {
-      "sha256": "64f919c7654a570b13a034ecf50a074d5d36840c1710b8bccd2f0434443e9720",
-      "size": 41022
+      "sha256": "ef77f65be52bb0dc79db0028bf66dbdcf65ceb182db48c69d6f2bca3a3fec965",
+      "size": 40382
     },
     "ACCESS-ESM1-6_None_shift.png": {
-      "sha256": "3017c1836a5ef881ce7518e27b3c9f3248e8fa7a8379e3b6697c1055a8924230",
-      "size": 51383
+      "sha256": "7674f4a7bffc7bb172dead5bbec15a02a1283138122ef2ce9289f1079d629de9",
+      "size": 50661
     },
     "ACCESS-ESM1-6_None_tmax.png": {
-      "sha256": "ada4b9017e61e7f83ca048f59e016b93c698b7118899679c882a786a3a07b0f1",
-      "size": 50869
+      "sha256": "d4e6863988fd8c65b832410b899fea38dc172f1228aec9e569eb7499869c1ca2",
+      "size": 50289
     },
     "None_None_taylor.png": {
-      "sha256": "bf947b8c0bd86f0b03e6118ea67f5a14fcaf917c977bda2a3d9b4395d79420ce",
-      "size": 101262
+      "sha256": "5317f9c6a461b3c21bee3b894214a5aacfbab0b2ad5b35f8ca87c8821143fdf2",
+      "size": 103680
     },
     "Reference.nc": {
-      "sha256": "ff4d12543621c8a46f763df4ca3d93075a2f62517c55c503184d248d3cb9f187",
+      "sha256": "2b70f1c96a2928353b71f2307a08208e555feb4ccda97503d55015bfb6a2e6a2",
       "size": 1065829
     },
     "Reference_None_mean.png": {
-      "sha256": "5fd99f417d6a27cf65c8e5592f21e395c82e78c2ebae6a177c353571151926a9",
-      "size": 40342
+      "sha256": "073a3f6a153bb3ed95fd55e12d325eb7753ed71e7d6b3d1dae77f2ab243b0515",
+      "size": 40753
     },
     "Reference_None_tmax.png": {
-      "sha256": "a8c729aa6209b35eed8971e0fa3e77375690e0d79220be821821a9eedb38b848",
-      "size": 50353
+      "sha256": "9bd708c85c0c1619bf51e967019ee26cb7c2510a14b68c692fa7f7c66c34071f",
+      "size": 50585
     },
     "diagnostic.json": {
       "sha256": "c1edad97de82bed2af4aba8e1b1782924eaa4bd35ac61ef04b8792c0e7936b42",

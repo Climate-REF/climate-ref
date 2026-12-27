@@ -12,116 +12,116 @@
       "size": 1846
     },
     "CanESM5.nc": {
-      "sha256": "911619aa6711284137712f5b39cf3d57bd5e16d183cd940ca70c4c1acc0373c9",
+      "sha256": "4163ae4174aed04f5ada199f3292100a783a96466ef543ed34b4168b7f06bf7e",
       "size": 17472572
     },
     "CanESM5_global_bias.png": {
-      "sha256": "e2e44b0e2dc1993a6a779a8d3064ddedfd043e433ea989b0d87dc1c50ee1f715",
-      "size": 36163
+      "sha256": "25e4834e6c9f6f145b4fe5a189b8eb0d384fa2550a1078ca99826357c6e178ee",
+      "size": 36604
     },
     "CanESM5_global_biasscore.png": {
-      "sha256": "981bbe9342daa6162042636ac21161e8e12e809fc4ae62984a29e92d5638cdc5",
-      "size": 53298
+      "sha256": "2d91b4839471580a0461e7c6bc13d3c3bffb51d2555083b1284e9369dd0c63f4",
+      "size": 53048
     },
     "CanESM5_global_cycle.png": {
-      "sha256": "31869a79c9b2b6b255628dcc4f92bc45810fc9d297472088defa94e0945a0325",
-      "size": 38514
+      "sha256": "81353f4da1ba9a9c388c642f37a732ea40b089454d59cb623bed76360b294829",
+      "size": 41074
     },
     "CanESM5_global_cyclescore.png": {
-      "sha256": "97995ac0cf0a49885febe2dd7d8d9bb80534ef3c5cf3b20fa74e1b1309c8b72e",
-      "size": 44464
+      "sha256": "707e29a43aa47719ad817a86a5176f9f3a7a7bf5f31e5d655dcddf288912cd57",
+      "size": 44247
     },
     "CanESM5_global_mean.png": {
-      "sha256": "54ec932b5297989d1e20d330d5663a260793b14542fd360bb0ffea5047128b48",
-      "size": 24312
+      "sha256": "1cc08349e10bab727334961fa8e7ef3a1e07b72a98c9a8006f051d6fa804ffc9",
+      "size": 24887
     },
     "CanESM5_global_rmse.png": {
-      "sha256": "9e98b542b9b3c7783f57632424e23a128317f8747c2cd6c5d1f5a009eae6e0eb",
-      "size": 35357
+      "sha256": "6d0a170f6c694a63986b4baa8cbf0e3dd1c79675047a3cfb0a2197384cfdc278",
+      "size": 35128
     },
     "CanESM5_global_rmsescore.png": {
-      "sha256": "49621cbf5593b18e064c4854c9d94f65e42cbdb3880c10c47493cb995a7fe5c5",
-      "size": 34828
+      "sha256": "c10256ed43e135467f2ad0268ff4444957c66535da7750c46acf1286e690f362",
+      "size": 34171
     },
     "CanESM5_global_shift.png": {
-      "sha256": "a90f10b38fa252df84bd488c4dcf959ebc784a6b2dbaeff6a165c8b214897e6b",
-      "size": 43767
+      "sha256": "378937131e481729513fd1f3eb60fb0d62509636341b680cb08deab4f3fb5fb4",
+      "size": 44092
     },
     "CanESM5_global_tmax.png": {
-      "sha256": "e48956f6855b6ddc204ab4e0ce2a620d19ead8625a5d3703cd7b6ffcac9b6f8e",
-      "size": 30220
+      "sha256": "a4968fa3285b31b950f74b0d69c29b7c7efe36e8014d90bb9f44c795686be048",
+      "size": 30631
     },
     "CanESM5_global_trace.png": {
-      "sha256": "fdc15c628186cbddbc7c3f7c01edd4cb2cdd34aae0aa73ed3eaed1e83525f869",
-      "size": 69682
+      "sha256": "13bde724de9ef7f6dead2e96aaf2d98fbbc3cc7f9bda0a2d2706b677618284aa",
+      "size": 71531
     },
     "CanESM5_tropical_bias.png": {
-      "sha256": "4a2e4e6a8a9618dfda4d882111508331f6538ebca0fd44a084577f5f93b052bd",
-      "size": 17862
+      "sha256": "e24a60610e92bd956d97f6e5b7de4c1e06f62d28589e984aac9c31cf402b46c8",
+      "size": 18154
     },
     "CanESM5_tropical_biasscore.png": {
-      "sha256": "3efaf0e51e34a74245d76e60ed318815a6e87dd06ae15f4f5f4e2ad2efeee14e",
-      "size": 21103
+      "sha256": "7a6c2345a4bce7c9c10d3a1e11e99acf5d6eca79cac3bc2775de54fcc55e1c88",
+      "size": 21127
     },
     "CanESM5_tropical_cycle.png": {
-      "sha256": "9125db804e0b72c0df6efd277b0e59d209396fae0429df1ef4e4322536341149",
-      "size": 37877
+      "sha256": "4ceb98834e1420d76c447564e43933022ea53c8b748ee52f223937a016d3c36e",
+      "size": 40072
     },
     "CanESM5_tropical_cyclescore.png": {
-      "sha256": "49a9bf45bf86de4a6f8c4b858cc51f5898493c92e4b2e5b00f8706a3391e55ca",
-      "size": 18787
+      "sha256": "ebf5b559eb088be42cf3f868ced5e243b66bbc06932bfeda34cfc13ef39fb473",
+      "size": 18647
     },
     "CanESM5_tropical_mean.png": {
-      "sha256": "2503e5ede1f04be61fa13b9af9b06bfee74ada6c107f4ddecf322a0d2949cfc0",
-      "size": 14247
+      "sha256": "ff80b363d89221e2a231a68715814a5278107bc2663f396532b512525b49d0b7",
+      "size": 14742
     },
     "CanESM5_tropical_rmse.png": {
-      "sha256": "d1af61a32beb8a6f55817ba1964211a47a115af926cb9d7f207e5dc4313e4e3c",
-      "size": 17186
+      "sha256": "f22097b516c3a06ac038c9339b1a76274ad17bf2d2fba5adbfbb6f69fd8bbe5b",
+      "size": 17037
     },
     "CanESM5_tropical_rmsescore.png": {
-      "sha256": "d3de6733ce6b59ecf4a9afa449d89acb050c6d98b1ff38541add8760e8c7575a",
-      "size": 17277
+      "sha256": "536f87e6c59b6accd8f9280ccd1791d93ce17daa6c56459fc8935482e093e598",
+      "size": 16773
     },
     "CanESM5_tropical_shift.png": {
-      "sha256": "0afde40f6dd735e11cf6b807d943dfabf6d9c76a3965c6ff72cb7fd4e5a190da",
-      "size": 17474
+      "sha256": "fa9c96cd944a7b492a13a388e7b224ee9d0a0995babe9a537f9fce08a85f374f",
+      "size": 17468
     },
     "CanESM5_tropical_tmax.png": {
-      "sha256": "f3b68cbf0439f6dfceeb052f9f7a0622e6bfd1e72d95facb2cd8568a89120998",
-      "size": 17823
+      "sha256": "735cee969f7f014b4af59ab567a5e4c345aa654f3a88e8fe1d548f44ad435469",
+      "size": 18072
     },
     "CanESM5_tropical_trace.png": {
-      "sha256": "58599f102c5e1ba3e16080f586ec77d33583d735b238b04158d9b30ff0621450",
-      "size": 74909
+      "sha256": "da466b6c0c6ea5b56621963c1bd12bbc0a521a054f05802cb2fd181e44c0da83",
+      "size": 75609
     },
     "None_global_taylor.png": {
-      "sha256": "ea3f02d58ec5f12d068f213b0fca37c1c1db768e5c515abb2f924b5d78feae9e",
-      "size": 101199
+      "sha256": "6446846daba21b9acac6ba0ece566bbbeb7cfe3dae42336fb2169c21ec282d42",
+      "size": 103639
     },
     "None_tropical_taylor.png": {
-      "sha256": "81c277a992ec4a242115576fba63562196424068ccfaed7defc0ebd6ddf7c70e",
-      "size": 101241
+      "sha256": "da1a5914a3029a769ea49a19af45d31b986e2207ed9a1305882a7b286b93cc4d",
+      "size": 103705
     },
     "Reference.nc": {
-      "sha256": "3313d59ca53bf31ff9a854ae9312169d806c577d5a394da0695d3737e1980afa",
+      "sha256": "081f39529c9c7d0944de91ad04917fe16bb7d26b2aef9b7d514428738e70740f",
       "size": 4192021
     },
     "Reference_global_mean.png": {
-      "sha256": "3e11ee702a217a386f53bcd14f2dd45759ce0e5112d1e735dd6fd427d7896ba8",
-      "size": 36045
+      "sha256": "e2615b1579f47699a4299ada1c15fb0f30fee40c6957fb5228250efd9a83f8fe",
+      "size": 36689
     },
     "Reference_global_tmax.png": {
-      "sha256": "af642a1a9e1320e1d68d4436a37d7677185619cdac4fb9c280592aa753891e4c",
-      "size": 44248
+      "sha256": "722c6479de37fe033514de0b34d9fec6412183b99e4838c56ae49da323318a1a",
+      "size": 44494
     },
     "Reference_tropical_mean.png": {
-      "sha256": "da3fc759051d6879a0ec9f9a17f9d41f60451905916846398c4613ca948c5e4a",
-      "size": 18570
+      "sha256": "9d14741db47b12d74adbc6c4b9d2c8c4ee1edb1047ef555df330c93a8fbefd2c",
+      "size": 18970
     },
     "Reference_tropical_tmax.png": {
-      "sha256": "801f8358867789deaa8878510770ec77354e71ba8132e2e1793f3f89b82208a2",
-      "size": 21371
+      "sha256": "98c0e4c523229510113ea5cfa977cdd30b4918c1eb289c2ecb6dd6276727e5b0",
+      "size": 21406
     },
     "diagnostic.json": {
       "sha256": "0694751a8de32554701f7a33f8974e1f4380521c6a81c1a7ac953f3f809126da",

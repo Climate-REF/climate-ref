@@ -132,7 +132,7 @@ def solve_executions(
     data_catalog: Mapping[SourceDatasetType, pd.DataFrame | DataCatalog],
     diagnostic: Diagnostic,
     provider: DiagnosticProvider,
-) -> typing.Generator[DiagnosticExecution, None, None]:
+) -> typing.Generator[DiagnosticExecution]:
     """Turn discovered matches into potential executions, retaining REF's legacy OR skip signal."""
     matched = False
     # A late failure must not leave a partly submitted diagnostic.
@@ -325,7 +325,7 @@ class ExecutionSolver:
         filters: SolveFilterOptions | None = None,
         *,
         on_error: Callable[[str], None] | None = None,
-    ) -> typing.Generator[DiagnosticExecution, None, None]:
+    ) -> typing.Generator[DiagnosticExecution]:
         """
         Solve which executions need to be calculated for a dataset
 

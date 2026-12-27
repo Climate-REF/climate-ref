@@ -73,7 +73,7 @@ def migrated_db_template(shared_session_dir: Path) -> Path:
 
 
 @pytest.fixture
-def db(config: Config, migrated_db_template: Path) -> Generator[Database, None, None]:
+def db(config: Config, migrated_db_template: Path) -> Generator[Database]:
     _clone_db(config.db.database_url, migrated_db_template)
     database = Database.from_config(config, run_migrations=False)
     yield database
@@ -158,7 +158,7 @@ def db_seeded_template(  # noqa: PLR0913
 
 
 @pytest.fixture
-def db_seeded(db_seeded_template: Path, config: Config) -> Generator[Database, None, None]:
+def db_seeded(db_seeded_template: Path, config: Config) -> Generator[Database]:
     _clone_db(config.db.database_url, db_seeded_template)
 
     database = Database.from_config(config, run_migrations=False)

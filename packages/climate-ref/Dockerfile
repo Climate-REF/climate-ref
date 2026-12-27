@@ -2,7 +2,7 @@
 # This docker container packages up the REF cli tool with the default set of diagnostic providers
 # used as part of the CMIP7 FastTrack process.
 
-FROM ghcr.io/astral-sh/uv:0.14-python3.12-trixie-slim AS base
+FROM ghcr.io/astral-sh/uv:0.14-python3.14-trixie-slim AS base
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     git \
@@ -17,6 +17,9 @@ ENV UV_LINK_MODE=copy
 WORKDIR /app
 
 FROM base AS build
+# Use the image's Python, not the version in .python-version
+ENV UV_PYTHON=/usr/local/bin/python3
+
 # Install the project's dependencies using the lockfile and settings
 RUN --mount=type=cache,target=/root/.cache/uv \
     --mount=type=bind,source=uv.lock,target=uv.lock \

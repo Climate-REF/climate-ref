@@ -42,14 +42,13 @@ def _resolve(path: Path) -> Path:
     """
     Resolve symlinks in ``path``, allowing it to be missing.
 
-    A symlink loop or an unreadable component raises ``ValueError``,
-    because Python 3.12 raises ``RuntimeError`` for a loop and later versions return the path unresolved.
+    A symlink loop or an unreadable component raises ``ValueError``.
     """
     try:
         return path.resolve(strict=True)
     except FileNotFoundError:
         return path.resolve()
-    except (OSError, RuntimeError) as exc:
+    except OSError as exc:
         raise ValueError(f"Cannot resolve {str(path)!r}: {exc}") from exc
 
 

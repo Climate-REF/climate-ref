@@ -34,7 +34,7 @@ jobs:
         uses: astral-sh/setup-uv@v10.4.2
         with:
           version: "0.14.0"
-          python-version: "3.12"
+          python-version: "3.13"
       - name: Verify installable
         # TODO: this step fails we fix https://github.com/Climate-REF/climate-ref/issues/217
         continue-on-error: true

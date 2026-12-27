@@ -162,8 +162,10 @@ regression-gate:  ## run the regression baseline coupling gate + replay (compare
 
 .PHONY: test
 test: clean test-core test-ref test-executors test-diagnostics test-integration ## run the tests
+ifneq ($(COVERAGE),0)
 	uv run coverage combine
 	uv run coverage report
+endif
 
 .PHONY: test-quick
 test-quick: clean  ## run all the tests at once

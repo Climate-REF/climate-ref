@@ -345,7 +345,7 @@ def test_transform_results_empty_results_and_dimensions():
         "RESULTS": {},
         "DIMENSIONS": {"json_structure": []},
     }
-    with pytest.raises(ValueError, match="'model' is not in list"):
+    with pytest.raises(ValueError, match="not in list"):
         _transform_results(input_data)
 
 

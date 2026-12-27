@@ -73,6 +73,9 @@ ruff-fixes:  ## fix the code using ruff
 # module-level code in entry-point plugins is tracked from process start.
 # Each target writes a parallel-compatible data file. The `test` target combines
 # the files before reporting.
+# Set COVERAGE=0 to run the tests without it.
+COVERAGE ?= 1
+run-pytest = $(if $(filter 0,$(COVERAGE)),python,coverage run --source=$(1)) -m pytest
 
 .PHONY: test-ref
 test-ref: test-ref-unit test-ref-integration  ## run all the climate-ref tests (unit + integration)
@@ -80,8 +83,7 @@ test-ref: test-ref-unit test-ref-integration  ## run all the climate-ref tests (
 .PHONY: test-ref-unit
 test-ref-unit:  ## run the climate-ref unit tests (+ src doctests)
 	uv run --package climate-ref \
-		coverage run --source=packages/climate-ref/src \
-		-m pytest packages/climate-ref \
+		$(call run-pytest,packages/climate-ref/src) packages/climate-ref \
 		--ignore=packages/climate-ref/tests/integration \
 		-r a -v --doctest-modules --durations=0 --durations-min=1
 
@@ -96,51 +98,44 @@ test-reader-perf:  ## run the reader performance tests against a synthetic datab
 .PHONY: test-ref-integration
 test-ref-integration:  ## run the climate-ref integration tests
 	uv run --package climate-ref \
-		coverage run --source=packages/climate-ref/src \
-		-m pytest packages/climate-ref/tests/integration \
+		$(call run-pytest,packages/climate-ref/src) packages/climate-ref/tests/integration \
 		-r a -v --durations=20
 
 .PHONY: test-core
 test-core:  ## run the tests
 	uv run --package climate-ref-core \
-		coverage run --source=packages/climate-ref-core/src \
-		-m pytest packages/climate-ref-core \
+		$(call run-pytest,packages/climate-ref-core/src) packages/climate-ref-core \
 		-r a -v --doctest-modules --durations=20
 
 .PHONY: test-celery
 test-celery:  ## run the tests
 	uv run --package climate-ref-celery \
-		coverage run --source=packages/climate-ref-celery/src \
-		-m pytest packages/climate-ref-celery \
+		$(call run-pytest,packages/climate-ref-celery/src) packages/climate-ref-celery \
 		-r a -v --doctest-modules --durations=20
 
 .PHONY: test-diagnostic-example
 test-diagnostic-example:  ## run the tests
 	uv run --package climate-ref-example \
-		coverage run --source=packages/climate-ref-example/src \
-		-m pytest packages/climate-ref-example \
+		$(call run-pytest,packages/climate-ref-example/src) packages/climate-ref-example \
 		-r a -v --doctest-modules --durations=20
 
 .PHONY: test-diagnostic-esmvaltool
 test-diagnostic-esmvaltool:  ## run the tests
 	uv run --package climate-ref-esmvaltool \
-		coverage run --source=packages/climate-ref-esmvaltool/src \
-		-m pytest packages/climate-ref-esmvaltool \
+		$(call run-pytest,packages/climate-ref-esmvaltool/src) packages/climate-ref-esmvaltool \
 		-r a -v --doctest-modules --durations=20
 
 .PHONY: test-diagnostic-ilamb
 test-diagnostic-ilamb:  ## run the tests
 	uv run ref datasets fetch-data --registry ilamb-test
 	uv run --package climate-ref-ilamb \
-		coverage run --source=packages/climate-ref-ilamb/src \
-		-m pytest packages/climate-ref-ilamb \
+		$(call run-pytest,packages/climate-ref-ilamb/src) packages/climate-ref-ilamb \
 		-r a -v --doctest-modules --durations=20
 
 .PHONY: test-diagnostic-pmp
 test-diagnostic-pmp:  ## run the tests
 	uv run --package climate-ref-pmp \
-		coverage run --source=packages/climate-ref-pmp/src \
-		-m pytest packages/climate-ref-pmp \
+		$(call run-pytest,packages/climate-ref-pmp/src) packages/climate-ref-pmp \
 		-r a -v --doctest-modules --durations=20
 
 .PHONY: test-integration
@@ -167,8 +162,10 @@ regression-gate:  ## run the regression baseline coupling gate + replay (compare
 
 .PHONY: test
 test: clean test-core test-ref test-executors test-diagnostics test-integration ## run the tests
+ifneq ($(COVERAGE),0)
 	uv run coverage combine
 	uv run coverage report
+endif
 
 .PHONY: test-quick
 test-quick: clean  ## run all the tests at once

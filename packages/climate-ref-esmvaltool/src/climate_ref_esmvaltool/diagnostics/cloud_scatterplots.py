@@ -146,7 +146,7 @@ class CloudScatterplotCltSwcre(ESMValToolDiagnostic):
         ("clt", "rsut", "rsutcs"),
         branded_variables=("clt_tavg-u-hxy-u", "rsut_tavg-u-hxy-u", "rsutcs_tavg-u-hxy-u"),
     )
-    update_recipe = partial(update_recipe, var_x="clt", var_y="swcre")
+    update_recipe = staticmethod(partial(update_recipe, var_x="clt", var_y="swcre"))
     files = (
         FileDefinition(
             file_pattern="plots/plot_joint_clt_swcre_model/plot/png/*.png",
@@ -231,7 +231,7 @@ class CloudScatterplotClwviPr(ESMValToolDiagnostic):
         ("clwvi", "pr"),
         branded_variables=("clwvi_tavg-u-hxy-u", "pr_tavg-u-hxy-u"),
     )
-    update_recipe = partial(update_recipe, var_x="clwvi", var_y="pr")
+    update_recipe = staticmethod(partial(update_recipe, var_x="clwvi", var_y="pr"))
     files = (
         FileDefinition(
             file_pattern="plots/plot_joint_clwvi_pr_model/plot/png/*.png",
@@ -316,7 +316,7 @@ class CloudScatterplotCliviLwcre(ESMValToolDiagnostic):
         ("clivi", "rlut", "rlutcs"),
         branded_variables=("clivi_tavg-u-hxy-u", "rlut_tavg-u-hxy-u", "rlutcs_tavg-u-hxy-u"),
     )
-    update_recipe = partial(update_recipe, var_x="clivi", var_y="lwcre")
+    update_recipe = staticmethod(partial(update_recipe, var_x="clivi", var_y="lwcre"))
     files = (
         FileDefinition(
             file_pattern="plots/plot_joint_clivi_lwcre_model/plot/png/*.png",
@@ -401,7 +401,7 @@ class CloudScatterplotCliTa(ESMValToolDiagnostic):
         ("cli", "ta"),
         branded_variables=("cli_tavg-al-hxy-u", "ta_tavg-p19-hxy-air"),
     )
-    update_recipe = partial(update_recipe, var_x="cli", var_y="ta")
+    update_recipe = staticmethod(partial(update_recipe, var_x="cli", var_y="ta"))
     files = (
         FileDefinition(
             file_pattern="plots/plot_joint_cli_ta_model/plot/png/*.png",

@@ -18,6 +18,8 @@ classifiers = [
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
     "Topic :: Scientific/Engineering",
     "License :: OSI Approved :: Apache Software License",
 ]
@@ -26,7 +28,8 @@ dependencies = [
     "climate-ref-core",
     "netcdf4>=1.7.2",
     "pooch >= 1.8",
-    "pyyaml",
+    # 6.0.4 and 6.0.5 mis-resolve the YAML merge keys used by the recipes.
+    "pyyaml!=6.0.4,!=6.0.5",
     "xarray >= 2023.3.0",
 ]
 [project.entry-points."climate-ref.providers"]

@@ -36,7 +36,14 @@ jobs:
   # integration suite runs in the separate tests-integration job below so the
   # two execute in parallel rather than serially in one runner.
   tests-core:
+    env:
+      # Coverage is only measured on one version.
+      COVERAGE: ${{ matrix.python-version == '3.13' && '1' || '0' }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: [ "3.13", "3.14", "3.15" ]
     defaults:
       run:
         shell: bash
@@ -45,7 +52,7 @@ jobs:
         uses: actions/checkout@v7
       - uses: ./.github/actions/setup
         with:
-          python-version: "3.13"
+          python-version: ${{ matrix.python-version }}
       - name: Fetch sample data
         run: uv run ref datasets fetch-sample-data
       - name: Test core
@@ -66,6 +73,7 @@ jobs:
           time make test-celery
           echo "::endgroup::"
       - name: Coverage report
+        if: matrix.python-version == '3.13'
         # Per-job coverage is partial (the integration job covers the rest), so
         # the aggregate fail_under gate is enforced by codecov/project rather
         # than here -- both jobs upload to the same `core` flag.
@@ -74,6 +82,7 @@ jobs:
           uv run coverage report --fail-under=0
           uv run coverage xml --fail-under=0
       - name: Upload coverage reports to Codecov with GitHub Action
+        if: matrix.python-version == '3.13'
         uses: codecov/codecov-action@v7
         with:
           flags: core
@@ -124,12 +133,15 @@ jobs:
   tests-providers:
     env:
       REF_TEST_OUTPUT: "test-outputs"
+      # Coverage is only measured on one version.
+      COVERAGE: ${{ matrix.python-version == '3.13' && '1' || '0' }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
         provider: [example, esmvaltool, ilamb, pmp]
-    name: tests-providers (${{ matrix.provider }})
+        python-version: [ "3.13", "3.14", "3.15" ]
+    name: tests-providers (${{ matrix.provider }}, ${{ matrix.python-version }})
     defaults:
       run:
         shell: bash
@@ -138,7 +150,7 @@ jobs:
         uses: actions/checkout@v7
       - uses: ./.github/actions/setup
         with:
-          python-version: "3.13"
+          python-version: ${{ matrix.python-version }}
       # Only sample data is needed up front; the ilamb target fetches its own
       # ilamb-test registry, so the other providers skip that download.
       - name: Fetch sample data
@@ -149,6 +161,7 @@ jobs:
           time make test-diagnostic-${{ matrix.provider }}
           echo "::endgroup::"
       - name: Coverage report
+        if: matrix.python-version == '3.13'
         # Per-job coverage is scoped to a single provider, so the aggregate
         # fail_under gate is enforced by codecov/project (all jobs upload to the
         # same `providers` flag) rather than here.
@@ -157,6 +170,7 @@ jobs:
           uv run coverage report --fail-under=0
           uv run coverage xml --fail-under=0
       - name: Upload coverage reports to Codecov with GitHub Action
+        if: matrix.python-version == '3.13'
         uses: codecov/codecov-action@v7
         with:
           flags: providers
@@ -166,30 +180,10 @@ jobs:
         uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: test-output-providers-${{ matrix.provider }}
+          name: test-output-providers-${{ matrix.provider }}-${{ matrix.python-version }}
           path: ${{ env.REF_TEST_OUTPUT }}
           if-no-files-found: ignore
           retention-days: 7
-
-  # The other test jobs run on 3.13. This runs the unit tests on newer versions, without coverage.
-  tests-newer-python:
-    strategy:
-      fail-fast: false
-      matrix:
-        python-version: [ "3.14", "3.15" ]
-    runs-on: ubuntu-latest
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v7
-      - uses: ./.github/actions/setup
-        with:
-          python-version: ${{ matrix.python-version }}
-      - name: Fetch test data
-        run: make fetch-test-data
-      - name: Run unit tests
-        run: |
-          uv run pytest packages --ignore=packages/climate-ref/tests/integration \
-            -n 4 --dist=loadscope -r a --durations=20
 
   imports-without-extras:
     strategy:
@@ -291,7 +285,6 @@ jobs:
       - tests-core
       - tests-integration
       - tests-providers
-      - tests-newer-python
       - imports-without-extras
       - check-build
       - check-for-changelog

@@ -93,7 +93,6 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Oldest and newest only, to limit the load on the self-hosted runners.
         python-version: [ "3.12", "3.15" ]
     runs-on: "arc-climate-ref"
     defaults:

@@ -297,6 +297,18 @@ class TestSolveLockFile:
         mock_solve.assert_not_called()
         assert "is not a lock file" in result.stderr
 
+    def test_refuses_to_lock_a_database_that_does_not_exist_yet(
+        self, config, invoke_cli, mock_solve, tmp_path
+    ):
+        config.db.database_url = f"sqlite:///{tmp_path}/new.db"
+        config.save()
+
+        result = invoke_cli(["solve", "--lock-file", str(tmp_path / "new.db")], expected_exit_code=1)
+
+        mock_solve.assert_not_called()
+        assert "is not a lock file" in result.stderr
+        assert not (tmp_path / "new.db").exists()
+
     def test_lock_from_env(self, sample_data_dir, db, invoke_cli, mock_solve, tmp_path, monkeypatch):
         monkeypatch.setenv("REF_CONFIGURATION", str(tmp_path / "ref-config"))
         monkeypatch.setenv("REF_LOCK", "true")

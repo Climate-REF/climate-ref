@@ -296,7 +296,16 @@ def database_lock(ctx: typer.Context, lock: bool, lock_file: Path | None) -> Gen
     The block must be the first to use ``ctx.obj.database``,
     because opening it backs it up, migrates it and refreshes this node's view of it.
     """
-    with exclusive_lock(resolve_lock_file(lock, lock_file, ctx.obj.configuration_directory)):
+    path = resolve_lock_file(lock, lock_file, ctx.obj.configuration_directory)
+    if path is not None:
+        from climate_ref.database import _get_sqlite_path
+
+        # Also covers a database that does not exist yet, which exclusive_lock cannot recognise
+        db_path = _get_sqlite_path(ctx.obj.config.db.database_url)
+        if db_path is not None and path.resolve() == db_path.resolve():
+            logger.error(f"{path} is not a lock file. Use a separate file for the lock.")
+            raise typer.Exit(code=1)
+    with exclusive_lock(path):
         try:
             yield
         finally:

@@ -467,6 +467,7 @@ class TestRefreshNfsCache:
         ("sqlite:///file:/shared/run%25201/ref.db?uri=true", Path("/shared/run 1/ref.db")),
         ("sqlite:///file:/shared/ref.db?mode=ro&uri=true", None),
         ("sqlite:///file:/shared/ref.db?immutable=1&uri=true", None),
+        ("sqlite:///file:/shared/ref.db?immutable=0&uri=true", Path("/shared/ref.db")),
         ("sqlite:///file:/shared/ref.db", None),
         ("sqlite:///file:shared?mode=memory&cache=shared&uri=true", None),
         ("sqlite:///file::memory:?uri=true", None),

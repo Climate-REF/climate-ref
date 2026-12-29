@@ -89,7 +89,8 @@ def _get_writable_uri_path(database_url: str) -> Path | None:
     options = dict(urlparse.parse_qsl(split_url.query))
     if split_url.scheme != "sqlite" or uri.scheme != "file" or "uri" not in options:
         return None
-    if options.get("mode") in ("ro", "memory") or "immutable" in options or uri.path in ("", ":memory:"):
+    immutable = options.get("immutable", "").lower() in ("1", "true", "yes", "on")
+    if immutable or options.get("mode") in ("ro", "memory") or uri.path in ("", ":memory:"):
         return None
     # SQLite decodes the path again, after SQLAlchemy has decoded the URL.
     return Path(urlparse.unquote(uri.path))

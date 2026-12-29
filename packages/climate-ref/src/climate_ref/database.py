@@ -651,6 +651,7 @@ class Database:
 
         cv = CV.load(config.paths.dimensions_cv_resource)
         db = Database(database_url, connect_args=connect_args or None)
+
         if read_only and db._engine.dialect.name == "postgresql":
             sqlalchemy.event.listen(db._engine, "begin", _begin_read_only)
         if run_migrations:

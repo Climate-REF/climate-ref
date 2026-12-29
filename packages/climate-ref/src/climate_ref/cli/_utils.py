@@ -4,7 +4,7 @@ import fcntl
 import json
 import os
 from collections.abc import Generator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from enum import StrEnum
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated
@@ -26,6 +26,9 @@ LOCK_ENVVAR = "REF_LOCK"
 LOCK_FILE_ENVVAR = "REF_LOCK_FILE"
 LOCK_HELD_EXIT_CODE = 75
 """``EX_TEMPFAIL``, so callers can tell a skipped run from a failed one"""
+
+SQLITE_HEADER = b"SQLite format 3\x00"
+"""What every SQLite database starts with"""
 
 LockOption = Annotated[
     bool,
@@ -236,17 +239,19 @@ def render_dataframe(
         pretty_print_df(df, console=console)
 
 
-def resolve_lock_file(lock: bool, lock_file: Path | None) -> Path | None:
+def resolve_lock_file(
+    lock: bool, lock_file: Path | None, configuration_directory: Path | None = None
+) -> Path | None:
     """
     Pick the lock file for a command, or None when locking is off
 
     A lock file path turns locking on by itself.
-    ``--lock`` alone uses ``ref.lock`` in the REF configuration directory.
+    ``--lock`` alone uses ``ref.lock`` in ``configuration_directory``, or else in ``REF_CONFIGURATION``.
     """
     if lock_file is not None:
         return lock_file
     if lock:
-        return env.path("REF_CONFIGURATION").resolve() / "ref.lock"
+        return (configuration_directory or env.path("REF_CONFIGURATION")).resolve() / "ref.lock"
     return None
 
 
@@ -264,6 +269,11 @@ def exclusive_lock(path: Path | None) -> Generator[None]:
         return
 
     path.parent.mkdir(parents=True, exist_ok=True)
+    with suppress(FileNotFoundError), path.open("rb") as existing:
+        # Writing the PID below would destroy it
+        if existing.read(len(SQLITE_HEADER)) == SQLITE_HEADER:
+            logger.error(f"The lock file {path} is a database. Use a separate file for the lock.")
+            raise typer.Exit(code=1)
     with path.open("a+") as lock_file:
         try:
             fcntl.lockf(lock_file, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -289,7 +299,7 @@ def database_lock(ctx: typer.Context, lock: bool, lock_file: Path | None) -> Gen
     The block must be the first to use ``ctx.obj.database``,
     because opening it backs it up, migrates it and refreshes this node's view of it.
     """
-    with exclusive_lock(resolve_lock_file(lock, lock_file)):
+    with exclusive_lock(resolve_lock_file(lock, lock_file, ctx.obj.configuration_directory)):
         try:
             yield
         finally:

@@ -1,3 +1,6 @@
+import sqlite3
+from contextlib import closing
+
 import pytest
 
 from climate_ref.solver import SolveOutcome
@@ -265,6 +268,29 @@ class TestSolveLockFile:
         invoke_cli(["solve", "--lock"])
 
         assert (tmp_path / "ref-config" / "ref.lock").exists()
+
+    def test_lock_uses_the_given_configuration_directory(
+        self, sample_data_dir, db, config, invoke_cli, mock_solve, tmp_path, monkeypatch
+    ):
+        config.save(tmp_path / "shared" / "ref.toml")
+        monkeypatch.setenv("REF_CONFIGURATION", str(tmp_path / "ref-config"))
+
+        invoke_cli(["--configuration-directory", str(tmp_path / "shared"), "solve", "--lock"])
+
+        assert (tmp_path / "shared" / "ref.lock").exists()
+        assert not (tmp_path / "ref-config" / "ref.lock").exists()
+
+    def test_refuses_to_lock_a_database(self, sample_data_dir, db, invoke_cli, mock_solve, tmp_path):
+        database = tmp_path / "ref.db"
+        with closing(sqlite3.connect(database)) as connection:
+            connection.execute("CREATE TABLE kept (id INTEGER)")
+        before = database.read_bytes()
+
+        result = invoke_cli(["solve", "--lock-file", str(database)], expected_exit_code=1)
+
+        mock_solve.assert_not_called()
+        assert "is a database" in result.stderr
+        assert database.read_bytes() == before
 
     def test_lock_from_env(self, sample_data_dir, db, invoke_cli, mock_solve, tmp_path, monkeypatch):
         monkeypatch.setenv("REF_CONFIGURATION", str(tmp_path / "ref-config"))

@@ -131,9 +131,10 @@ ref solve
   A command that cannot take it exits with code 75 and changes nothing.
 - Other commands that change the database, such as `ref executions reingest`, do not take the lock.
   Run them when nothing else is writing.
-- If a command is killed part way through a write, the next one undoes the unfinished change.
+- If a command is killed part way through a write, the next one undoes the unfinished transaction.
 
-Lustre and GPFS have not been tested.
+The nodes must share POSIX locks, which NFS mounts do unless they use `nolock` or `local_lock`.
+This has been tested on NFS 4.2. Lustre and GPFS have not been tested.
 
 ## Performance benchmarking
 

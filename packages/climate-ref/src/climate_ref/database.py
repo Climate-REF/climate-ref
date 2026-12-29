@@ -82,6 +82,16 @@ def _get_sqlite_path(database_url: str) -> Path | None:
     return Path(path)
 
 
+def _get_writable_uri_path(database_url: str) -> Path | None:
+    """Extract the file path from a URI-form SQLite URL, unless it is read-only or in memory."""
+    split_url = urlparse.urlsplit(database_url)
+    uri = urlparse.urlsplit(urlparse.unquote(split_url.path[1:]))
+    mode = urlparse.parse_qs(split_url.query).get("mode", ["rwc"])[-1]
+    if split_url.scheme != "sqlite" or uri.scheme != "file" or mode in ("ro", "memory"):
+        return None
+    return None if uri.path in ("", ":memory:") else Path(uri.path)
+
+
 def _refresh_nfs_cache(db_path: Path) -> None:
     """
     Make this node look again for a journal left by a killed writer
@@ -92,14 +102,15 @@ def _refresh_nfs_cache(db_path: Path) -> None:
     """
     # SQLite keeps the journal beside the real file, not beside a symlink to it.
     db_path = db_path.resolve()
-    if not os.access(db_path.parent, os.W_OK):
-        return
     # Creating a file drops what the client remembers about the folder.
     marker = db_path.with_name(f".{db_path.name}.{uuid4().hex}.refresh")
-    marker.touch(exist_ok=False)
-    marker.unlink()
-    # Opening the journal fetches its current size.
-    with suppress(FileNotFoundError):
+    try:
+        marker.touch(exist_ok=False)
+        marker.unlink()
+    except OSError as error:
+        logger.warning(f"Could not check {db_path.parent} for an unfinished write: {error}")
+    # Opening the journal fetches its current size. SQLite reports any problem with it.
+    with suppress(OSError):
         db_path.with_name(f"{db_path.name}-journal").open("rb").close()
 
 
@@ -598,33 +609,34 @@ class Database:
             run_migrations = False
 
         database_url = validate_database_url(database_url)
-        sqlite_path = _get_sqlite_path(database_url)
+        sqlite_path = _get_sqlite_path(database_url) or _get_writable_uri_path(database_url)
         if not read_only and sqlite_path is not None:
             _refresh_nfs_cache(sqlite_path)
 
         cv = CV.load(config.paths.dimensions_cv_resource)
         db = Database(database_url, connect_args=connect_args or None)
 
-        if read_only and db._engine.dialect.name == "postgresql":
-            sqlalchemy.event.listen(db._engine, "begin", _begin_read_only)
-        if run_migrations:
-            try:
+        try:
+            if read_only and db._engine.dialect.name == "postgresql":
+                sqlalchemy.event.listen(db._engine, "begin", _begin_read_only)
+            if run_migrations:
                 if config.db.migration_policy == "explicit":
                     db.require_current_schema(config)
                     if not skip_backup:
                         db._backup_before_write(config, needs_upgrade=False)
                 else:
                     db.migrate(config, skip_backup=skip_backup)
-            except Exception:
-                db.close()
-                raise
-        # Register the CV dimensions with the MetricValue model
-        # This will add new columns to the db if the CVs have changed
-        MetricValue.register_cv_dimensions(cv)
+            # Register the CV dimensions with the MetricValue model
+            # This will add new columns to the db if the CVs have changed
+            MetricValue.register_cv_dimensions(cv)
 
-        # Register the CV dimensions with the ExecutionOutput model
-        # This enables dimension-based filtering of outputs
-        ExecutionOutput.register_cv_dimensions(cv)
+            # Register the CV dimensions with the ExecutionOutput model
+            # This enables dimension-based filtering of outputs
+            ExecutionOutput.register_cv_dimensions(cv)
+        except BaseException:
+            # Includes Ctrl-C, because the caller may release its lock next
+            db.close()
+            raise
 
         return db
 

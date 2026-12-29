@@ -102,6 +102,16 @@ class TestDbBackup:
 
         assert "Backup created at" in result.stdout
 
+    def test_backup_refreshes_the_nfs_cache_first(self, invoke_cli, mocker, tmp_path):
+        invoke_cli(["db", "migrate"])
+        steps = mocker.Mock()
+        steps.attach_mock(mocker.patch("climate_ref.cli.db._refresh_nfs_cache"), "refresh")
+        steps.attach_mock(mocker.patch("climate_ref.cli.db._create_backup", return_value=tmp_path), "backup")
+
+        invoke_cli(["db", "backup"])
+
+        assert [call[0] for call in steps.mock_calls] == ["refresh", "backup"]
+
     def test_backup_no_database_file(self, invoke_cli):
         # No migrate, so no database file exists on disk
         result = invoke_cli(["db", "backup"], expected_exit_code=1)

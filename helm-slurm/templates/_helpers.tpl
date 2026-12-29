@@ -18,6 +18,11 @@ app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
 app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- end }}
 
+{{/* Quote a value for the shell */}}
+{{- define "ref.quote" -}}
+'{{ toString . | replace "'" "'\\''" }}'
+{{- end }}
+
 {{/* ref.toml, with @RUN_DIR@ filled in by the job */}}
 {{- define "ref.toml" -}}
 {{- $s := .Values.slurm -}}
@@ -45,5 +50,7 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
     "log" (printf "%s/log" .Values.shared.path))
   "db" (dict "database_url" (printf "sqlite:///%s/db/climate_ref.db?timeout=300" .Values.shared.path))
 -}}
-{{- mergeOverwrite $defaults (deepCopy .Values.config) | toToml -}}
+{{- /* Helm reads every number as a float, and REF rejects 3.0 for an integer setting */ -}}
+{{- $toml := mergeOverwrite $defaults (deepCopy .Values.config) | toToml -}}
+{{- regexReplaceAll "(?m)= (-?[0-9]+)\\.0$" $toml "= ${1}" -}}
 {{- end }}

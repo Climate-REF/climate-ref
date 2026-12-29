@@ -13,7 +13,7 @@ spec:
   startingDeadlineSeconds: 3600
   jobTemplate:
     spec:
-      # A stopped solve is picked up by the next one
+      # An immediate retry would skip the diagnostics the stopped solve was running
       backoffLimit: 0
       activeDeadlineSeconds: {{ mul (add .Values.slurm.main.timeLimitMinutes .Values.solve.maxQueueMinutes) 60 }}
       template:
@@ -25,8 +25,8 @@ spec:
             {{- end }}
         spec:
           restartPolicy: Never
-          # Room for submit.py to cancel the Slurm job
-          terminationGracePeriodSeconds: 120
+          # Room for submit.py to cancel the Slurm jobs
+          terminationGracePeriodSeconds: 180
           automountServiceAccountToken: false
           {{- with .Values.imagePullSecrets }}
           imagePullSecrets:

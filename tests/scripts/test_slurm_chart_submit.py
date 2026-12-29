@@ -6,6 +6,7 @@ import hmac
 import json
 import os
 import signal
+import socket
 import subprocess
 import sys
 import threading
@@ -17,46 +18,70 @@ import pytest
 SCRIPT = Path(__file__).parents[2] / "helm-slurm" / "files" / "submit.py"
 KEY = b"a-test-signing-key"
 JOB_ID = 7
+NAME = socket.gethostname()
+CANCEL = ("DELETE", "/slurm/v0.0.44/jobs/")
+UNKNOWN_JOB = {"description": "Unable to query JobId=7", "error_number": 2017}
 
 
 class FakeSlurm(ThreadingHTTPServer):
-    """Reports each of ``states`` in turn, then keeps reporting the last one."""
+    """
+    Reports each of ``states`` in turn, then keeps reporting the last one.
+
+    A state can be a whole response, given as its HTTP status and body.
+    """
 
     def __init__(self) -> None:
         super().__init__(("127.0.0.1", 0), _Handler)
-        self.states = [("RUNNING", 0)]
+        self.states: list = [("RUNNING", 0)]
+        self.cancels: list[tuple[int, dict]] = [(200, {"status": []})]
         self.requests: list[tuple[str, str]] = []
         self.submitted: dict = {}
+        self.cancelled: list[dict] = []
         self.tokens: list[str] = []
         self.refusal: str | None = None
+        self.answers_submission = True
         self.polled = threading.Event()
 
 
 class _Handler(BaseHTTPRequestHandler):
     server: FakeSlurm
 
-    def _reply(self, payload: dict) -> None:
+    def _reply(self, payload: dict, status: int = 200) -> None:
         self.server.requests.append((self.command, self.path))
         self.server.tokens.append(self.headers["X-SLURM-USER-TOKEN"])
         body = json.dumps(payload).encode()
-        self.send_response(200)
+        self.send_response(status)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
 
+    def _body(self) -> dict:
+        return json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+
     def do_POST(self) -> None:
-        self.server.submitted = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-        refusal = self.server.refusal
-        self._reply({"errors": [{"description": refusal}]} if refusal else {"job_id": JOB_ID})
+        self.server.submitted = self._body()
+        if not self.server.answers_submission:
+            self.server.requests.append((self.command, self.path))
+            self.close_connection = True
+        elif self.server.refusal:
+            self._reply({"errors": [{"description": self.server.refusal}]}, 500)
+        else:
+            self._reply({"job_id": JOB_ID})
 
     def do_GET(self) -> None:
         states = self.server.states
-        state, code = states.pop(0) if len(states) > 1 else states[0]
-        self._reply({"jobs": [{"job_state": [state], "exit_code": {"return_code": {"number": code}}}]})
+        state, value = states.pop(0) if len(states) > 1 else states[0]
+        if isinstance(state, int):
+            self._reply(value, state)
+        else:
+            self._reply({"jobs": [{"job_state": [state], "exit_code": {"return_code": {"number": value}}}]})
         self.server.polled.set()
 
     def do_DELETE(self) -> None:
-        self._reply({})
+        self.server.cancelled.append(self._body())
+        cancels = self.server.cancels
+        status, payload = cancels.pop(0) if len(cancels) > 1 else cancels[0]
+        self._reply(payload, status)
 
     def log_message(self, *args: object) -> None:
         pass
@@ -91,12 +116,19 @@ def submit(slurm, tmp_path):
         "POLL_SECONDS": "0.05",
     }
 
+    started: list[subprocess.Popen] = []
+
     def start() -> subprocess.Popen:
-        return subprocess.Popen(  # noqa: S603
+        process = subprocess.Popen(  # noqa: S603
             [sys.executable, str(SCRIPT)], env=env, stdout=subprocess.PIPE, text=True
         )
+        started.append(process)
+        return process
 
-    return start
+    yield start
+    for process in started:
+        process.kill()
+        process.communicate()
 
 
 def test_follows_the_job_to_success(slurm, submit, tmp_path):
@@ -137,14 +169,23 @@ def test_fails_when_the_job_fails(slurm, submit, state, job_code, expected):
     assert process.returncode == expected
 
 
-def test_stopping_the_pod_cancels_the_job(slurm, submit):
+def test_stopping_the_pod_cancels_every_job(slurm, submit):
+    left = [
+        {"step_id": "7", "error": {"code": 0}},
+        {"step_id": "8", "error": {"code": 2009, "message": "Busy"}},
+    ]
+    slurm.cancels = [(503, {"detail": "proxy"}), (200, {"status": left}), (200, {"status": []})]
+
     process = submit()
     assert slurm.polled.wait(timeout=30)
     process.send_signal(signal.SIGTERM)
-    process.communicate(timeout=30)
+    output, _ = process.communicate(timeout=30)
 
     assert process.returncode == 128 + signal.SIGTERM
-    assert slurm.requests[-1] == ("DELETE", f"/slurm/v0.0.44/job/{JOB_ID}")
+    assert slurm.requests[-3:] == [CANCEL] * 3
+    assert slurm.cancelled[0]["job_name"] == slurm.submitted["job"]["name"] == NAME
+    assert "HTTP 503" in output
+    assert "cancelling slurm jobs 7, 8 (Busy)" in output
 
 
 def test_reports_why_slurm_refused_the_job(slurm, submit):
@@ -156,6 +197,58 @@ def test_reports_why_slurm_refused_the_job(slurm, submit):
     assert process.returncode == 1
     assert "could not submit the job" in output
     assert "Invalid account" in output
+
+
+def test_cancels_a_job_whose_submission_was_not_answered(slurm, submit):
+    slurm.answers_submission = False
+
+    process = submit()
+    process.communicate(timeout=30)
+
+    assert process.returncode == 1
+    assert slurm.requests[-1] == CANCEL
+
+
+def test_waits_out_a_slurm_outage(slurm, submit):
+    slurm.states = [("RUNNING", 0), (502, {"detail": "proxy"}), ("COMPLETED", 0)]
+
+    process = submit()
+    output, _ = process.communicate(timeout=30)
+
+    assert process.returncode == 0
+    assert "HTTP 502" in output
+
+
+def test_stops_when_slurm_has_forgotten_the_job(slurm, submit):
+    slurm.states = [("RUNNING", 0), (404, {"jobs": [], "errors": [UNKNOWN_JOB]})]
+
+    process = submit()
+    output, _ = process.communicate(timeout=30)
+
+    assert process.returncode == 1
+    assert "its result is unknown" in output
+
+
+def test_cancels_the_job_when_following_it_fails(slurm, submit):
+    slurm.states = [(200, {"jobs": [{"unexpected": True}]})]
+
+    process = submit()
+    process.communicate(timeout=30)
+
+    assert process.returncode == 1
+    assert slurm.requests[-1] == CANCEL
+
+
+def test_does_not_follow_a_link_in_the_log_folder(slurm, submit, tmp_path):
+    slurm.states = [("COMPLETED", 0)]
+    (tmp_path / "logs" / f"ref-{JOB_ID}.out").symlink_to(tmp_path / "jwt.key")
+
+    process = submit()
+    output, _ = process.communicate(timeout=30)
+
+    assert process.returncode == 0
+    assert "could not read" in output
+    assert KEY.decode() not in output
 
 
 def test_refuses_to_submit_without_a_log_folder(slurm, submit, tmp_path):

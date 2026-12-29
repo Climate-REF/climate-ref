@@ -12,7 +12,6 @@ data:
     {{- .Files.Get "files/submit.py" | nindent 4 }}
   job.json: |
     {{- dict
-      "name" (include "ref.fullname" .)
       "account" $s.account
       "partition" (required "slurm.main.partition is required" $s.main.partition)
       "cpus_per_task" (int $s.main.cpus)
@@ -29,8 +28,11 @@ data:
     set -euo pipefail
     export REF_CONFIGURATION={{ $shared }}/runinfo/$SLURM_JOB_ID
     mkdir -p "$REF_CONFIGURATION"
+    job_name=$SLURM_JOB_NAME
     # Worker blocks inherit this environment, and this job's own SLURM settings would confuse them.
     for name in $(compgen -e | grep -E '^(SLURM|SBATCH|SRUN)_' || true); do unset "$name"; done
+    # Worker jobs take the same name, which submit.py cancels by.
+    export SBATCH_JOB_NAME=$job_name
     cat > "$REF_CONFIGURATION/setup.sh" <<'REF_SETUP'
     {{- $s.setup | nindent 4 }}
     REF_SETUP
@@ -43,8 +45,8 @@ data:
     lock={{ $shared }}/db/writer.lock
     status=0
     {{- range .Values.ingest }}
-    ref datasets ingest --lock-file "$lock" --source-type {{ .sourceType | squote }} {{ range .args }}{{ . | squote }} {{ end }}{{ .path | squote }} || status=$?
+    ref datasets ingest --lock-file "$lock" --source-type {{ include "ref.quote" .sourceType }} {{ range .args }}{{ include "ref.quote" . }} {{ end }}{{ include "ref.quote" .path }} || status=$?
     {{- end }}
     # A failed ingest still solves what is there, then fails the job
-    ref solve --lock-file "$lock" {{ range .Values.solve.args }}{{ . | squote }} {{ end }}|| status=$?
+    ref solve --lock-file "$lock" {{ range .Values.solve.args }}{{ include "ref.quote" . }} {{ end }}|| status=$?
     exit "$status"

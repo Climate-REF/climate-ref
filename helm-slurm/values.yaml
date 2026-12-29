@@ -1,8 +1,8 @@
 # An existing Slurm cluster. It needs slurmrestd with JWT authentication.
 slurm:
-  # e.g. http://slurm-restapi.slurm:6820
+  # e.g. http://slurm-restapi.slurm:6820. Use https if the traffic leaves a network you trust.
   restUrl: ""
-  # Must be a version the cluster's slurmrestd serves
+  # Must be a version the cluster's slurmrestd serves, and v0.0.41 or newer
   apiVersion: v0.0.44
   # The Slurm user the jobs run as
   user: climate-ref

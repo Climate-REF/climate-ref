@@ -16,7 +16,7 @@ flowchart LR
 ```
 
 - The pod only submits the job, copies its log to stdout and exits with its exit code.
-- Stopping the pod cancels the main job. Its worker jobs stop by themselves about two minutes later.
+- All the Slurm jobs carry the pod's name. Stopping the pod cancels them, whether they are running or queued.
 - The main job ingests new data, then runs `ref solve` with the
   [HPCExecutor](https://climate-ref.readthedocs.io/en/latest/how-to-guides/hpc_executor/).
 - Ingest and solve hold the same lock, `db/writer.lock`, and exit with code 75 if another command has it.
@@ -25,25 +25,27 @@ The chart creates a CronJob and a ConfigMap.
 
 ## Before you install
 
-- **Slurm** with `slurmrestd` and [JWT authentication](https://slurm.schedmd.com/jwt.html).
+- **Slurm 24.05 or newer** with `slurmrestd` and [JWT authentication](https://slurm.schedmd.com/jwt.html).
+  Every request carries a token, so use an `https` address if the traffic leaves a network you trust.
 - **Storage** that the Slurm nodes and the cluster's pods mount at the same path, `/ref` by default.
 - **A Slurm user** that can write to that storage, `climate-ref` by default.
   The pod runs as user 1000 and only reads the job's log.
 
 Install the REF where the Slurm nodes can reach it, and create the folders it needs.
+Install the same REF version as the chart, because older versions reject options that the chart uses.
 Run this once on a Slurm node, as the Slurm user:
 
 ```bash
 mkdir -p /ref/log/slurm /ref/db
 uv venv /ref/venv
-uv pip install --python /ref/venv 'climate-ref[aft-providers]'
+uv pip install --python /ref/venv 'climate-ref[aft-providers]==<chart version>'
 
 export PATH=/ref/venv/bin:$PATH
-export REF_CONFIGURATION=/ref
+export REF_CONFIGURATION=/ref REF_DATASET_CACHE_DIR=/ref/cache
 ref providers setup
 ```
 
-Put any other `REF_*` settings you use here in `slurm.setup` too, so the jobs see them.
+Put `REF_DATASET_CACHE_DIR` and any other `REF_*` settings in `slurm.setup` too, so the jobs see them.
 
 Store the cluster's JWT signing key in a Secret:
 
@@ -51,7 +53,9 @@ Store the cluster's JWT signing key in a Secret:
 kubectl create secret generic slurm-jwt --from-file=jwt.key=/path/to/jwt_hs256.key
 ```
 
-This key can sign a token for any Slurm user, so limit who can read the Secret.
+This key can sign a token for any Slurm user, root included.
+Anyone who can read Secrets, create pods or edit ConfigMaps in the namespace can use it,
+so give the chart a namespace of its own and limit who can change it.
 
 ## Install
 
@@ -64,6 +68,7 @@ slurm:
     existingSecret: slurm-jwt
   setup: |
     export PATH=/ref/venv/bin:$PATH
+    export REF_DATASET_CACHE_DIR=/ref/cache
   main:
     partition: small
   workers:
@@ -114,6 +119,8 @@ kubectl create job --from=cronjob/ref-slurm ref-slurm-manual
 - **The pod fails but some diagnostics ran.** `ref solve` exits with code 1 if any diagnostic failed.
   Use `ref executions list-groups` to find which.
 - **The job exits with code 75.** Another `ref` command held the lock. The next run tries again.
+- **You stopped a solve and started another.** Diagnostics that were running when it stopped are skipped
+  until six hours after they started. The next solve after that runs them again.
 - **Worker jobs stay pending.** Each asks for a whole node by default,
   so on a one-node cluster the main job blocks them.
   Set `slurm.workers.extra.extra_slurm_provider.exclusive` to `false`.

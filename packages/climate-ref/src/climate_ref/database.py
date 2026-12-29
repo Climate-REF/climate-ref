@@ -15,7 +15,7 @@ import re
 import sqlite3
 import tempfile
 from collections.abc import Iterator
-from contextlib import closing, contextmanager
+from contextlib import closing, contextmanager, suppress
 from datetime import datetime
 from pathlib import Path
 from types import TracebackType
@@ -80,6 +80,27 @@ def _get_sqlite_path(database_url: str) -> Path | None:
         # of its own for mode=ro etc.) and we shouldn't try to interpret it.
         return None
     return Path(path)
+
+
+def _refresh_nfs_cache(db_path: Path) -> None:
+    """
+    Make this node look again for a journal left by a killed writer
+
+    An NFS client can remember for about 30 seconds that a journal is absent or empty.
+    SQLite then skips recovery and builds on half-written data.
+    Taking a lock does not clear this, so a writer that shares a lock must call this after taking it.
+    """
+    # SQLite keeps the journal beside the real file, not beside a symlink to it.
+    db_path = db_path.resolve()
+    if not os.access(db_path.parent, os.W_OK):
+        return
+    # Creating a file drops what the client remembers about the folder.
+    marker = db_path.with_name(f".{db_path.name}.{uuid4().hex}.refresh")
+    marker.touch(exist_ok=False)
+    marker.unlink()
+    # Opening the journal fetches its current size.
+    with suppress(FileNotFoundError):
+        db_path.with_name(f"{db_path.name}-journal").open("rb").close()
 
 
 def _begin_read_only(connection: sqlalchemy.Connection) -> None:
@@ -577,6 +598,9 @@ class Database:
             run_migrations = False
 
         database_url = validate_database_url(database_url)
+        sqlite_path = _get_sqlite_path(database_url)
+        if not read_only and sqlite_path is not None:
+            _refresh_nfs_cache(sqlite_path)
 
         cv = CV.load(config.paths.dimensions_cv_resource)
         db = Database(database_url, connect_args=connect_args or None)

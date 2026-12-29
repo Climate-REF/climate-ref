@@ -1,4 +1,5 @@
 import fcntl
+import os
 import re
 import sqlite3
 import threading
@@ -22,6 +23,7 @@ from climate_ref.database import (
     _create_backup,
     _get_sqlite_path,
     _make_readonly_sqlite_url,
+    _refresh_nfs_cache,
     _values_differ,
     redact_url,
     validate_database_url,
@@ -372,6 +374,69 @@ def test_backup_rotation_isolates_databases_and_identical_timestamps(tmp_path, m
     assert _read_sqlite(latest) == ["first"]
     assert not old_backup.exists()
     assert not new_backup.exists()
+
+
+class TestRefreshNfsCache:
+    """An NFS client can hide a killed writer's journal, so a writer looks again before SQLite does."""
+
+    def test_changes_the_folder_and_leaves_nothing_behind(self, tmp_path):
+        db_path = tmp_path / "ref.db"
+        db_path.touch()
+        os.utime(tmp_path, (0, 0))
+
+        _refresh_nfs_cache(db_path)
+
+        assert tmp_path.stat().st_mtime > 0
+        assert [p.name for p in tmp_path.iterdir()] == ["ref.db"]
+
+    def test_opens_a_leftover_journal(self, tmp_path, mocker):
+        journal = tmp_path / "ref.db-journal"
+        journal.touch()
+        opened = mocker.spy(Path, "open")
+
+        _refresh_nfs_cache(tmp_path / "ref.db")
+
+        assert journal in [call.args[0] for call in opened.call_args_list]
+        assert journal.exists()
+
+    def test_follows_a_symlinked_database(self, tmp_path):
+        real, link = tmp_path / "real", tmp_path / "link"
+        real.mkdir()
+        link.mkdir()
+        (real / "ref.db").touch()
+        (link / "ref.db").symlink_to(real / "ref.db")
+        os.utime(real, (0, 0))
+
+        _refresh_nfs_cache(link / "ref.db")
+
+        assert real.stat().st_mtime > 0
+
+    def test_allows_a_folder_that_cannot_be_written(self, tmp_path):
+        tmp_path.chmod(0o555)
+        try:
+            _refresh_nfs_cache(tmp_path / "ref.db")
+        finally:
+            tmp_path.chmod(0o755)
+
+    def test_runs_before_a_writer_connects(self, config, mocker):
+        events = mocker.Mock()
+        events.attach_mock(mocker.patch("climate_ref.database._refresh_nfs_cache"), "refresh")
+        connect = mocker.patch(
+            "climate_ref.database.sqlalchemy.create_engine", wraps=sqlalchemy.create_engine
+        )
+        events.attach_mock(connect, "connect")
+
+        Database.from_config(config, run_migrations=False).close()
+
+        assert [call[0] for call in events.mock_calls[:2]] == ["refresh", "connect"]
+        assert events.refresh.call_args.args == (_get_sqlite_path(config.db.database_url),)
+
+    def test_skips_a_reader(self, config, db, mocker):
+        refresh = mocker.patch("climate_ref.database._refresh_nfs_cache")
+
+        Database.from_config(config, read_only=True).close()
+
+        refresh.assert_not_called()
 
 
 def test_concurrent_backups_respect_retention(tmp_path, mocker):

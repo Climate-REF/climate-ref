@@ -7,7 +7,7 @@ from collections.abc import Generator
 from contextlib import contextmanager
 from enum import StrEnum
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Annotated
 
 import typer
 from loguru import logger
@@ -26,6 +26,25 @@ LOCK_ENVVAR = "REF_LOCK"
 LOCK_FILE_ENVVAR = "REF_LOCK_FILE"
 LOCK_HELD_EXIT_CODE = 75
 """``EX_TEMPFAIL``, so callers can tell a skipped run from a failed one"""
+
+LockOption = Annotated[
+    bool,
+    typer.Option(
+        help="Hold an exclusive lock for the whole command. "
+        "A command that cannot take the lock exits with code 75 without changing anything, "
+        "so overlapping scheduled commands do not clash. "
+        "Uses ref.lock in the REF configuration directory unless --lock-file is given.",
+        envvar=LOCK_ENVVAR,
+    ),
+]
+LockFileOption = Annotated[
+    Path | None,
+    typer.Option(
+        help="Lock file to use, which also turns on --lock. "
+        "Every process that should be serialised must use the same path.",
+        envvar=LOCK_FILE_ENVVAR,
+    ),
+]
 
 
 class OutputFormat(StrEnum):
@@ -260,3 +279,18 @@ def exclusive_lock(path: Path | None) -> Generator[None]:
             yield
         finally:
             fcntl.lockf(lock_file, fcntl.LOCK_UN)
+
+
+@contextmanager
+def database_lock(ctx: typer.Context, lock: bool, lock_file: Path | None) -> Generator[None]:
+    """
+    Hold the lock from before the command opens the database until after it is closed
+
+    The block must be the first to use ``ctx.obj.database``,
+    because opening it backs it up, migrates it and refreshes this node's view of it.
+    """
+    with exclusive_lock(resolve_lock_file(lock, lock_file)):
+        try:
+            yield
+        finally:
+            ctx.obj.close()

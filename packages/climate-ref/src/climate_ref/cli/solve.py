@@ -1,17 +1,10 @@
-from pathlib import Path
 from typing import TYPE_CHECKING, Annotated
 
 import typer
 from loguru import logger
 
 from climate_ref.cli import access as database
-from climate_ref.cli._utils import (
-    LOCK_ENVVAR,
-    LOCK_FILE_ENVVAR,
-    exclusive_lock,
-    parse_facet_filters,
-    resolve_lock_file,
-)
+from climate_ref.cli._utils import LockFileOption, LockOption, database_lock, parse_facet_filters
 
 if TYPE_CHECKING:
     from climate_ref.config import Config
@@ -142,24 +135,8 @@ def solve(  # noqa: PLR0913
             "Only applies to executors that run diagnostics on this host."
         ),
     ] = True,
-    lock: Annotated[
-        bool,
-        typer.Option(
-            help="Hold an exclusive lock while solving. "
-            "A solve that cannot take the lock exits with code 75 without solving, "
-            "so overlapping scheduled solves do not clash. "
-            "Uses ref.lock in the REF configuration directory unless --lock-file is given.",
-            envvar=LOCK_ENVVAR,
-        ),
-    ] = False,
-    lock_file: Annotated[
-        Path | None,
-        typer.Option(
-            help="Lock file to use, which also turns on --lock. "
-            "Every process that should be serialised must use the same path.",
-            envvar=LOCK_FILE_ENVVAR,
-        ),
-    ] = None,
+    lock: LockOption = False,
+    lock_file: LockFileOption = None,
 ) -> None:
     """
     Solve for executions that require recalculation
@@ -190,8 +167,7 @@ def solve(  # noqa: PLR0913
         exclude_diagnostic=exclude_diagnostic,
     )
 
-    with exclusive_lock(resolve_lock_file(lock, lock_file)):
-        # Opening the database backs it up and migrates it, so it must happen under the lock
+    with database_lock(ctx, lock, lock_file):
         db = ctx.obj.database
         try:
             outcome = solve_required_executions(

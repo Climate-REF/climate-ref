@@ -1,6 +1,3 @@
-import subprocess
-import sys
-
 import pytest
 
 from climate_ref.solver import SolveOutcome
@@ -238,34 +235,27 @@ class TestSolveLockFile:
         assert mock_solve.call_count == 1
         assert lock_path.read_text().strip().isdigit()
 
-    def test_exits_when_lock_held(self, sample_data_dir, db, invoke_cli, mock_solve, tmp_path, mocker):
+    def test_exits_when_lock_held(
+        self, sample_data_dir, db, invoke_cli, mock_solve, tmp_path, mocker, hold_lock
+    ):
         open_database = mocker.patch("climate_ref.database.Database.from_config")
         lock_path = tmp_path / "solve.lock"
         lock_path.write_text("12345\n")
 
-        # POSIX locks never conflict within one process, so the holder has to be another process
-        holder = subprocess.Popen(  # noqa: S603
-            [
-                sys.executable,
-                "-c",
-                "import fcntl, sys; f = open(sys.argv[1], 'a+'); fcntl.lockf(f, fcntl.LOCK_EX); "
-                "print('held', flush=True); sys.stdin.read()",
-                str(lock_path),
-            ],
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            text=True,
-        )
-        try:
-            assert holder.stdout.readline().strip() == "held"
+        with hold_lock(lock_path):
             result = invoke_cli(["solve", "--lock-file", str(lock_path)], expected_exit_code=75)
-        finally:
-            holder.communicate()
 
         mock_solve.assert_not_called()
         open_database.assert_not_called()
         assert "PID 12345" in result.stderr
         assert lock_path.read_text() == "12345\n"
+
+    def test_closes_the_database_before_releasing_the_lock(
+        self, sample_data_dir, db, invoke_cli, mock_solve, tmp_path, lock_events
+    ):
+        invoke_cli(["solve", "--lock-file", str(tmp_path / "solve.lock")])
+
+        assert lock_events == ["lock", "open", "close", "unlock"]
 
     def test_lock_uses_default_location(
         self, sample_data_dir, db, invoke_cli, mock_solve, tmp_path, monkeypatch

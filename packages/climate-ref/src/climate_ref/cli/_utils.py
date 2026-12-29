@@ -298,11 +298,13 @@ def database_lock(ctx: typer.Context, lock: bool, lock_file: Path | None) -> Gen
     """
     path = resolve_lock_file(lock, lock_file, ctx.obj.configuration_directory)
     if path is not None:
-        from climate_ref.database import _get_sqlite_path
+        from climate_ref.database import _get_sqlite_path, _get_writable_uri_path
 
-        # Also covers a database that does not exist yet, which exclusive_lock cannot recognise
-        db_path = _get_sqlite_path(ctx.obj.config.db.database_url)
-        if db_path is not None and path.resolve() == db_path.resolve():
+        # exclusive_lock cannot recognise either file before it exists.
+        # SQLite deletes its journal on commit, which would let another command take the lock.
+        url = ctx.obj.config.db.database_url
+        db_path = _get_sqlite_path(url) or _get_writable_uri_path(url)
+        if db_path is not None and str(path.resolve()).removesuffix("-journal") == str(db_path.resolve()):
             logger.error(f"{path} is not a lock file. Use a separate file for the lock.")
             raise typer.Exit(code=1)
     with exclusive_lock(path):

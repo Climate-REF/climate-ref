@@ -297,17 +297,19 @@ class TestSolveLockFile:
         mock_solve.assert_not_called()
         assert "is not a lock file" in result.stderr
 
+    @pytest.mark.parametrize("url", ["sqlite:///{}/new.db", "sqlite:///file:{}/new.db?mode=rwc&uri=true"])
+    @pytest.mark.parametrize("name", ["new.db", "new.db-journal"])
     def test_refuses_to_lock_a_database_that_does_not_exist_yet(
-        self, config, invoke_cli, mock_solve, tmp_path
+        self, config, invoke_cli, mock_solve, tmp_path, url, name
     ):
-        config.db.database_url = f"sqlite:///{tmp_path}/new.db"
+        config.db.database_url = url.format(tmp_path)
         config.save()
 
-        result = invoke_cli(["solve", "--lock-file", str(tmp_path / "new.db")], expected_exit_code=1)
+        result = invoke_cli(["solve", "--lock-file", str(tmp_path / name)], expected_exit_code=1)
 
         mock_solve.assert_not_called()
         assert "is not a lock file" in result.stderr
-        assert not (tmp_path / "new.db").exists()
+        assert not (tmp_path / name).exists()
 
     def test_lock_from_env(self, sample_data_dir, db, invoke_cli, mock_solve, tmp_path, monkeypatch):
         monkeypatch.setenv("REF_CONFIGURATION", str(tmp_path / "ref-config"))

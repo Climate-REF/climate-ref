@@ -16,7 +16,6 @@ from sqlalchemy import text
 from climate_ref.cli.executions import (
     _delete_group,
     _outputs_panel,
-    _remove_outputs,
     _results_directory_panel,
 )
 from climate_ref.database import _get_sqlite_path
@@ -482,17 +481,44 @@ class TestDeleteGroups:
 
         assert "Nothing was deleted" in result.stdout
 
-    def test_remove_outputs_keeps_a_directory_that_a_new_execution_uses(self, db_with_groups, config):
-        """SQLite gives a new execution the id of a deleted one, and so the same directory."""
-        in_use = db_with_groups.session.query(Execution).first().output_fragment
-        output_dirs = [config.paths.results / fragment for fragment in (in_use, "old/1")]
-        for output_dir in output_dirs:
-            output_dir.mkdir(parents=True)
+    def test_delete_groups_stops_if_a_result_arrives_while_the_preview_is_shown(
+        self, db_with_groups, invoke_cli
+    ):
+        session = db_with_groups.session
+        initial_count = session.query(ExecutionGroup).count()
 
-        _remove_outputs(db_with_groups, config, [in_use, "old/1", "old/missing"])
+        def finish_then_print(*_args, **_kwargs):
+            group = session.query(ExecutionGroup).filter_by(key="key1").one()
+            session.add(
+                Execution(execution_group=group, output_fragment="late", dataset_hash="late", successful=True)
+            )
+            session.commit()
 
-        assert [output_dir.exists() for output_dir in output_dirs] == [True, False]
-        assert not list((config.paths.results / "old").iterdir())
+        with patch("climate_ref.cli.executions.pretty_print_df", side_effect=finish_then_print):
+            result = invoke_cli(
+                ["executions", "delete-groups", "--diagnostic", "enso", "--force"], expected_exit_code=1
+            )
+
+        assert "Nothing was deleted" in result.stdout
+        assert session.query(ExecutionGroup).count() == initial_count
+
+    def test_delete_groups_stops_if_a_new_version_is_promoted_during_the_prompt(
+        self, db_with_groups, invoke_cli
+    ):
+        """Groups of a superseded version are only deleted when asked for."""
+        session = db_with_groups.session
+        initial_count = session.query(ExecutionGroup).count()
+
+        def promote_then_confirm(*_args):
+            session.query(ExecutionGroup).filter_by(key="key1").one().diagnostic.promoted_version = 99
+            session.commit()
+            return True
+
+        with patch("climate_ref.cli.executions.typer.confirm", side_effect=promote_then_confirm):
+            result = invoke_cli(["executions", "delete-groups", "--diagnostic", "enso"], expected_exit_code=1)
+
+        assert "Nothing was deleted" in result.stdout
+        assert session.query(ExecutionGroup).count() == initial_count
 
     def test_delete_groups_holds_off_results_while_it_deletes(self, db_with_groups, invoke_cli):
         path = _get_sqlite_path(db_with_groups.url)
@@ -953,6 +979,8 @@ class TestDeleteGroups:
         # Verify database records are still deleted despite filesystem error (only enso diagnostics)
         # Remaining: eg2, eg4, eg5, eg6 = 4 groups
         assert db_with_groups.session.query(ExecutionGroup).count() == 4
+
+        assert "Could not remove 1 of their output directories" in result.stdout
 
         # Verify the output directory still exists under its new name (since rmtree failed)
         assert output_dir.with_name(f"{output_dir.name}.deleted").exists()

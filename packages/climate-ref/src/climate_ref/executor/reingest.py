@@ -18,12 +18,14 @@ from typing import TYPE_CHECKING, Any
 
 import pandas as pd
 from loguru import logger
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import object_session, selectinload, with_polymorphic
 
 from climate_ref.datasets import get_slug_column
 from climate_ref.executor.fragment import (
     PLACEHOLDER_FRAGMENT,
     assign_execution_fragment,
+    remove_unused_directories,
 )
 from climate_ref.executor.result_handling import handle_execution_result
 from climate_ref.models.dataset import Dataset
@@ -260,8 +262,8 @@ def reingest_execution(
         source_key: [tuple(pair) for pair in pairs] for source_key, pairs in execution_group.selectors.items()
     }
 
-    created: list[Path] = []
-    saved = False
+    created: dict[Path, str] = {}
+    discard = True
     try:
         new_execution = Execution(
             execution_group=execution_group,
@@ -285,7 +287,7 @@ def reingest_execution(
         # Fails if a directory exists, because then its files belong to something else
         for path in (new_scratch_dir, config.paths.results / new_fragment):
             path.mkdir(parents=True)
-            created.append(path)
+            created[path] = new_fragment
         # Symlinks point at input data (e.g. ESMValTool's climate_data), which is not copied
         shutil.copytree(scratch_dir, new_scratch_dir, symlinks=True, dirs_exist_ok=True)
         # Re-point any absolute paths embedded in the copied artifacts
@@ -341,15 +343,17 @@ def reingest_execution(
         logger.exception(f"Ingestion failed for execution {old_id}. Rolling back changes.")
         return False
     else:
-        database.session.commit()
-        saved = True
+        try:
+            database.session.commit()
+            discard = False
+        except DBAPIError as exc:
+            # The commit may still have been saved if the connection was lost before the reply
+            discard = not exc.connection_invalidated
+            raise
     finally:
-        if not saved:
+        if discard:
             database.session.rollback()
-            # A commit can be saved and still fail, if only the reply was lost
-            if created and database.session.get(Execution, new_id) is None:
-                for path in created:
-                    shutil.rmtree(path)
+            remove_unused_directories(database, created)
 
     logger.info(f"Successfully reingested execution {old_id} -> new execution {new_id}")
     return True

@@ -1,20 +1,26 @@
 """
-Helpers for allocating non-colliding output fragment paths.
+Helpers for allocating non-colliding output fragment paths, and removing them again.
 """
 
 import datetime
 import hashlib
 import re
+import shutil
 from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from loguru import logger
+from sqlalchemy import select
+from sqlalchemy.exc import OperationalError
+
+from climate_ref.models.execution import Execution
 from climate_ref_core.paths import safe_path
 
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session
 
-    from climate_ref.models.execution import Execution
+    from climate_ref.database import Database
 
 _TOKEN_RE = re.compile(r"[^A-Za-z0-9_-]+")
 _DEFAULT_TOKEN_LIMIT = 64
@@ -187,7 +193,7 @@ def compute_group_short(
 
 def assign_execution_fragment(  # noqa: PLR0913
     session: "Session",
-    execution: "Execution",
+    execution: Execution,
     *,
     provider_slug: str,
     diagnostic_slug: str,
@@ -207,3 +213,54 @@ def assign_execution_fragment(  # noqa: PLR0913
     execution.output_fragment = fragment
     session.flush()
     return fragment
+
+
+def remove_unused_directories(database: "Database", directories: Mapping[Path, str]) -> list[Path]:
+    """
+    Remove directories whose execution is not in the database
+
+    SQLite gives a new execution the id of a deleted one, and so the same directory.
+    The directories are renamed first, while no execution can be added, so only old files are removed.
+
+    Parameters
+    ----------
+    database
+        The database to look for executions in.
+        Changes on its session that are not committed yet are discarded.
+    directories
+        The output fragment that each directory was allocated for
+
+    Returns
+    -------
+    :
+        The directories that could not be removed, which are also logged
+    """
+    if not directories:
+        return []
+
+    renamed: list[Path] = []
+    failed: list[Path] = []
+    try:
+        with database.write_transaction() as session:
+            in_use = set(session.scalars(select(Execution.output_fragment)))
+            for directory, fragment in directories.items():
+                if fragment in in_use:
+                    continue
+                try:
+                    renamed.append(directory.rename(directory.with_name(f"{directory.name}.deleted")))
+                except FileNotFoundError:
+                    continue
+                except OSError as exc:
+                    logger.error(f"Could not remove {directory}: {exc}")
+                    failed.append(directory)
+    except OperationalError as exc:
+        logger.error(f"Could not remove {', '.join(map(str, directories))}: {exc.orig}")
+        return list(directories)
+
+    for directory in renamed:
+        try:
+            shutil.rmtree(directory)
+        except OSError as exc:
+            logger.error(f"Could not remove {directory}: {exc}")
+            failed.append(directory)
+    return failed

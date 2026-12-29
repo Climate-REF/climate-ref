@@ -5,7 +5,6 @@ View execution groups and their results
 import contextlib
 import datetime
 import pathlib
-import shutil
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
@@ -36,7 +35,6 @@ from climate_ref.cli._utils import (
     render_dataframe,
 )
 from climate_ref.config import Config
-from climate_ref.database import Database
 from climate_ref.models import Execution, ExecutionGroup
 from climate_ref.models.execution import (
     ExecutionFailureReason,
@@ -382,12 +380,17 @@ def delete_groups(  # noqa: PLR0913
     logger.debug(f"Applying filters: {filters}")
 
     # Apply filters to query
-    all_filtered_results = Reader(ctx.obj.database).executions.group_rows(group_filter)
+    reader = Reader(ctx.obj.database).executions
+    all_filtered_results = reader.group_rows(group_filter)
 
     # Check if any results found
     if not all_filtered_results:
         emit_no_results_warning(filters, session.query(ExecutionGroup).count())
         return
+
+    # Read before the preview is shown, so that anything newer stops the deletion
+    group_ids = [eg.id for eg, _ in all_filtered_results]
+    states = [] if dry_run else _group_states(session, group_ids)
 
     # Convert to DataFrame for preview
     results_df = pd.DataFrame(
@@ -416,9 +419,6 @@ def delete_groups(  # noqa: PLR0913
     if dry_run:
         return
 
-    group_ids = [eg.id for eg, _ in all_filtered_results]
-    previewed = _group_states(session, group_ids)
-
     # Confirm unless force is set
     if not force:
         if not typer.confirm("Do you want to proceed with deletion?"):
@@ -428,8 +428,9 @@ def delete_groups(  # noqa: PLR0913
     output_fragments: list[str] = []
     try:
         with ctx.obj.database.write_transaction():
-            # A result can arrive after the preview
-            if _group_states(session, group_ids, lock=True) != previewed:
+            unchanged = _group_states(session, group_ids, lock=True) == states
+            still_match = set(all_filtered_results) <= set(reader.group_rows(group_filter))
+            if not (unchanged and still_match):
                 console.print("[red]The matching groups changed. Nothing was deleted, so run this again.")
                 raise typer.Exit(code=1)
             for eg, _ in all_filtered_results:
@@ -441,65 +442,48 @@ def delete_groups(  # noqa: PLR0913
     console.print(f"[green]Successfully deleted {count} execution group(s).")
 
     if remove_outputs:
-        _remove_outputs(ctx.obj.database, ctx.obj.config, output_fragments)
-        console.print("[green]Removed their output directories.")
+        _remove_outputs(ctx, output_fragments)
 
 
 def _group_states(
     session: Session, group_ids: list[int], *, lock: bool = False
-) -> list[tuple[int, bool | None]]:
+) -> list[tuple[int, datetime.datetime, bool | None]]:
     """
     List whether each group is dirty and whether each of its executions succeeded
 
+    The creation times show if a row was replaced, because SQLite reuses ids.
     With `lock`, no other process can change them until the transaction ends.
     SQLite has no row locks, so there the transaction itself has to do this.
     This does not wait for a PostgreSQL row that is in use, because that could deadlock with a worker.
     """
-    states: list[tuple[int, bool | None]] = []
+    states: list[tuple[int, datetime.datetime, bool | None]] = []
     for ids in batched(group_ids, 900):
         groups = select(ExecutionGroup).where(ExecutionGroup.id.in_(ids)).order_by(ExecutionGroup.id)
         executions = select(Execution).where(Execution.execution_group_id.in_(ids)).order_by(Execution.id)
         if lock:
             groups = groups.with_for_update(nowait=True)
             executions = executions.with_for_update(nowait=True)
-        states += [(group.id, group.dirty) for group in session.scalars(groups)]
-        states += [(execution.id, execution.successful) for execution in session.scalars(executions)]
+        states += [(group.id, group.created_at, group.dirty) for group in session.scalars(groups)]
+        states += [(ex.id, ex.created_at, ex.successful) for ex in session.scalars(executions)]
     return states
 
 
-def _remove_outputs(db: Database, config: Config, output_fragments: list[str]) -> None:
-    """
-    Remove the output directories of deleted executions, logging any that cannot be removed
+def _remove_outputs(ctx: typer.Context, output_fragments: list[str]) -> None:
+    """Remove the output directories of deleted executions."""
+    from climate_ref.executor.fragment import remove_unused_directories
 
-    SQLite gives a new execution the id of a deleted one, and so the same directory.
-    The old directories are renamed first, while no execution can be added, so only old files are removed.
-    """
-    output_dirs = {}
+    directories = {}
     for fragment in output_fragments:
         try:
-            output_dirs[fragment] = safe_path(fragment, base=config.paths.results, label="results")
+            directories[safe_path(fragment, base=ctx.obj.config.paths.results, label="results")] = fragment
         except ValueError:
             logger.error(f"Skipping unsafe output fragment: {fragment!r}")
 
-    renamed = []
-    with db.write_transaction() as session:
-        in_use = set(session.scalars(select(Execution.output_fragment)))
-        for fragment, output_dir in output_dirs.items():
-            if fragment in in_use:
-                continue
-            try:
-                renamed.append(output_dir.rename(output_dir.with_name(f"{output_dir.name}.deleted")))
-            except FileNotFoundError:
-                continue
-            except OSError as e:
-                logger.error(f"Failed to remove {output_dir}: {e}")
-
-    for output_dir in renamed:
-        try:
-            logger.warning(f"Removing output directory: {output_dir}")
-            shutil.rmtree(output_dir)
-        except Exception as e:
-            logger.error(f"Failed to remove {output_dir}: {e}")
+    kept = remove_unused_directories(ctx.obj.database, directories)
+    if kept:
+        ctx.obj.console.print(f"[red]Could not remove {len(kept)} of their output directories. See the log.")
+    else:
+        ctx.obj.console.print("[green]Removed their output directories.")
 
 
 def _delete_group(session: Session, group: ExecutionGroup) -> None:

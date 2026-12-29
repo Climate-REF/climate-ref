@@ -675,19 +675,15 @@ class TestReingestExecution:
         assert reingest() is True
 
     @pytest.mark.filterwarnings("ignore:Unknown dimension values.*:UserWarning")
-    def test_keeps_its_files_if_the_commit_fails_after_saving(self, config, reingest_db, reingest, mocker):
-        """PostgreSQL can save a commit and lose the connection before it replies."""
-        commit = reingest_db.session.commit
-
-        def commit_then_disconnect():
-            commit()
-            raise _LOCKED
-
-        mocker.patch.object(reingest_db.session, "commit", side_effect=commit_then_disconnect)
+    def test_keeps_its_files_if_the_connection_is_lost_during_the_commit(
+        self, config, reingest_db, reingest, mocker
+    ):
+        """PostgreSQL may still save the commit, and only later show the row."""
+        lost = OperationalError("COMMIT", {}, Exception("connection lost"), connection_invalidated=True)
+        mocker.patch.object(reingest_db.session, "commit", side_effect=lost)
 
         with pytest.raises(OperationalError):
             reingest()
-        assert reingest_db.session.query(Execution).count() == 2
         assert len(list(config.paths.results.rglob("out.log"))) == 1
 
     @pytest.mark.filterwarnings("ignore:Unknown dimension values.*:UserWarning")

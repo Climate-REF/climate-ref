@@ -32,13 +32,14 @@ The chart creates a CronJob and a ConfigMap.
   The pod runs as user 1000 and only reads the job's log.
 
 Install the REF where the Slurm nodes can reach it, and create the folders it needs.
-Install the same REF version as the chart, because older versions reject options that the chart uses.
+It has to be newer than REF 0.21.0,
+which rejects the lock option that the chart passes to `ref datasets ingest`.
 Run this once on a Slurm node, as the Slurm user:
 
 ```bash
 mkdir -p /ref/log/slurm /ref/db
 uv venv /ref/venv
-uv pip install --python /ref/venv 'climate-ref[aft-providers]==<chart version>'
+uv pip install --python /ref/venv 'climate-ref[aft-providers]>0.21.0'
 
 export PATH=/ref/venv/bin:$PATH
 export REF_CONFIGURATION=/ref REF_DATASET_CACHE_DIR=/ref/cache
@@ -47,15 +48,15 @@ ref providers setup
 
 Put `REF_DATASET_CACHE_DIR` and any other `REF_*` settings in `slurm.setup` too, so the jobs see them.
 
-Store the cluster's JWT signing key in a Secret:
+The chart needs the cluster's JWT signing key, which can sign a token for any Slurm user, root included.
+Give the chart a namespace of its own, and limit access to it to people you trust with that key.
+Anyone who can read Secrets, create or change workloads, edit ConfigMaps
+or run `kubectl exec` there can use it.
 
 ```bash
-kubectl create secret generic slurm-jwt --from-file=jwt.key=/path/to/jwt_hs256.key
+kubectl create namespace ref-slurm
+kubectl -n ref-slurm create secret generic slurm-jwt --from-file=jwt.key=/path/to/jwt_hs256.key
 ```
-
-This key can sign a token for any Slurm user, root included.
-Anyone who can read Secrets, create pods or edit ConfigMaps in the namespace can use it,
-so give the chart a namespace of its own and limit who can change it.
 
 ## Install
 
@@ -84,13 +85,13 @@ ingest:
 ```
 
 ```bash
-helm install ref-slurm ./helm-slurm -f my-values.yaml
+helm -n ref-slurm install ref-slurm ./helm-slurm -f my-values.yaml
 ```
 
 Start a solve without waiting for the schedule:
 
 ```bash
-kubectl create job --from=cronjob/ref-slurm ref-slurm-manual
+kubectl -n ref-slurm create job --from=cronjob/ref-slurm ref-slurm-manual
 ```
 
 ## Settings

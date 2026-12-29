@@ -15,6 +15,7 @@ import os
 import shutil
 import signal
 import socket
+import stat
 import sys
 import time
 import urllib.error
@@ -30,8 +31,11 @@ SCRIPT = Path(os.environ["REF_SCRIPT"])
 # The pod's name. The main job and its worker jobs all carry it, so one request can cancel them all.
 NAME = socket.gethostname()
 POLL_SECONDS = float(os.environ.get("POLL_SECONDS", "30"))
-# Has to fit inside the pod's termination grace period, after a submission that is still in progress.
+# The limit for one whole request. Two of these and CANCEL_SECONDS have to fit in the pod's grace period.
+REQUEST_SECONDS = float(os.environ.get("REQUEST_SECONDS", "30"))
 CANCEL_SECONDS = 90
+# How long a submission that got no answer may take to appear.
+UNANSWERED_SECONDS = REQUEST_SECONDS
 INVALID_JOB_ID = 2017
 TERMINAL = {
     "BOOT_FAIL",
@@ -72,7 +76,12 @@ class SlurmError(RuntimeError):
         self.codes = codes
 
 
-def request(method: str, path: str, body: dict | None = None, timeout: int = 30) -> dict:
+def out_of_time(_signum: int, _frame: object) -> None:
+    """Interrupt a request that is taking too long."""
+    raise TimeoutError("no complete answer in time")
+
+
+def request(method: str, path: str, body: dict | None = None) -> dict:
     """Call slurmrestd, raising SlurmError unless it answers without errors."""
     data = json.dumps(body).encode() if body is not None else None
     req = urllib.request.Request(f"{API}/slurm/{VERSION}{path}", data=data, method=method)  # noqa: S310
@@ -81,18 +90,25 @@ def request(method: str, path: str, body: dict | None = None, timeout: int = 30)
     req.add_unredirected_header("X-SLURM-USER-NAME", USER)
     req.add_unredirected_header("X-SLURM-USER-TOKEN", token())
     failure = ""
+    # The timeout of urlopen restarts with every byte received, so a slow answer needs an alarm as well.
+    signal.signal(signal.SIGALRM, out_of_time)
+    signal.setitimer(signal.ITIMER_REAL, REQUEST_SECONDS)
     try:
         try:
-            with urllib.request.urlopen(req, timeout=timeout) as response:  # noqa: S310
+            with urllib.request.urlopen(req, timeout=REQUEST_SECONDS) as response:  # noqa: S310
                 payload = json.load(response)
         except urllib.error.HTTPError as error:
             failure = f"HTTP {error.code}"
             payload = json.load(error)
+        finally:
+            signal.setitimer(signal.ITIMER_REAL, 0)
+        if not isinstance(payload, dict):
+            raise ValueError(f"unexpected answer {payload!r:.200}")
     except (OSError, http.client.HTTPException, ValueError) as error:
         raise SlurmError(f"{method} {path}: {failure or error}") from error
     errors = payload.get("errors") or []
     if errors or failure:
-        codes = frozenset(error.get("error_number", 0) for error in errors)
+        codes = frozenset(error.get("error_number", 0) for error in errors if isinstance(error, dict))
         raise SlurmError(f"{method} {path}: {failure} {errors}", codes)
     return payload
 
@@ -108,8 +124,11 @@ def job_state(job_id: int) -> tuple[set[str], int | None]:
 def copy_log(path: Path, offset: int) -> int:
     """Copy what is new in the job's log to stdout, and return where it ends."""
     try:
-        # Other users can write to the log folder, so a link there could point at this pod's signing key.
-        with open(os.open(path, os.O_RDONLY | os.O_NOFOLLOW), "rb") as handle:
+        # Other users can write to the log folder. A link there could point at this pod's signing key,
+        # and opening a named pipe would wait for ever.
+        with open(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as handle:
+            if not stat.S_ISREG(os.fstat(handle.fileno()).st_mode):
+                raise OSError("not a regular file")
             handle.seek(offset)
             shutil.copyfileobj(handle, sys.stdout.buffer)
             offset = handle.tell()
@@ -150,8 +169,12 @@ def describe(job: dict) -> str:
     return f"{job.get('step_id')} ({error.get('message')})" if error.get("code") else str(job.get("step_id"))
 
 
-def cancel() -> None:
-    """Cancel every job with this pod's name, until none is left or the pod is about to be killed."""
+def cancel(expect_until: float) -> None:
+    """
+    Cancel every job with this pod's name, until none is left or the pod is about to be killed.
+
+    An unanswered submission can still create a job, so finding none only counts after ``expect_until``.
+    """
     signal.signal(signal.SIGTERM, signal.SIG_IGN)
     signal.pthread_sigmask(signal.SIG_UNBLOCK, {signal.SIGTERM})
     deadline = time.monotonic() + CANCEL_SECONDS
@@ -159,12 +182,14 @@ def cancel() -> None:
         try:
             # VERBOSE lists the jobs it cancelled as well as the ones it could not.
             matched = {"job_name": NAME, "flags": ["VERBOSE"]}
-            left = request("DELETE", "/jobs/", matched, timeout=10).get("status")
-            if not left:
+            left = request("DELETE", "/jobs/", matched)["status"]
+            if left:
+                log("cancelling slurm jobs " + ", ".join(describe(job) for job in left))
+            elif time.monotonic() >= expect_until:
                 return
-            log("cancelling slurm jobs " + ", ".join(describe(job) for job in left))
-        except SlurmError as error:
-            log(f"could not cancel slurm jobs named {NAME}: {error}")
+        except Exception as error:
+            # Nothing else will clean up, so keep trying whatever went wrong.
+            log(f"could not cancel slurm jobs named {NAME}: {error!r}")
         if time.monotonic() >= deadline:
             log(f"gave up cancelling. Check for slurm jobs named {NAME}")
             return
@@ -182,18 +207,21 @@ def main() -> int:
     signal.signal(signal.SIGTERM, lambda signum, _frame: sys.exit(128 + signum))
     # Held until Slurm answers, so stopping the pod during submission still cancels the job.
     signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGTERM})
+    expect_until = 0.0
     try:
         try:
             response = request("POST", "/job/submit", {"script": SCRIPT.read_text(), "job": job})
         except SlurmError as error:
             log(f"could not submit the job to {API}: {error}")
+            if not error.codes:
+                expect_until = time.monotonic() + UNANSWERED_SECONDS
             return 1
         job_id = int(response["job_id"])
         log(f"submitted slurm job {job_id}, named {NAME}")
         signal.pthread_sigmask(signal.SIG_UNBLOCK, {signal.SIGTERM})
         return follow(job_id, Path(str(log_path).replace("%j", str(job_id))))
     finally:
-        cancel()
+        cancel(expect_until)
 
 
 if __name__ == "__main__":

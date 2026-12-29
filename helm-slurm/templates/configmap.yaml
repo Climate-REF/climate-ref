@@ -1,5 +1,8 @@
 {{- $s := .Values.slurm -}}
 {{- $shared := .Values.shared.path -}}
+{{- if not (regexMatch "^/[A-Za-z0-9._/-]+$" $shared) }}
+{{- fail "shared.path can only hold letters, digits and . _ - /" }}
+{{- end -}}
 {{- $log := printf "%s/log/slurm/ref-%%j.out" $shared -}}
 apiVersion: v1
 kind: ConfigMap

@@ -1,0 +1,44 @@
+# Separate from packaging.yaml, because a release waits for that workflow to pass.
+name: Slurm Chart
+
+on:
+  pull_request:
+    paths:
+      - "helm-slurm/**"
+      - ".github/workflows/slurm-chart.yaml"
+  push:
+    branches:
+      - "main"
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  chart:
+    name: Slurm Helm Chart
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Lint
+        run: helm lint --strict helm-slurm -f helm-slurm/ci/test-values.yaml
+      - name: Push
+        if: github.event_name == 'push'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION=$(helm show chart helm-slurm | awk '/^version:/ {print $2}')
+          if [ "$GITHUB_REF_TYPE" != "tag" ]; then
+            VERSION="${VERSION}+${GITHUB_SHA::7}"
+          fi
+          helm package helm-slurm --version "$VERSION"
+          echo "$GITHUB_TOKEN" | helm registry login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          helm push "ref-slurm-${VERSION}.tgz" oci://ghcr.io/climate-ref/charts

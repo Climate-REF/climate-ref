@@ -27,7 +27,6 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       helm: ${{ steps.filter.outputs.helm }}
-      helm-slurm: ${{ steps.filter.outputs.helm-slurm }}
     steps:
       - uses: actions/checkout@v7
       - uses: dorny/paths-filter@v4
@@ -36,8 +35,6 @@ jobs:
           filters: |
             helm:
               - 'helm/**'
-            helm-slurm:
-              - 'helm-slurm/**'
 
   containers:
     name: Containers
@@ -98,32 +95,6 @@ jobs:
         registry_username: ${{ github.actor }}
         registry_password: ${{ secrets.GITHUB_TOKEN }}
         update_dependencies: 'true'
-
-  helm-slurm:
-    name: Slurm Helm Chart
-    runs-on: ubuntu-latest
-    needs: [changes]
-    if: needs.changes.outputs.helm-slurm == 'true' || github.event_name != 'pull_request'
-    permissions:
-      contents: read
-      packages: write
-    steps:
-    - uses: actions/checkout@v7
-    - name: Lint
-      run: helm lint --strict helm-slurm -f helm-slurm/ci/test-values.yaml
-    - name: Push
-      # Only main and tags
-      if: github.event_name == 'push'
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      run: |
-        VERSION=$(helm show chart helm-slurm | awk '/^version:/ {print $2}')
-        if [ "$GITHUB_REF_TYPE" != "tag" ]; then
-          VERSION="${VERSION}+${GITHUB_SHA::7}"
-        fi
-        helm package helm-slurm --version "$VERSION"
-        echo "$GITHUB_TOKEN" | helm registry login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-        helm push "ref-slurm-${VERSION}.tgz" oci://ghcr.io/climate-ref/charts
 
   test:
     name: Test Helm Deployment

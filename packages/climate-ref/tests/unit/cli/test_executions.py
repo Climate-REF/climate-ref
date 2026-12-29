@@ -1,6 +1,9 @@
 import datetime
 import json
 import pathlib
+import sqlite3
+import threading
+from contextlib import closing
 from typing import ClassVar
 from unittest.mock import patch
 
@@ -8,8 +11,10 @@ import pytest
 from climate_ref_esmvaltool import provider as esmvaltool_provider
 from climate_ref_pmp import provider as pmp_provider
 from rich.console import Console
+from sqlalchemy import text
 
-from climate_ref.cli.executions import _outputs_panel, _results_directory_panel
+from climate_ref.cli.executions import _delete_group, _outputs_panel, _results_directory_panel
+from climate_ref.database import _get_sqlite_path
 from climate_ref.models import Execution, ExecutionGroup
 from climate_ref.models.dataset import CMIP6Dataset
 from climate_ref.models.diagnostic import Diagnostic
@@ -452,6 +457,39 @@ class TestDeleteGroups:
 
         assert "Nothing was deleted" in result.stdout
         assert session.query(ExecutionGroup).count() == initial_count
+
+    def test_delete_groups_holds_off_results_while_it_deletes(self, db_with_groups, invoke_cli):
+        path = _get_sqlite_path(db_with_groups.url)
+
+        def save_a_result_then_delete(session, group):
+            with closing(sqlite3.connect(path, timeout=0)) as worker:
+                with pytest.raises(sqlite3.OperationalError, match="locked"):
+                    worker.execute("UPDATE execution SET successful = 1")
+            _delete_group(session, group)
+
+        with patch("climate_ref.cli.executions._delete_group", side_effect=save_a_result_then_delete) as spy:
+            invoke_cli(["executions", "delete-groups", "--diagnostic", "enso", "--force"])
+
+        assert spy.call_count == 2
+
+    def test_delete_groups_keeps_outputs_if_the_commit_fails(self, db_with_groups, invoke_cli, config):
+        session = db_with_groups.session
+        fragment = session.query(ExecutionGroup).filter_by(key="key1").one().executions[0].output_fragment
+        output_dir = config.paths.results / fragment
+        output_dir.mkdir(parents=True)
+        session.execute(
+            text(
+                "CREATE TRIGGER refuse BEFORE DELETE ON execution_group "
+                "BEGIN SELECT RAISE(ABORT, 'refused'); END"
+            )
+        )
+        session.commit()
+
+        command = ["executions", "delete-groups", "--diagnostic", "enso", "--remove-outputs", "--force"]
+        result = invoke_cli(command, expected_exit_code=1)
+
+        assert "refused" in str(result.exception)
+        assert output_dir.exists()
 
     def test_delete_groups_dry_run(self, db_with_groups, invoke_cli):
         initial_count = db_with_groups.session.query(ExecutionGroup).count()
@@ -1408,6 +1446,24 @@ class TestFailRunning:
         states = dict(session.query(Execution.output_fragment, Execution.successful).all())
         assert states["out-running-1"] is True
         assert states["out-running-2"] is False
+
+    def test_fail_running_waits_for_a_result_that_is_being_saved(self, db_with_running, invoke_cli):
+        path = _get_sqlite_path(db_with_running.url)
+
+        with closing(sqlite3.connect(path, isolation_level=None, check_same_thread=False)) as worker:
+
+            def start_saving_then_confirm(*_args):
+                worker.execute("BEGIN IMMEDIATE")
+                worker.execute("UPDATE execution SET successful = 1 WHERE output_fragment = 'out-running-1'")
+                threading.Timer(0.5, worker.execute, ["COMMIT"]).start()
+                return True
+
+            with patch("climate_ref.cli.executions.typer.confirm", side_effect=start_saving_then_confirm):
+                result = invoke_cli(["executions", "fail-running"])
+
+        assert "Successfully marked 1 execution(s) as failed" in result.stdout
+        saved = db_with_running.session.query(Execution).filter_by(output_fragment="out-running-1").one()
+        assert saved.successful is True
 
     def test_fail_running_older_than(self, db_with_running, invoke_cli):
         # Only fail executions older than 24 hours — should only catch the 48h-old one

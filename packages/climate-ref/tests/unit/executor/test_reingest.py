@@ -2,12 +2,15 @@
 
 import json
 import pathlib
+import sqlite3
+from functools import partial
 
 import pytest
 import yaml
 from climate_ref_esmvaltool import provider as esmvaltool_provider
 from climate_ref_pmp import provider as pmp_provider
 from sqlalchemy import event
+from sqlalchemy.exc import OperationalError
 
 from climate_ref.executor.reingest import (
     _extract_dataset_attributes,
@@ -633,8 +636,8 @@ class TestReingestExecution:
         assert original is not None
         assert original.successful is True
 
-    @pytest.mark.filterwarnings("ignore:Unknown dimension values.*:UserWarning")
-    def test_succeeds_after_an_attempt_that_never_committed(
+    @pytest.fixture
+    def reingest(
         self,
         config,
         reingest_db,
@@ -644,19 +647,42 @@ class TestReingestExecution:
         mock_result_factory,
         mocker,
     ):
-        """SQLite gives the new execution the id, and so the directory, of the one that was rolled back."""
-        mock_result = mock_result_factory(scratch_dir_with_results)
-        _patch_build_result(mocker, mock_provider_registry, mock_result)
+        _patch_build_result(mocker, mock_provider_registry, mock_result_factory(scratch_dir_with_results))
+        return partial(
+            reingest_execution,
+            config=config,
+            database=reingest_db,
+            execution=reingest_execution_obj,
+            provider_registry=mock_provider_registry,
+        )
 
-        for _ in range(2):
-            reingest_db.session.rollback()
-            ok = reingest_execution(
-                config=config,
-                database=reingest_db,
-                execution=reingest_execution_obj,
-                provider_registry=mock_provider_registry,
-            )
-            assert ok is True
+    @pytest.mark.filterwarnings("ignore:Unknown dimension values.*:UserWarning")
+    def test_removes_its_files_if_the_commit_fails(
+        self, config, reingest_db, scratch_dir_with_results, reingest, mocker
+    ):
+        locked = OperationalError("COMMIT", {}, sqlite3.OperationalError("database is locked"))
+        commit = mocker.patch.object(reingest_db.session, "commit", side_effect=locked)
+
+        assert reingest() is False
+        assert reingest_db.session.query(Execution).count() == 1
+        assert [log.parent for log in config.paths.scratch.rglob("out.log")] == [scratch_dir_with_results]
+        assert not list(config.paths.results.rglob("out.log"))
+
+        mocker.stop(commit)
+        assert reingest() is True
+
+    @pytest.mark.filterwarnings("ignore:Unknown dimension values.*:UserWarning")
+    def test_keeps_files_that_an_unknown_execution_left(self, config, reingest_db, reingest, mocker):
+        """SQLite reuses an id, and so a directory, after an older copy of the database is restored."""
+        commit = mocker.patch.object(reingest_db.session, "commit")
+        assert reingest() is True
+        reingest_db.session.rollback()
+        mocker.stop(commit)
+        logs = [log for root in (config.paths.scratch, config.paths.results) for log in root.rglob("out.log")]
+
+        assert reingest() is False
+        assert len(logs) == 3
+        assert all(log.exists() for log in logs)
 
     @pytest.mark.filterwarnings("ignore:Unknown dimension values.*:UserWarning")
     def test_twice_creates_distinct_fragments(
@@ -1018,7 +1044,7 @@ class TestReingestExecution:
         assert new_count == original_count
 
         # Fragments are 4 levels deep: provider/diag/group_short/execution_id.
-        # _remove_dir removes the leaf (execution_id) dir, but may orphan empty parent dirs.
+        # Cleanup removes the leaf (execution_id) dir, but may orphan empty parent dirs.
         # Check that no non-empty leaf dirs exist in the results root beyond known execution fragments.
         existing_fragments = {ex.output_fragment for ex in reingest_db.session.query(Execution).all()}
         leaked_leaves = []

@@ -422,6 +422,21 @@ class Database:
         finally:
             session.close()
 
+    @contextmanager
+    def write_transaction(self) -> Iterator[Session]:
+        """
+        Run a block in a new transaction on `session`, for a change that depends on what it reads first
+
+        On SQLite this waits for the write lock, so nothing can change between the read and the commit.
+        PostgreSQL locks rows rather than the database, so read them there `with_for_update`.
+        Changes that are not committed yet are discarded.
+        """
+        self.session.rollback()
+        with self.session.begin():
+            if self._engine.dialect.name == "sqlite":
+                self.session.connection().exec_driver_sql("BEGIN IMMEDIATE")
+            yield self.session
+
     def __enter__(self) -> "Database":
         return self
 

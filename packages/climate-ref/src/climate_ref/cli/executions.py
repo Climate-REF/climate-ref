@@ -9,6 +9,7 @@ import shutil
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
+from itertools import batched
 from typing import Annotated
 from urllib.parse import quote
 
@@ -21,7 +22,9 @@ from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
 from rich.tree import Tree
-from sqlalchemy.orm import Session
+from sqlalchemy import select
+from sqlalchemy.exc import OperationalError
+from sqlalchemy.orm import Session, selectinload
 
 from climate_ref.cli import access as database
 from climate_ref.cli._utils import (
@@ -288,7 +291,7 @@ def list_groups(  # noqa: PLR0913
 
 @app.command()
 @database.read_write
-def delete_groups(  # noqa: PLR0912, PLR0913
+def delete_groups(  # noqa: PLR0913
     ctx: typer.Context,
     diagnostic: _DIAGNOSTIC_ARG = None,
     provider: _PROVIDER_ARG = None,
@@ -414,46 +417,64 @@ def delete_groups(  # noqa: PLR0912, PLR0913
 
     # Confirm unless force is set
     if not force:
-        previewed = _latest_states(all_filtered_results)
         if not typer.confirm("Do you want to proceed with deletion?"):
             console.print("Deletion cancelled.")
             return
 
-        # A result can arrive while the prompt is open
-        session.rollback()
-        all_filtered_results = Reader(ctx.obj.database).executions.group_rows(group_filter)
-        if _latest_states(all_filtered_results) != previewed:
-            console.print("[red]The matching groups have changed. Nothing was deleted, so run this again.")
-            raise typer.Exit(code=1)
-
-    # Remove output directories if requested
-    if remove_outputs:
-        config = ctx.obj.config
-        for eg, _ in all_filtered_results:
-            for execution in eg.executions:
-                try:
-                    output_dir = safe_path(
-                        execution.output_fragment, base=config.paths.results, label="results"
-                    )
-                except ValueError:
-                    logger.error(f"Skipping unsafe output fragment: {execution.output_fragment!r}")
-                    continue
-
-                if output_dir.exists():
-                    try:
-                        logger.warning(f"Removing output directory: {output_dir}")
-                        shutil.rmtree(output_dir)
-                    except Exception as e:
-                        logger.error(f"Failed to remove {output_dir}: {e}")
-
-    for eg, _ in all_filtered_results:
-        _delete_group(session, eg)
-    session.commit()
+    previewed = _latest_states(all_filtered_results)
+    output_fragments: list[str] = []
+    try:
+        with ctx.obj.database.write_transaction():
+            _lock_groups(session, [eg.id for eg, _ in all_filtered_results])
+            # A result can arrive after the preview
+            current = Reader(ctx.obj.database).executions.group_rows(group_filter)
+            if _latest_states(current) != previewed:
+                console.print("[red]The matching groups changed. Nothing was deleted, so run this again.")
+                raise typer.Exit(code=1)
+            for eg, _ in current:
+                output_fragments.extend(execution.output_fragment for execution in eg.executions)
+                _delete_group(session, eg)
+    except OperationalError as exc:
+        console.print(f"[red]Deletion failed ({exc.orig}). Nothing was deleted, so run this again.")
+        raise typer.Exit(code=1) from exc
 
     if remove_outputs:
+        _remove_outputs(ctx.obj.config, output_fragments)
         console.print(f"[green]Successfully deleted {count} execution group(s) and their output directories.")
     else:
         console.print(f"[green]Successfully deleted {count} execution group(s).")
+
+
+def _lock_groups(session: Session, group_ids: list[int]) -> None:
+    """
+    Stop other processes changing these groups or their executions until the transaction ends
+
+    SQLite has no row locks, so there the transaction itself has to do this.
+    This does not wait for a PostgreSQL row that is in use, because that could deadlock with a worker.
+    """
+    for ids in batched(group_ids, 900):
+        for rows in (
+            select(ExecutionGroup.id).where(ExecutionGroup.id.in_(ids)),
+            select(Execution.id).where(Execution.execution_group_id.in_(ids)),
+        ):
+            session.execute(rows.with_for_update(nowait=True)).all()
+
+
+def _remove_outputs(config: Config, output_fragments: list[str]) -> None:
+    """Remove the output directories of deleted executions, logging any that cannot be removed."""
+    for fragment in output_fragments:
+        try:
+            output_dir = safe_path(fragment, base=config.paths.results, label="results")
+        except ValueError:
+            logger.error(f"Skipping unsafe output fragment: {fragment!r}")
+            continue
+
+        if output_dir.exists():
+            try:
+                logger.warning(f"Removing output directory: {output_dir}")
+                shutil.rmtree(output_dir)
+            except Exception as e:
+                logger.error(f"Failed to remove {output_dir}: {e}")
 
 
 def _latest_states(
@@ -933,7 +954,11 @@ def fail_running(
     console = ctx.obj.console
 
     # Query for running executions (successful IS NULL)
-    query = session.query(Execution).filter(Execution.successful.is_(None))
+    query = (
+        session.query(Execution)
+        .filter(Execution.successful.is_(None))
+        .options(selectinload(Execution.execution_group).selectinload(ExecutionGroup.diagnostic))
+    )
 
     # Apply age threshold
     if older_than is not None:
@@ -962,24 +987,25 @@ def fail_running(
         )
 
     if not force:
-        previewed = {execution.id for execution in running_executions}
         if not typer.confirm("Do you want to mark these executions as failed?"):
             console.print("Cancelled.")
             return
 
-        # An execution can finish while the prompt is open
-        session.rollback()
-        locked = query.with_for_update(of=Execution)
-        running_executions = [execution for execution in locked if execution.id in previewed]
-
-    for execution in running_executions:
-        execution.mark_failed(ExecutionFailureReason.Cancelled)
-        execution.execution_group.dirty = True
-        logger.info(
-            f"Marked execution {execution.id} as failed "
-            f"({execution.execution_group.diagnostic.slug}/{execution.execution_group.key})"
-        )
-    session.commit()
+    previewed = [execution.id for execution in running_executions]
+    with ctx.obj.database.write_transaction():
+        # An execution can finish after the preview
+        running_executions = [
+            execution
+            for ids in batched(previewed, 900)
+            for execution in query.filter(Execution.id.in_(ids)).with_for_update(of=Execution)
+        ]
+        for execution in running_executions:
+            execution.mark_failed(ExecutionFailureReason.Cancelled)
+            execution.execution_group.dirty = True
+            logger.info(
+                f"Marked execution {execution.id} as failed "
+                f"({execution.execution_group.diagnostic.slug}/{execution.execution_group.key})"
+            )
 
     console.print(
         f"[green]Successfully marked {len(running_executions)} execution(s) as failed "
@@ -1364,22 +1390,16 @@ def reingest(  # noqa: PLR0913
             console.print("Reingest cancelled.")
             return
 
-    # Ensure any autobegun transaction from the preview queries is closed
-    # so each reingest runs in its own top-level transaction (not a savepoint).
-    if db.session.in_transaction():
-        db.session.commit()
-
     # Process each execution in a separate transaction
     success_count = 0
     skip_count = 0
     for eg, ex in results:
-        with db.session.begin():
-            ok = reingest_execution(
-                config=config,
-                database=db,
-                execution=ex,
-                provider_registry=provider_registry,
-            )
+        ok = reingest_execution(
+            config=config,
+            database=db,
+            execution=ex,
+            provider_registry=provider_registry,
+        )
 
         if ok:
             success_count += 1

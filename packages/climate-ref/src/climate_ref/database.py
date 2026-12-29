@@ -86,10 +86,13 @@ def _get_writable_uri_path(database_url: str) -> Path | None:
     """Extract the file path from a URI-form SQLite URL, unless it is read-only or in memory."""
     split_url = urlparse.urlsplit(database_url)
     uri = urlparse.urlsplit(urlparse.unquote(split_url.path[1:]))
-    mode = urlparse.parse_qs(split_url.query).get("mode", ["rwc"])[-1]
-    if split_url.scheme != "sqlite" or uri.scheme != "file" or mode in ("ro", "memory"):
+    options = dict(urlparse.parse_qsl(split_url.query))
+    if split_url.scheme != "sqlite" or uri.scheme != "file" or "uri" not in options:
         return None
-    return None if uri.path in ("", ":memory:") else Path(uri.path)
+    if options.get("mode") in ("ro", "memory") or "immutable" in options or uri.path in ("", ":memory:"):
+        return None
+    # SQLite decodes the path again, after SQLAlchemy has decoded the URL.
+    return Path(urlparse.unquote(uri.path))
 
 
 def _refresh_nfs_cache(db_path: Path) -> None:
@@ -109,8 +112,8 @@ def _refresh_nfs_cache(db_path: Path) -> None:
         marker.unlink()
     except OSError as error:
         logger.warning(f"Could not check {db_path.parent} for an unfinished write: {error}")
-    # Opening the journal fetches its current size. SQLite reports any problem with it.
-    with suppress(OSError):
+    # Opening the journal fetches its current size.
+    with suppress(FileNotFoundError):
         db_path.with_name(f"{db_path.name}-journal").open("rb").close()
 
 

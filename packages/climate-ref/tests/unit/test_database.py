@@ -401,6 +401,12 @@ class TestRefreshNfsCache:
         assert journal in [call.args[0] for call in opened.call_args_list]
         assert journal.exists()
 
+    def test_reports_a_journal_that_cannot_be_read(self, tmp_path, mocker):
+        mocker.patch.object(Path, "open", side_effect=OSError(errno.EIO, "Input/output error"))
+
+        with pytest.raises(OSError, match="Input/output error"):
+            _refresh_nfs_cache(tmp_path / "ref.db")
+
     def test_follows_a_symlinked_database(self, tmp_path):
         real, link = tmp_path / "real", tmp_path / "link"
         real.mkdir()
@@ -458,7 +464,10 @@ class TestRefreshNfsCache:
     [
         ("sqlite:///file:/shared/ref.db?mode=rw&uri=true", Path("/shared/ref.db")),
         ("sqlite:///file:///shared/ref.db?uri=true", Path("/shared/ref.db")),
+        ("sqlite:///file:/shared/run%25201/ref.db?uri=true", Path("/shared/run 1/ref.db")),
         ("sqlite:///file:/shared/ref.db?mode=ro&uri=true", None),
+        ("sqlite:///file:/shared/ref.db?immutable=1&uri=true", None),
+        ("sqlite:///file:/shared/ref.db", None),
         ("sqlite:///file:shared?mode=memory&cache=shared&uri=true", None),
         ("sqlite:///file::memory:?uri=true", None),
         ("sqlite:////shared/ref.db", None),

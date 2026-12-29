@@ -27,9 +27,6 @@ LOCK_FILE_ENVVAR = "REF_LOCK_FILE"
 LOCK_HELD_EXIT_CODE = 75
 """``EX_TEMPFAIL``, so callers can tell a skipped run from a failed one"""
 
-SQLITE_HEADER = b"SQLite format 3\x00"
-"""What every SQLite database starts with"""
-
 LockOption = Annotated[
     bool,
     typer.Option(
@@ -270,9 +267,9 @@ def exclusive_lock(path: Path | None) -> Generator[None]:
 
     path.parent.mkdir(parents=True, exist_ok=True)
     with suppress(FileNotFoundError), path.open("rb") as existing:
-        # Writing the PID below would destroy it
-        if existing.read(len(SQLITE_HEADER)) == SQLITE_HEADER:
-            logger.error(f"The lock file {path} is a database. Use a separate file for the lock.")
+        # Writing the PID below would destroy a database or its journal, which both start with binary headers
+        if b"\0" in existing.read(32):
+            logger.error(f"{path} is not a lock file. Use a separate file for the lock.")
             raise typer.Exit(code=1)
     with path.open("a+") as lock_file:
         try:

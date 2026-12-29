@@ -133,7 +133,7 @@ ref solve
   Run them when nothing else is writing.
 - If a command is killed part way through a write, the next one undoes the unfinished transaction.
 
-The nodes must share POSIX locks, which NFS mounts do unless they use `nolock` or `local_lock`.
+The nodes must share POSIX locks, which NFS mounts do unless they use `nolock`, `local_lock=posix` or `local_lock=all`.
 This has been tested on NFS 4.2. Lustre and GPFS have not been tested.
 
 ## Performance benchmarking

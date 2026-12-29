@@ -280,17 +280,22 @@ class TestSolveLockFile:
         assert (tmp_path / "shared" / "ref.lock").exists()
         assert not (tmp_path / "ref-config" / "ref.lock").exists()
 
-    def test_refuses_to_lock_a_database(self, sample_data_dir, db, invoke_cli, mock_solve, tmp_path):
-        database = tmp_path / "ref.db"
-        with closing(sqlite3.connect(database)) as connection:
+    @pytest.mark.parametrize("name", ["ref.db", "ref.db-journal"])
+    def test_refuses_to_lock_a_database(self, sample_data_dir, db, invoke_cli, mock_solve, tmp_path, name):
+        with closing(sqlite3.connect(tmp_path / "ref.db", isolation_level=None)) as connection:
             connection.execute("CREATE TABLE kept (id INTEGER)")
-        before = database.read_bytes()
+            connection.execute("BEGIN IMMEDIATE")
+            # A small cache spills the open transaction to disk, which fills in the journal's header
+            connection.execute("PRAGMA cache_size = 1")
+            connection.executemany("INSERT INTO kept VALUES (?)", ((i,) for i in range(20000)))
+            before = (tmp_path / name).read_bytes()
 
-        result = invoke_cli(["solve", "--lock-file", str(database)], expected_exit_code=1)
+            result = invoke_cli(["solve", "--lock-file", str(tmp_path / name)], expected_exit_code=1)
 
+            assert before
+            assert (tmp_path / name).read_bytes() == before
         mock_solve.assert_not_called()
-        assert "is a database" in result.stderr
-        assert database.read_bytes() == before
+        assert "is not a lock file" in result.stderr
 
     def test_lock_from_env(self, sample_data_dir, db, invoke_cli, mock_solve, tmp_path, monkeypatch):
         monkeypatch.setenv("REF_CONFIGURATION", str(tmp_path / "ref-config"))

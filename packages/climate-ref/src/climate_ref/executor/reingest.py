@@ -25,7 +25,7 @@ from climate_ref.datasets import get_slug_column
 from climate_ref.executor.fragment import (
     PLACEHOLDER_FRAGMENT,
     assign_execution_fragment,
-    remove_unused_directories,
+    rename_for_removal,
 )
 from climate_ref.executor.result_handling import handle_execution_result
 from climate_ref.models.dataset import Dataset
@@ -45,6 +45,8 @@ from climate_ref_core.paths import safe_path
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from sqlalchemy.orm import Session
+
     from climate_ref.config import Config
     from climate_ref.database import Database
     from climate_ref.provider_registry import ProviderRegistry
@@ -53,6 +55,15 @@ if TYPE_CHECKING:
 
 class _ReingestAborted(Exception):
     """Undoes a reingest whose failure is already logged."""
+
+
+def _undo(session: "Session", created: "list[Path]") -> None:
+    """Roll back a reingest and remove the directories that it created."""
+    # Renamed before the rollback, because SQLite then gives the id and its directories to another execution
+    renamed = [rename_for_removal(path) for path in created]
+    session.rollback()
+    for path in renamed:
+        shutil.rmtree(path, ignore_errors=True)
 
 
 def reconstruct_execution_definition(
@@ -262,7 +273,7 @@ def reingest_execution(
         source_key: [tuple(pair) for pair in pairs] for source_key, pairs in execution_group.selectors.items()
     }
 
-    created: dict[Path, str] = {}
+    created: list[Path] = []
     discard = True
     try:
         new_execution = Execution(
@@ -287,7 +298,7 @@ def reingest_execution(
         # Fails if a directory exists, because then its files belong to something else
         for path in (new_scratch_dir, config.paths.results / new_fragment):
             path.mkdir(parents=True)
-            created[path] = new_fragment
+            created.append(path)
         # Symlinks point at input data (e.g. ESMValTool's climate_data), which is not copied
         shutil.copytree(scratch_dir, new_scratch_dir, symlinks=True, dirs_exist_ok=True)
         # Re-point any absolute paths embedded in the copied artifacts
@@ -343,17 +354,16 @@ def reingest_execution(
         logger.exception(f"Ingestion failed for execution {old_id}. Rolling back changes.")
         return False
     else:
+        # Files are kept unless the commit certainly failed, so not after Ctrl-C or a lost connection
+        discard = False
         try:
             database.session.commit()
-            discard = False
         except DBAPIError as exc:
-            # The commit may still have been saved if the connection was lost before the reply
             discard = not exc.connection_invalidated
             raise
     finally:
         if discard:
-            database.session.rollback()
-            remove_unused_directories(database, created)
+            _undo(database.session, created)
 
     logger.info(f"Successfully reingested execution {old_id} -> new execution {new_id}")
     return True

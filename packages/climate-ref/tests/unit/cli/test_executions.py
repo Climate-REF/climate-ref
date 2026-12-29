@@ -502,6 +502,21 @@ class TestDeleteGroups:
         assert "Nothing was deleted" in result.stdout
         assert session.query(ExecutionGroup).count() == initial_count
 
+    def test_delete_groups_stops_if_a_group_is_replaced_during_the_prompt(self, db_with_groups, invoke_cli):
+        """SQLite can give a different group the same id, within the same second."""
+        session = db_with_groups.session
+
+        def replace_then_confirm(*_args):
+            session.query(ExecutionGroup).filter_by(key="key1").one().key = "replacement"
+            session.commit()
+            return True
+
+        with patch("climate_ref.cli.executions.typer.confirm", side_effect=replace_then_confirm):
+            result = invoke_cli(["executions", "delete-groups", "--diagnostic", "enso"], expected_exit_code=1)
+
+        assert "Nothing was deleted" in result.stdout
+        assert session.query(ExecutionGroup).filter_by(key="replacement").count() == 1
+
     def test_delete_groups_stops_if_a_new_version_is_promoted_during_the_prompt(
         self, db_with_groups, invoke_cli
     ):
@@ -983,7 +998,7 @@ class TestDeleteGroups:
         assert "Could not remove 1 of their output directories" in result.stdout
 
         # Verify the output directory still exists under its new name (since rmtree failed)
-        assert output_dir.with_name(f"{output_dir.name}.deleted").exists()
+        assert len(list(output_dir.parent.glob(f"{output_dir.name}.*.deleted"))) == 1
 
 
 class TestExecutionStats:

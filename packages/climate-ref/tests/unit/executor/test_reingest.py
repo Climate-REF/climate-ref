@@ -658,33 +658,75 @@ class TestReingestExecution:
             provider_registry=mock_provider_registry,
         )
 
-    @pytest.mark.filterwarnings("ignore:Unknown dimension values.*:UserWarning")
-    @pytest.mark.parametrize("error", [_LOCKED, KeyboardInterrupt()], ids=["locked", "interrupted"])
-    def test_removes_its_files_if_the_commit_fails(
-        self, config, reingest_db, scratch_dir_with_results, reingest, mocker, error
-    ):
-        commit = mocker.patch.object(reingest_db.session, "commit", side_effect=error)
+    @pytest.fixture
+    def new_logs(self, config, scratch_dir_with_results):
+        """List the logs that a reingest wrote."""
 
-        with pytest.raises(type(error)):
+        def find():
+            roots = (config.paths.scratch, config.paths.results)
+            logs = [log for root in roots for log in root.rglob("out.log")]
+            return [log for log in logs if log.parent != scratch_dir_with_results]
+
+        return find
+
+    @pytest.mark.filterwarnings("ignore:Unknown dimension values.*:UserWarning")
+    def test_removes_its_files_if_the_commit_fails(self, reingest_db, reingest, new_logs, mocker):
+        commit = mocker.patch.object(reingest_db.session, "commit", side_effect=_LOCKED)
+
+        with pytest.raises(OperationalError):
             reingest()
         assert reingest_db.session.query(Execution).count() == 1
-        assert [log.parent for log in config.paths.scratch.rglob("out.log")] == [scratch_dir_with_results]
-        assert not list(config.paths.results.rglob("out.log"))
+        assert not new_logs()
 
         mocker.stop(commit)
         assert reingest() is True
 
     @pytest.mark.filterwarnings("ignore:Unknown dimension values.*:UserWarning")
-    def test_keeps_its_files_if_the_connection_is_lost_during_the_commit(
-        self, config, reingest_db, reingest, mocker
-    ):
-        """PostgreSQL may still save the commit, and only later show the row."""
-        lost = OperationalError("COMMIT", {}, Exception("connection lost"), connection_invalidated=True)
-        mocker.patch.object(reingest_db.session, "commit", side_effect=lost)
+    def test_removes_its_files_if_it_is_interrupted(self, reingest_db, reingest, new_logs, mocker):
+        handle = mocker.patch(
+            "climate_ref.executor.reingest.handle_execution_result", side_effect=KeyboardInterrupt
+        )
+
+        with pytest.raises(KeyboardInterrupt):
+            reingest()
+        assert not new_logs()
+
+        mocker.stop(handle)
+        assert reingest() is True
+
+    @pytest.mark.filterwarnings("ignore:Unknown dimension values.*:UserWarning")
+    def test_frees_its_directories_before_the_rollback(self, reingest_db, reingest, new_logs, mocker):
+        """SQLite gives the id to the next execution after the rollback, which must not find these files."""
+        found = []
+        mocker.patch.object(reingest_db.session, "commit", side_effect=_LOCKED)
+        rollback = reingest_db.session.rollback
+
+        def check_then_rollback():
+            found.extend(log for log in new_logs() if not log.parent.name.endswith(".deleted"))
+            rollback()
+
+        spy = mocker.patch.object(reingest_db.session, "rollback", side_effect=check_then_rollback)
 
         with pytest.raises(OperationalError):
             reingest()
-        assert len(list(config.paths.results.rglob("out.log"))) == 1
+        assert spy.called
+        assert not found
+
+    @pytest.mark.filterwarnings("ignore:Unknown dimension values.*:UserWarning")
+    @pytest.mark.parametrize(
+        "error",
+        [
+            OperationalError("COMMIT", {}, Exception("connection lost"), connection_invalidated=True),
+            KeyboardInterrupt(),
+        ],
+        ids=["connection lost", "interrupted"],
+    )
+    def test_keeps_its_files_if_the_commit_may_be_saved(self, reingest_db, reingest, new_logs, mocker, error):
+        mocker.patch.object(reingest_db.session, "commit", side_effect=error)
+
+        with pytest.raises(type(error)):
+            reingest()
+        assert len(new_logs()) == 2
 
     @pytest.mark.filterwarnings("ignore:Unknown dimension values.*:UserWarning")
     def test_keeps_files_that_an_unknown_execution_left(self, config, reingest_db, reingest, mocker):

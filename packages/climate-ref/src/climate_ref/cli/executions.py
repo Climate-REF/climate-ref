@@ -445,26 +445,30 @@ def delete_groups(  # noqa: PLR0913
         _remove_outputs(ctx, output_fragments)
 
 
-def _group_states(
-    session: Session, group_ids: list[int], *, lock: bool = False
-) -> list[tuple[int, datetime.datetime, bool | None]]:
+def _group_states(session: Session, group_ids: list[int], *, lock: bool = False) -> list[tuple[object, ...]]:
     """
-    List whether each group is dirty and whether each of its executions succeeded
+    List what identifies each group and its executions, whether it is dirty and whether they succeeded
 
-    The creation times show if a row was replaced, because SQLite reuses ids.
+    The ids alone do not identify them, because SQLite reuses ids.
     With `lock`, no other process can change them until the transaction ends.
     SQLite has no row locks, so there the transaction itself has to do this.
     This does not wait for a PostgreSQL row that is in use, because that could deadlock with a worker.
     """
-    states: list[tuple[int, datetime.datetime, bool | None]] = []
+    states: list[tuple[object, ...]] = []
     for ids in batched(group_ids, 900):
         groups = select(ExecutionGroup).where(ExecutionGroup.id.in_(ids)).order_by(ExecutionGroup.id)
         executions = select(Execution).where(Execution.execution_group_id.in_(ids)).order_by(Execution.id)
         if lock:
             groups = groups.with_for_update(nowait=True)
             executions = executions.with_for_update(nowait=True)
-        states += [(group.id, group.created_at, group.dirty) for group in session.scalars(groups)]
-        states += [(ex.id, ex.created_at, ex.successful) for ex in session.scalars(executions)]
+        states += [
+            (group.id, group.diagnostic_id, group.diagnostic_version, group.key, group.dirty)
+            for group in session.scalars(groups)
+        ]
+        states += [
+            (ex.id, ex.created_at, ex.execution_group_id, ex.dataset_hash, ex.successful)
+            for ex in session.scalars(executions)
+        ]
     return states
 
 

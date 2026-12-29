@@ -9,6 +9,7 @@ import shutil
 from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING
+from uuid import uuid4
 
 from loguru import logger
 from sqlalchemy import select
@@ -215,6 +216,11 @@ def assign_execution_fragment(  # noqa: PLR0913
     return fragment
 
 
+def rename_for_removal(directory: Path) -> Path:
+    """Free the path of a directory at once, and return where it can be removed from later."""
+    return directory.rename(directory.with_name(f"{directory.name}.{uuid4().hex}.deleted"))
+
+
 def remove_unused_directories(database: "Database", directories: Mapping[Path, str]) -> list[Path]:
     """
     Remove directories whose execution is not in the database
@@ -247,7 +253,7 @@ def remove_unused_directories(database: "Database", directories: Mapping[Path, s
                 if fragment in in_use:
                     continue
                 try:
-                    renamed.append(directory.rename(directory.with_name(f"{directory.name}.deleted")))
+                    renamed.append(rename_for_removal(directory))
                 except FileNotFoundError:
                     continue
                 except OSError as exc:

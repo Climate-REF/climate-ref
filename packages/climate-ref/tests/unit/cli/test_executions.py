@@ -434,6 +434,25 @@ class TestDeleteGroups:
 
         assert session.query(ExecutionGroup).filter_by(key="key1").count() == remaining
 
+    def test_delete_groups_stops_if_a_result_arrives_during_the_prompt(self, db_with_groups, invoke_cli):
+        session = db_with_groups.session
+        initial_count = session.query(ExecutionGroup).count()
+        group = session.query(ExecutionGroup).filter_by(key="key1").one()
+        running = Execution(execution_group=group, output_fragment="late", dataset_hash="late")
+        session.add(running)
+        session.commit()
+
+        def finish_then_confirm(*_args):
+            running.successful = True
+            session.commit()
+            return True
+
+        with patch("climate_ref.cli.executions.typer.confirm", side_effect=finish_then_confirm):
+            result = invoke_cli(["executions", "delete-groups", "--diagnostic", "enso"], expected_exit_code=1)
+
+        assert "Nothing was deleted" in result.stdout
+        assert session.query(ExecutionGroup).count() == initial_count
+
     def test_delete_groups_dry_run(self, db_with_groups, invoke_cli):
         initial_count = db_with_groups.session.query(ExecutionGroup).count()
 
@@ -1373,6 +1392,22 @@ class TestFailRunning:
 
         eg2 = session.query(ExecutionGroup).filter_by(key="running-esmvaltool").first()
         assert eg2.dirty is True
+
+    def test_fail_running_keeps_a_result_that_arrives_during_the_prompt(self, db_with_running, invoke_cli):
+        session = db_with_running.session
+
+        def finish_then_confirm(*_args):
+            with session.begin():
+                session.query(Execution).filter_by(output_fragment="out-running-1").one().successful = True
+            return True
+
+        with patch("climate_ref.cli.executions.typer.confirm", side_effect=finish_then_confirm):
+            result = invoke_cli(["executions", "fail-running"])
+
+        assert "Successfully marked 1 execution(s) as failed" in result.stdout
+        states = dict(session.query(Execution.output_fragment, Execution.successful).all())
+        assert states["out-running-1"] is True
+        assert states["out-running-2"] is False
 
     def test_fail_running_older_than(self, db_with_running, invoke_cli):
         # Only fail executions older than 24 hours — should only catch the 48h-old one

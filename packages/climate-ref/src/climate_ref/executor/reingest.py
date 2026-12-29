@@ -290,6 +290,9 @@ def reingest_execution(
 
                 new_scratch_dir = config.paths.scratch / new_fragment
                 new_results_dir = config.paths.results / new_fragment
+                # Left by an earlier attempt that never committed, because SQLite reuses the id
+                _remove_dir(new_scratch_dir)
+                _remove_dir(new_results_dir)
                 new_scratch_dir.parent.mkdir(parents=True, exist_ok=True)
                 # Symlinks point at input data (e.g. ESMValTool's climate_data), which is not copied
                 shutil.copytree(scratch_dir, new_scratch_dir, symlinks=True)

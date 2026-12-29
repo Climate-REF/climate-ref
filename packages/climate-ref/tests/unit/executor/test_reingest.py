@@ -634,6 +634,31 @@ class TestReingestExecution:
         assert original.successful is True
 
     @pytest.mark.filterwarnings("ignore:Unknown dimension values.*:UserWarning")
+    def test_succeeds_after_an_attempt_that_never_committed(
+        self,
+        config,
+        reingest_db,
+        reingest_execution_obj,
+        mock_provider_registry,
+        scratch_dir_with_results,
+        mock_result_factory,
+        mocker,
+    ):
+        """SQLite gives the new execution the id, and so the directory, of the one that was rolled back."""
+        mock_result = mock_result_factory(scratch_dir_with_results)
+        _patch_build_result(mocker, mock_provider_registry, mock_result)
+
+        for _ in range(2):
+            reingest_db.session.rollback()
+            ok = reingest_execution(
+                config=config,
+                database=reingest_db,
+                execution=reingest_execution_obj,
+                provider_registry=mock_provider_registry,
+            )
+            assert ok is True
+
+    @pytest.mark.filterwarnings("ignore:Unknown dimension values.*:UserWarning")
     def test_twice_creates_distinct_fragments(
         self,
         config,

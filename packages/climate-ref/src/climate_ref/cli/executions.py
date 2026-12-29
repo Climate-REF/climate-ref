@@ -21,6 +21,7 @@ from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
 from rich.tree import Tree
+from sqlalchemy.orm import Session
 
 from climate_ref.cli import access as database
 from climate_ref.cli._utils import (
@@ -413,9 +414,17 @@ def delete_groups(  # noqa: PLR0912, PLR0913
 
     # Confirm unless force is set
     if not force:
+        previewed = _latest_states(all_filtered_results)
         if not typer.confirm("Do you want to proceed with deletion?"):
             console.print("Deletion cancelled.")
             return
+
+        # A result can arrive while the prompt is open
+        session.rollback()
+        all_filtered_results = Reader(ctx.obj.database).executions.group_rows(group_filter)
+        if _latest_states(all_filtered_results) != previewed:
+            console.print("[red]The matching groups have changed. Nothing was deleted, so run this again.")
+            raise typer.Exit(code=1)
 
     # Remove output directories if requested
     if remove_outputs:
@@ -437,34 +446,46 @@ def delete_groups(  # noqa: PLR0912, PLR0913
                     except Exception as e:
                         logger.error(f"Failed to remove {output_dir}: {e}")
 
-    # Delete execution groups and all related records
-    # TODO: Add cascade delete to FK relationships and simplify this code
     for eg, _ in all_filtered_results:
-        for execution in eg.executions:
-            # Delete MetricValues first
-            for metric_value in execution.values:
-                session.delete(metric_value)
-
-            # Delete ExecutionOutputs
-            for output in execution.outputs:
-                session.delete(output)
-
-            # Delete many-to-many associations with datasets
-            session.execute(
-                execution_datasets.delete().where(execution_datasets.c.execution_id == execution.id)
-            )
-
-            # Now delete the execution
-            session.delete(execution)
-
-        # Finally delete the execution group
-        session.delete(eg)
+        _delete_group(session, eg)
     session.commit()
 
     if remove_outputs:
         console.print(f"[green]Successfully deleted {count} execution group(s) and their output directories.")
     else:
         console.print(f"[green]Successfully deleted {count} execution group(s).")
+
+
+def _latest_states(
+    rows: list[tuple[ExecutionGroup, Execution | None]],
+) -> list[tuple[int, int | None, bool | None]]:
+    """Identify each group's newest execution and whether it succeeded."""
+    return [
+        (group.id, latest.id if latest else None, latest.successful if latest else None)
+        for group, latest in rows
+    ]
+
+
+def _delete_group(session: Session, group: ExecutionGroup) -> None:
+    """Delete an execution group and all related records, without committing."""
+    # TODO: Add cascade delete to FK relationships and simplify this code
+    for execution in group.executions:
+        # Delete MetricValues first
+        for metric_value in execution.values:
+            session.delete(metric_value)
+
+        # Delete ExecutionOutputs
+        for output in execution.outputs:
+            session.delete(output)
+
+        # Delete many-to-many associations with datasets
+        session.execute(execution_datasets.delete().where(execution_datasets.c.execution_id == execution.id))
+
+        # Now delete the execution
+        session.delete(execution)
+
+    # Finally delete the execution group
+    session.delete(group)
 
 
 def walk_directory(directory: pathlib.Path, tree: Tree) -> None:
@@ -941,9 +962,15 @@ def fail_running(
         )
 
     if not force:
+        previewed = {execution.id for execution in running_executions}
         if not typer.confirm("Do you want to mark these executions as failed?"):
             console.print("Cancelled.")
             return
+
+        # An execution can finish while the prompt is open
+        session.rollback()
+        locked = query.with_for_update(of=Execution)
+        running_executions = [execution for execution in locked if execution.id in previewed]
 
     for execution in running_executions:
         execution.mark_failed(ExecutionFailureReason.Cancelled)

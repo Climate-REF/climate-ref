@@ -158,7 +158,8 @@ def foreign_keys_disabled(connection: sqlalchemy.Connection) -> Iterator[None]:
     try:
         yield
     finally:
-        connection.rollback()
+        # On the driver, because SQLAlchemy skips the rollback after a failed commit.
+        connection.connection.rollback()
         connection.connection.execute("PRAGMA foreign_keys=ON")
 
 

@@ -3,6 +3,7 @@ import re
 import sqlite3
 import threading
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -24,6 +25,7 @@ from climate_ref.database import (
     _get_sqlite_path,
     _make_readonly_sqlite_url,
     _values_differ,
+    foreign_keys_disabled,
     redact_url,
     validate_database_url,
 )
@@ -357,6 +359,21 @@ class TestSqliteSettings:
         with db._engine.connect() as connection:
             assert connection.exec_driver_sql("SELECT path FROM dataset_file").scalars().all() == ["child.nc"]
         assert _pragma(db, "foreign_keys") == 1
+
+    def test_foreign_keys_return_after_a_failed_commit(self, db):
+        with (
+            Database(f"{db.url}?timeout=0") as writer,
+            closing(sqlite3.connect(_get_sqlite_path(db.url))) as reader,
+        ):
+            reader.execute("BEGIN")
+            reader.execute("SELECT * FROM provider").fetchall()
+
+            with pytest.raises(sqlalchemy.exc.OperationalError, match="locked"):
+                with writer._engine.connect() as connection, foreign_keys_disabled(connection):
+                    connection.execute(insert(Provider).values(slug="p", name="p", version="1"))
+                    connection.commit()
+
+            assert _pragma(writer, "foreign_keys") == 1
 
 
 def test_database_invalid_url(config, monkeypatch):

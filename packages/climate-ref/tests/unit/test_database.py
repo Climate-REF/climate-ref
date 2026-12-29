@@ -337,6 +337,10 @@ class TestSqliteSettings:
         with Database.from_config(config, run_migrations=False, read_only=read_only) as database:
             assert _pragma(database, "busy_timeout") == seconds * 1000
 
+    def test_lock_wait_without_a_config(self, db):
+        with Database(db.url) as database:
+            assert _pragma(database, "busy_timeout") == 300_000
+
     def test_a_large_write_does_not_lock_readers_out_before_it_commits(self, db, config):
         with Database.from_config(config, read_only=True) as reader, db.session.begin():
             # Larger than SQLite's default cache of 2 MB

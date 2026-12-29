@@ -125,8 +125,8 @@ def _wait_for_lock(_dialect: object, _record: object, _args: object, params: dic
 
 
 def _delay_spill(connection: sqlite3.Connection, _record: object) -> None:
-    # In KiB. A write that spills to disk locks readers out until it commits.
-    connection.execute("PRAGMA cache_spill=-65536")
+    # In KiB. Holds 64 MB of any page size, because a write that spills locks readers out until it commits.
+    connection.execute("PRAGMA cache_spill=-80000")
 
 
 def _begin_before_savepoint(connection: sqlalchemy.Connection, _name: str) -> None:
@@ -388,6 +388,9 @@ class Database:
         if self._engine.dialect.name == "sqlite":
             sqlalchemy.event.listen(self._engine, "connect", _enforce_foreign_keys)
             sqlalchemy.event.listen(self._engine, "savepoint", _begin_before_savepoint)
+            if self._engine.url.query.get("mode") != "ro":
+                sqlalchemy.event.listen(self._engine, "do_connect", _wait_for_lock)
+                sqlalchemy.event.listen(self._engine, "connect", _delay_spill)
         self._session_factory = sessionmaker(bind=self._engine)
         # TODO: Set autobegin=False
         self.session = Session(self._engine)
@@ -648,10 +651,6 @@ class Database:
 
         cv = CV.load(config.paths.dimensions_cv_resource)
         db = Database(database_url, connect_args=connect_args or None)
-        if not read_only and db._engine.dialect.name == "sqlite":
-            sqlalchemy.event.listen(db._engine, "do_connect", _wait_for_lock)
-            sqlalchemy.event.listen(db._engine, "connect", _delay_spill)
-
         if read_only and db._engine.dialect.name == "postgresql":
             sqlalchemy.event.listen(db._engine, "begin", _begin_read_only)
         if run_migrations:

@@ -36,6 +36,7 @@ from climate_ref.cli._utils import (
     render_dataframe,
 )
 from climate_ref.config import Config
+from climate_ref.database import Database
 from climate_ref.models import Execution, ExecutionGroup
 from climate_ref.models.execution import (
     ExecutionFailureReason,
@@ -415,76 +416,90 @@ def delete_groups(  # noqa: PLR0913
     if dry_run:
         return
 
+    group_ids = [eg.id for eg, _ in all_filtered_results]
+    previewed = _group_states(session, group_ids)
+
     # Confirm unless force is set
     if not force:
         if not typer.confirm("Do you want to proceed with deletion?"):
             console.print("Deletion cancelled.")
             return
 
-    previewed = _latest_states(all_filtered_results)
     output_fragments: list[str] = []
     try:
         with ctx.obj.database.write_transaction():
-            _lock_groups(session, [eg.id for eg, _ in all_filtered_results])
             # A result can arrive after the preview
-            current = Reader(ctx.obj.database).executions.group_rows(group_filter)
-            if _latest_states(current) != previewed:
+            if _group_states(session, group_ids, lock=True) != previewed:
                 console.print("[red]The matching groups changed. Nothing was deleted, so run this again.")
                 raise typer.Exit(code=1)
-            for eg, _ in current:
+            for eg, _ in all_filtered_results:
                 output_fragments.extend(execution.output_fragment for execution in eg.executions)
                 _delete_group(session, eg)
     except OperationalError as exc:
         console.print(f"[red]Deletion failed ({exc.orig}). Nothing was deleted, so run this again.")
         raise typer.Exit(code=1) from exc
+    console.print(f"[green]Successfully deleted {count} execution group(s).")
 
     if remove_outputs:
-        _remove_outputs(ctx.obj.config, output_fragments)
-        console.print(f"[green]Successfully deleted {count} execution group(s) and their output directories.")
-    else:
-        console.print(f"[green]Successfully deleted {count} execution group(s).")
+        _remove_outputs(ctx.obj.database, ctx.obj.config, output_fragments)
+        console.print("[green]Removed their output directories.")
 
 
-def _lock_groups(session: Session, group_ids: list[int]) -> None:
+def _group_states(
+    session: Session, group_ids: list[int], *, lock: bool = False
+) -> list[tuple[int, bool | None]]:
     """
-    Stop other processes changing these groups or their executions until the transaction ends
+    List whether each group is dirty and whether each of its executions succeeded
 
+    With `lock`, no other process can change them until the transaction ends.
     SQLite has no row locks, so there the transaction itself has to do this.
     This does not wait for a PostgreSQL row that is in use, because that could deadlock with a worker.
     """
+    states: list[tuple[int, bool | None]] = []
     for ids in batched(group_ids, 900):
-        for rows in (
-            select(ExecutionGroup.id).where(ExecutionGroup.id.in_(ids)),
-            select(Execution.id).where(Execution.execution_group_id.in_(ids)),
-        ):
-            session.execute(rows.with_for_update(nowait=True)).all()
+        groups = select(ExecutionGroup).where(ExecutionGroup.id.in_(ids)).order_by(ExecutionGroup.id)
+        executions = select(Execution).where(Execution.execution_group_id.in_(ids)).order_by(Execution.id)
+        if lock:
+            groups = groups.with_for_update(nowait=True)
+            executions = executions.with_for_update(nowait=True)
+        states += [(group.id, group.dirty) for group in session.scalars(groups)]
+        states += [(execution.id, execution.successful) for execution in session.scalars(executions)]
+    return states
 
 
-def _remove_outputs(config: Config, output_fragments: list[str]) -> None:
-    """Remove the output directories of deleted executions, logging any that cannot be removed."""
+def _remove_outputs(db: Database, config: Config, output_fragments: list[str]) -> None:
+    """
+    Remove the output directories of deleted executions, logging any that cannot be removed
+
+    SQLite gives a new execution the id of a deleted one, and so the same directory.
+    The old directories are renamed first, while no execution can be added, so only old files are removed.
+    """
+    output_dirs = {}
     for fragment in output_fragments:
         try:
-            output_dir = safe_path(fragment, base=config.paths.results, label="results")
+            output_dirs[fragment] = safe_path(fragment, base=config.paths.results, label="results")
         except ValueError:
             logger.error(f"Skipping unsafe output fragment: {fragment!r}")
-            continue
 
-        if output_dir.exists():
+    renamed = []
+    with db.write_transaction() as session:
+        in_use = set(session.scalars(select(Execution.output_fragment)))
+        for fragment, output_dir in output_dirs.items():
+            if fragment in in_use:
+                continue
             try:
-                logger.warning(f"Removing output directory: {output_dir}")
-                shutil.rmtree(output_dir)
-            except Exception as e:
+                renamed.append(output_dir.rename(output_dir.with_name(f"{output_dir.name}.deleted")))
+            except FileNotFoundError:
+                continue
+            except OSError as e:
                 logger.error(f"Failed to remove {output_dir}: {e}")
 
-
-def _latest_states(
-    rows: list[tuple[ExecutionGroup, Execution | None]],
-) -> list[tuple[int, int | None, bool | None]]:
-    """Identify each group's newest execution and whether it succeeded."""
-    return [
-        (group.id, latest.id if latest else None, latest.successful if latest else None)
-        for group, latest in rows
-    ]
+    for output_dir in renamed:
+        try:
+            logger.warning(f"Removing output directory: {output_dir}")
+            shutil.rmtree(output_dir)
+        except Exception as e:
+            logger.error(f"Failed to remove {output_dir}: {e}")
 
 
 def _delete_group(session: Session, group: ExecutionGroup) -> None:

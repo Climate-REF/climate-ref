@@ -13,7 +13,12 @@ from climate_ref_pmp import provider as pmp_provider
 from rich.console import Console
 from sqlalchemy import text
 
-from climate_ref.cli.executions import _delete_group, _outputs_panel, _results_directory_panel
+from climate_ref.cli.executions import (
+    _delete_group,
+    _outputs_panel,
+    _remove_outputs,
+    _results_directory_panel,
+)
 from climate_ref.database import _get_sqlite_path
 from climate_ref.models import Execution, ExecutionGroup
 from climate_ref.models.dataset import CMIP6Dataset
@@ -439,12 +444,18 @@ class TestDeleteGroups:
 
         assert session.query(ExecutionGroup).filter_by(key="key1").count() == remaining
 
-    def test_delete_groups_stops_if_a_result_arrives_during_the_prompt(self, db_with_groups, invoke_cli):
+    @pytest.mark.parametrize("rerun", [False, True], ids=["newest execution", "older execution"])
+    def test_delete_groups_stops_if_a_result_arrives_during_the_prompt(
+        self, db_with_groups, invoke_cli, rerun
+    ):
         session = db_with_groups.session
         initial_count = session.query(ExecutionGroup).count()
         group = session.query(ExecutionGroup).filter_by(key="key1").one()
         running = Execution(execution_group=group, output_fragment="late", dataset_hash="late")
         session.add(running)
+        if rerun:
+            session.flush()
+            session.add(Execution(execution_group=group, output_fragment="rerun", dataset_hash="rerun"))
         session.commit()
 
         def finish_then_confirm(*_args):
@@ -457,6 +468,31 @@ class TestDeleteGroups:
 
         assert "Nothing was deleted" in result.stdout
         assert session.query(ExecutionGroup).count() == initial_count
+
+    def test_delete_groups_stops_if_a_group_is_deleted_during_the_prompt(self, db_with_groups, invoke_cli):
+        session = db_with_groups.session
+
+        def delete_then_confirm(*_args):
+            _delete_group(session, session.query(ExecutionGroup).filter_by(key="key1").one())
+            session.commit()
+            return True
+
+        with patch("climate_ref.cli.executions.typer.confirm", side_effect=delete_then_confirm):
+            result = invoke_cli(["executions", "delete-groups", "--diagnostic", "enso"], expected_exit_code=1)
+
+        assert "Nothing was deleted" in result.stdout
+
+    def test_remove_outputs_keeps_a_directory_that_a_new_execution_uses(self, db_with_groups, config):
+        """SQLite gives a new execution the id of a deleted one, and so the same directory."""
+        in_use = db_with_groups.session.query(Execution).first().output_fragment
+        output_dirs = [config.paths.results / fragment for fragment in (in_use, "old/1")]
+        for output_dir in output_dirs:
+            output_dir.mkdir(parents=True)
+
+        _remove_outputs(db_with_groups, config, [in_use, "old/1", "old/missing"])
+
+        assert [output_dir.exists() for output_dir in output_dirs] == [True, False]
+        assert not list((config.paths.results / "old").iterdir())
 
     def test_delete_groups_holds_off_results_while_it_deletes(self, db_with_groups, invoke_cli):
         path = _get_sqlite_path(db_with_groups.url)
@@ -755,7 +791,7 @@ class TestDeleteGroups:
         assert db_with_groups.session.query(ExecutionGroup).count() == 4
 
         # Verify success message includes output directories
-        assert "and their output directories" in result.stdout
+        assert "Removed their output directories" in result.stdout
 
     def test_delete_groups_skips_escaping_output_fragment(self, db_with_groups, tmp_path, invoke_cli, config):
         """An output_fragment that escapes the results root via '..' must not be deleted."""
@@ -834,7 +870,7 @@ class TestDeleteGroups:
         assert db_with_groups.session.query(ExecutionGroup).count() == 4
 
         # Verify success message does NOT include output directories
-        assert "and their output directories" not in result.stdout
+        assert "Removed their output directories" not in result.stdout
 
     def test_delete_groups_remove_outputs_nonexistent_directory(
         self, db_with_groups, tmp_path, invoke_cli, config
@@ -918,8 +954,8 @@ class TestDeleteGroups:
         # Remaining: eg2, eg4, eg5, eg6 = 4 groups
         assert db_with_groups.session.query(ExecutionGroup).count() == 4
 
-        # Verify output directory still exists (since rmtree failed)
-        assert output_dir.exists()
+        # Verify the output directory still exists under its new name (since rmtree failed)
+        assert output_dir.with_name(f"{output_dir.name}.deleted").exists()
 
 
 class TestExecutionStats:

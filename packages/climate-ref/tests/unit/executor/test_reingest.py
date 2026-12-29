@@ -37,6 +37,8 @@ from climate_ref_core.pycmec.controlled_vocabulary import CV
 from climate_ref_core.pycmec.metric import CMECMetric
 from climate_ref_core.pycmec.output import CMECOutput
 
+_LOCKED = OperationalError("COMMIT", {}, sqlite3.OperationalError("database is locked"))
+
 SAMPLE_SERIES = [
     TSeries(
         dimensions={"source_id": "test-model"},
@@ -657,19 +659,36 @@ class TestReingestExecution:
         )
 
     @pytest.mark.filterwarnings("ignore:Unknown dimension values.*:UserWarning")
+    @pytest.mark.parametrize("error", [_LOCKED, KeyboardInterrupt()], ids=["locked", "interrupted"])
     def test_removes_its_files_if_the_commit_fails(
-        self, config, reingest_db, scratch_dir_with_results, reingest, mocker
+        self, config, reingest_db, scratch_dir_with_results, reingest, mocker, error
     ):
-        locked = OperationalError("COMMIT", {}, sqlite3.OperationalError("database is locked"))
-        commit = mocker.patch.object(reingest_db.session, "commit", side_effect=locked)
+        commit = mocker.patch.object(reingest_db.session, "commit", side_effect=error)
 
-        assert reingest() is False
+        with pytest.raises(type(error)):
+            reingest()
         assert reingest_db.session.query(Execution).count() == 1
         assert [log.parent for log in config.paths.scratch.rglob("out.log")] == [scratch_dir_with_results]
         assert not list(config.paths.results.rglob("out.log"))
 
         mocker.stop(commit)
         assert reingest() is True
+
+    @pytest.mark.filterwarnings("ignore:Unknown dimension values.*:UserWarning")
+    def test_keeps_its_files_if_the_commit_fails_after_saving(self, config, reingest_db, reingest, mocker):
+        """PostgreSQL can save a commit and lose the connection before it replies."""
+        commit = reingest_db.session.commit
+
+        def commit_then_disconnect():
+            commit()
+            raise _LOCKED
+
+        mocker.patch.object(reingest_db.session, "commit", side_effect=commit_then_disconnect)
+
+        with pytest.raises(OperationalError):
+            reingest()
+        assert reingest_db.session.query(Execution).count() == 2
+        assert len(list(config.paths.results.rglob("out.log"))) == 1
 
     @pytest.mark.filterwarnings("ignore:Unknown dimension values.*:UserWarning")
     def test_keeps_files_that_an_unknown_execution_left(self, config, reingest_db, reingest, mocker):

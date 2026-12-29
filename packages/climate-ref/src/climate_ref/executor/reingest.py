@@ -225,7 +225,8 @@ def reingest_execution(
     copies results to the new location, and ingests metrics into the database.
 
     The original execution is left untouched.
-    This commits the session, and removes the new files if that fails.
+    This commits the session, and raises if that fails.
+    The new files are removed again unless the new record is saved.
 
     Parameters
     ----------
@@ -248,6 +249,7 @@ def reingest_execution(
         return False
     diagnostic, scratch_dir = resolved
 
+    old_id = execution.id
     execution_group = execution.execution_group
     provider_slug = execution_group.diagnostic.provider.slug
     diagnostic_slug = execution_group.diagnostic.slug
@@ -259,6 +261,7 @@ def reingest_execution(
     }
 
     created: list[Path] = []
+    saved = False
     try:
         new_execution = Execution(
             execution_group=execution_group,
@@ -277,18 +280,14 @@ def reingest_execution(
             group_id=execution_group.id,
         )
 
+        new_id = new_execution.id
         new_scratch_dir = config.paths.scratch / new_fragment
-        targets = [new_scratch_dir, config.paths.results / new_fragment]
-        for target in targets:
-            if target.exists():
-                raise FileExistsError(
-                    f"{target} already exists but belongs to no execution in this database. "
-                    "Move it away and try again."
-                )
-        created = targets
-        new_scratch_dir.parent.mkdir(parents=True, exist_ok=True)
+        # Fails if a directory exists, because then its files belong to something else
+        for path in (new_scratch_dir, config.paths.results / new_fragment):
+            path.mkdir(parents=True)
+            created.append(path)
         # Symlinks point at input data (e.g. ESMValTool's climate_data), which is not copied
-        shutil.copytree(scratch_dir, new_scratch_dir, symlinks=True)
+        shutil.copytree(scratch_dir, new_scratch_dir, symlinks=True, dirs_exist_ok=True)
         # Re-point any absolute paths embedded in the copied artifacts
         # (e.g. ESMValTool's diagnostic_provenance.yml) from the original
         # scratch directory to the new one so build_execution_result can
@@ -336,17 +335,23 @@ def reingest_execution(
                 f"rolling back the new execution."
             )
             raise _ReingestAborted
-        database.session.commit()
-    except Exception as exc:
-        database.session.rollback()
-        for path in created:
-            if path.exists():
-                shutil.rmtree(path)
-        if not isinstance(exc, _ReingestAborted):
-            logger.exception(f"Ingestion failed for execution {execution.id}. The changes were rolled back.")
+    except _ReingestAborted:
         return False
+    except Exception:
+        logger.exception(f"Ingestion failed for execution {old_id}. Rolling back changes.")
+        return False
+    else:
+        database.session.commit()
+        saved = True
+    finally:
+        if not saved:
+            database.session.rollback()
+            # A commit can be saved and still fail, if only the reply was lost
+            if created and database.session.get(Execution, new_id) is None:
+                for path in created:
+                    shutil.rmtree(path)
 
-    logger.info(f"Successfully reingested execution {execution.id} -> new execution {new_execution.id}")
+    logger.info(f"Successfully reingested execution {old_id} -> new execution {new_id}")
     return True
 
 

@@ -6,6 +6,7 @@ import sqlalchemy as sa
 from alembic import command
 
 from climate_ref.database import Database
+from climate_ref.models import Diagnostic, Provider
 
 _PREVIOUS_REVISION = "a9b0c1d2e3f4"
 _THIS_REVISION = "b0c1d2e3f4a5"
@@ -38,6 +39,10 @@ def _links(db: Database) -> set[tuple[int, str]]:
 
 class TestExecutionGroupSourceTypeMigration:
     def test_upgrade_backfills_from_selectors(self, db: Database, config) -> None:
+        with db.session.begin():
+            provider = Provider(slug="provider", name="provider", version="1")
+            db.session.add(Diagnostic(id=1, slug="diagnostic", name="diagnostic", provider=provider))
+
         alembic_cfg = db.alembic_config(config)
         command.downgrade(alembic_cfg, _PREVIOUS_REVISION)
 

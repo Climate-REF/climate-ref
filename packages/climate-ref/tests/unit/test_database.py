@@ -6,12 +6,13 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from pathlib import Path
 
+import alembic.command
 import numpy as np
 import pandas as pd
 import pytest
 import sqlalchemy
 from loguru import logger
-from sqlalchemy import inspect
+from sqlalchemy import insert, inspect
 from sqlalchemy.exc import DatabaseError
 
 from climate_ref.database import (
@@ -27,7 +28,8 @@ from climate_ref.database import (
     validate_database_url,
 )
 from climate_ref.models import MetricValue
-from climate_ref.models.dataset import CMIP6Dataset, Dataset, Obs4MIPsDataset
+from climate_ref.models.dataset import CMIP6Dataset, Dataset, DatasetFile, Obs4MIPsDataset
+from climate_ref.models.diagnostic import Diagnostic
 from climate_ref.models.provider import Provider
 from climate_ref_core.datasets import SourceDatasetType
 from climate_ref_core.pycmec.controlled_vocabulary import CV
@@ -290,6 +292,71 @@ def test_transaction_cleanup(db):
             db.session.add(Obs4MIPsDataset(slug="test_obs"))
     assert db.session.query(CMIP6Dataset).count() == 0
     assert db.session.query(Obs4MIPsDataset).count() == 0
+
+
+def _pragma(database: Database, name: str) -> int:
+    with database._engine.connect() as connection:
+        return connection.exec_driver_sql(f"PRAGMA {name}").scalar_one()
+
+
+class TestSqliteSettings:
+    def test_a_row_without_its_parent_is_refused(self, db):
+        with pytest.raises(sqlalchemy.exc.IntegrityError, match="FOREIGN KEY"):
+            with db.session.begin():
+                db.session.add(Diagnostic(slug="orphan", name="orphan", provider_id=999))
+
+    def test_a_savepoint_is_undone_with_its_transaction(self, db):
+        with pytest.raises(RuntimeError, match="later step"):
+            with db.session.begin():
+                db.get_or_create(Provider, slug="partial", defaults={"name": "partial", "version": "1"})
+                raise RuntimeError("later step")
+
+        assert db.session.query(Provider).filter_by(slug="partial").count() == 0
+
+    def test_a_savepoint_can_fail_without_its_transaction(self, db):
+        with db.session.begin():
+            db.get_or_create(Provider, slug="kept", defaults={"name": "kept", "version": "1"})
+            with pytest.raises(RuntimeError, match="inner step"):
+                with db.session.begin_nested():
+                    db.session.add(Provider(slug="undone", name="undone", version="1"))
+                    db.session.flush()
+                    raise RuntimeError("inner step")
+
+        assert [provider.slug for provider in db.session.query(Provider)] == ["kept"]
+
+    @pytest.mark.parametrize(
+        ("query", "read_only", "seconds"),
+        [("", False, 300), ("?timeout=7", False, 7), ("", True, 5)],
+        ids=["writer", "from the url", "reader"],
+    )
+    def test_lock_wait(self, db, config, query, read_only, seconds):
+        config.db.database_url += query
+
+        with Database.from_config(config, run_migrations=False, read_only=read_only) as database:
+            assert _pragma(database, "busy_timeout") == seconds * 1000
+
+    def test_a_large_write_does_not_lock_readers_out_before_it_commits(self, db, config):
+        with Database.from_config(config, read_only=True) as reader, db.session.begin():
+            # Larger than SQLite's default cache of 2 MB
+            db.session.add_all(Provider(slug=f"{i}", name="x" * 4000, version="1") for i in range(1000))
+            db.session.flush()
+
+            assert reader.session.query(Provider).count() == 0
+
+    def test_migrating_keeps_child_rows(self, db, config):
+        """Rebuilding a table while foreign keys are on deletes the rows that cascade from it."""
+        with db.session.begin():
+            parent = insert(Dataset.__table__).values(slug="parent", dataset_type=SourceDatasetType.CMIP6)
+            (dataset_id,) = db.session.execute(parent).inserted_primary_key
+            db.session.add(DatasetFile(dataset_id=dataset_id, path="child.nc"))
+
+        # f6a7b8c9d0e1 drops a dataset column on the way down, which rebuilds the table.
+        alembic.command.downgrade(db.alembic_config(config), "e5f6a7b8c9d0")
+        db.migrate(config, skip_backup=True)
+
+        with db._engine.connect() as connection:
+            assert connection.exec_driver_sql("SELECT path FROM dataset_file").scalars().all() == ["child.nc"]
+        assert _pragma(db, "foreign_keys") == 1
 
 
 def test_database_invalid_url(config, monkeypatch):

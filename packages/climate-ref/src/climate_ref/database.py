@@ -61,6 +61,9 @@ List of revisions that have been deleted
 If a user's database contains these revisions then they need to delete their database and start again.
 """
 
+_SQLITE_LOCK_TIMEOUT = 300
+"""Seconds that a writer waits for other processes to release a SQLite database."""
+
 
 def _get_sqlite_path(database_url: str) -> Path | None:
     """
@@ -113,6 +116,52 @@ def _make_readonly_sqlite_url(database_url: str) -> tuple[str, dict[str, Any]]:
     return f"sqlite:///file:{encoded_path}?mode=ro&uri=true", {"uri": True}
 
 
+def _enforce_foreign_keys(connection: sqlite3.Connection, _record: object) -> None:
+    connection.execute("PRAGMA foreign_keys=ON")
+
+
+def _wait_for_lock(_dialect: object, _record: object, _args: object, params: dict[str, Any]) -> None:
+    params.setdefault("timeout", _SQLITE_LOCK_TIMEOUT)
+
+
+def _delay_spill(connection: sqlite3.Connection, _record: object) -> None:
+    # In KiB. A write that spills to disk locks readers out until it commits.
+    connection.execute("PRAGMA cache_spill=-65536")
+
+
+def _begin_before_savepoint(connection: sqlalchemy.Connection, _name: str) -> None:
+    """
+    Open the transaction that a savepoint belongs to
+
+    Python's sqlite3 does not do this itself.
+    A savepoint that comes first would then commit when it is released.
+    """
+    if not connection.connection.in_transaction:
+        connection.exec_driver_sql("BEGIN")
+
+
+@contextmanager
+def foreign_keys_disabled(connection: sqlalchemy.Connection) -> Iterator[None]:
+    """
+    Turn off SQLite foreign keys while migrations rebuild tables
+
+    Alembic changes a SQLite table by dropping and recreating it.
+    With foreign keys on, that deletes the rows that cascade from it, or fails.
+    Enter this outside a transaction, because SQLite ignores the setting inside one.
+    """
+    if connection.dialect.name != "sqlite":
+        yield
+        return
+
+    # Not through SQLAlchemy, which would open a transaction that Alembic then leaves to its caller.
+    connection.connection.execute("PRAGMA foreign_keys=OFF")
+    try:
+        yield
+    finally:
+        connection.rollback()
+        connection.connection.execute("PRAGMA foreign_keys=ON")
+
+
 def _get_database_revision(connection: sqlalchemy.engine.Connection) -> str | None:
     context = MigrationContext.configure(connection)
     current_rev = context.get_current_revision()
@@ -163,7 +212,7 @@ def _copy_and_rotate(db_path: Path, backup_dir: Path, max_backups: int) -> Path:
     partial_path = Path(partial_name)
     try:
         with (
-            closing(sqlite3.connect(db_path, timeout=300)) as source,
+            closing(sqlite3.connect(db_path, timeout=_SQLITE_LOCK_TIMEOUT)) as source,
             closing(sqlite3.connect(partial_path)) as target,
         ):
             # The backup API copies a consistent snapshot while other processes write.
@@ -335,6 +384,9 @@ class Database:
         if connect_args:
             engine_kwargs["connect_args"] = connect_args
         self._engine = sqlalchemy.create_engine(self.url, **engine_kwargs)
+        if self._engine.dialect.name == "sqlite":
+            sqlalchemy.event.listen(self._engine, "connect", _enforce_foreign_keys)
+            sqlalchemy.event.listen(self._engine, "savepoint", _begin_before_savepoint)
         self._session_factory = sessionmaker(bind=self._engine)
         # TODO: Set autobegin=False
         self.session = Session(self._engine)
@@ -580,6 +632,9 @@ class Database:
 
         cv = CV.load(config.paths.dimensions_cv_resource)
         db = Database(database_url, connect_args=connect_args or None)
+        if not read_only and db._engine.dialect.name == "sqlite":
+            sqlalchemy.event.listen(db._engine, "do_connect", _wait_for_lock)
+            sqlalchemy.event.listen(db._engine, "connect", _delay_spill)
 
         if read_only and db._engine.dialect.name == "postgresql":
             sqlalchemy.event.listen(db._engine, "begin", _begin_read_only)

@@ -60,14 +60,15 @@ class TestReplaceNonFinite:
 
 
 class TestNonFiniteReachesTheDatabaseAsNull:
-    def test_series_values_with_nan_are_stored_as_null(self, db_seeded):
+    def test_series_values_with_nan_are_stored_as_null(self, db_seeded, add_execution):
+        execution_id = add_execution(db_seeded)
         session = db_seeded.session
 
         axis = SeriesIndex.get_or_create(session, "time", [0, 1, 2])
         session.flush()
 
         value = SeriesMetricValue.build(
-            execution_id=1,
+            execution_id=execution_id,
             values=[1.0, NAN, 3.0],
             index_axis=axis,
             dimensions={},
@@ -79,14 +80,15 @@ class TestNonFiniteReachesTheDatabaseAsNull:
 
         assert value.values == [1.0, None, 3.0]
 
-    def test_infinity_in_attributes_is_stored_as_null(self, db_seeded):
+    def test_infinity_in_attributes_is_stored_as_null(self, db_seeded, add_execution):
+        execution_id = add_execution(db_seeded)
         session = db_seeded.session
 
         axis = SeriesIndex.get_or_create(session, "time", [0, 1])
         session.flush()
 
         value = SeriesMetricValue.build(
-            execution_id=1,
+            execution_id=execution_id,
             values=[1.0, 2.0],
             index_axis=axis,
             dimensions={},
@@ -98,19 +100,20 @@ class TestNonFiniteReachesTheDatabaseAsNull:
 
         assert value.attributes == {"threshold": None, "nested": {"floor": None}}
 
-    def test_none_attributes_stay_a_json_null(self, db_seeded):
+    def test_none_attributes_stay_a_json_null(self, db_seeded, add_execution):
         """
         `attributes` is not nullable,
         and relies on JSON storing a Python None as the JSON literal null rather than SQL NULL.
         A TypeDecorator does not inherit that behaviour on its own.
         """
+        execution_id = add_execution(db_seeded)
         session = db_seeded.session
 
         axis = SeriesIndex.get_or_create(session, "time", [0, 1])
         session.flush()
 
         value = SeriesMetricValue.build(
-            execution_id=1,
+            execution_id=execution_id,
             values=[1.0, 2.0],
             index_axis=axis,
             dimensions={},
@@ -141,15 +144,16 @@ class TestNonFiniteReachesTheDatabaseAsNull:
         """
         assert SeriesIndex.compute_hash("t", [1.0, NAN]) != SeriesIndex.compute_hash("t", [1.0, None])
 
-    def test_a_wholly_non_finite_series_still_stores(self, db_seeded):
+    def test_a_wholly_non_finite_series_still_stores(self, db_seeded, add_execution):
         """The failing case in #839 was a series whose first element was NaN."""
+        execution_id = add_execution(db_seeded)
         session = db_seeded.session
 
         axis = SeriesIndex.get_or_create(session, "time", [0, 1, 2])
         session.flush()
 
         value = SeriesMetricValue.build(
-            execution_id=1,
+            execution_id=execution_id,
             values=[NAN, NAN, NAN],
             index_axis=axis,
             dimensions={},

@@ -48,9 +48,9 @@ def test_execution_future_repr(mocker, mock_definition):
 
 
 @pytest.fixture
-def mock_execution_result(mocker):
+def mock_execution_result(mocker, db, add_execution):
     mock_result = mocker.Mock(spec=Execution)
-    mock_result.id = 1
+    mock_result.id = add_execution(db)
     mock_result.output_fragment = "output_fragment"
     # Bound to the real implementation so the resource columns are actually written.
     # Everything else on the row stays mocked.

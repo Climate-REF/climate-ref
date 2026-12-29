@@ -439,27 +439,27 @@ def delete_groups(  # noqa: PLR0912, PLR0913
 
     # Delete execution groups and all related records
     # TODO: Add cascade delete to FK relationships and simplify this code
-    with session.begin_nested() if session.in_transaction() else session.begin():
-        for eg, _ in all_filtered_results:
-            for execution in eg.executions:
-                # Delete MetricValues first
-                for metric_value in execution.values:
-                    session.delete(metric_value)
+    for eg, _ in all_filtered_results:
+        for execution in eg.executions:
+            # Delete MetricValues first
+            for metric_value in execution.values:
+                session.delete(metric_value)
 
-                # Delete ExecutionOutputs
-                for output in execution.outputs:
-                    session.delete(output)
+            # Delete ExecutionOutputs
+            for output in execution.outputs:
+                session.delete(output)
 
-                # Delete many-to-many associations with datasets
-                session.execute(
-                    execution_datasets.delete().where(execution_datasets.c.execution_id == execution.id)
-                )
+            # Delete many-to-many associations with datasets
+            session.execute(
+                execution_datasets.delete().where(execution_datasets.c.execution_id == execution.id)
+            )
 
-                # Now delete the execution
-                session.delete(execution)
+            # Now delete the execution
+            session.delete(execution)
 
-            # Finally delete the execution group
-            session.delete(eg)
+        # Finally delete the execution group
+        session.delete(eg)
+    session.commit()
 
     if remove_outputs:
         console.print(f"[green]Successfully deleted {count} execution group(s) and their output directories.")
@@ -945,14 +945,14 @@ def fail_running(
             console.print("Cancelled.")
             return
 
-    with session.begin_nested() if session.in_transaction() else session.begin():
-        for execution in running_executions:
-            execution.mark_failed(ExecutionFailureReason.Cancelled)
-            execution.execution_group.dirty = True
-            logger.info(
-                f"Marked execution {execution.id} as failed "
-                f"({execution.execution_group.diagnostic.slug}/{execution.execution_group.key})"
-            )
+    for execution in running_executions:
+        execution.mark_failed(ExecutionFailureReason.Cancelled)
+        execution.execution_group.dirty = True
+        logger.info(
+            f"Marked execution {execution.id} as failed "
+            f"({execution.execution_group.diagnostic.slug}/{execution.execution_group.key})"
+        )
+    session.commit()
 
     console.print(
         f"[green]Successfully marked {len(running_executions)} execution(s) as failed "

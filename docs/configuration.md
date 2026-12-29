@@ -88,6 +88,18 @@ These settings do not apply to PostgreSQL.
 
 See [Database access by command](database-access.md) for each command’s connection mode and backup behaviour.
 
+## Waiting for a locked SQLite database
+
+Only one process can write to a SQLite database at a time, and it cannot commit while another process is reading.
+A command that writes waits up to 300 seconds for its turn, then fails with `database is locked`.
+Ctrl-C has no effect during the wait, so use `kill` to stop the command sooner.
+To change the limit, add a `timeout` in seconds to the URL:
+
+```toml
+[db]
+database_url = "sqlite:///${REF_CONFIGURATION}/db/climate_ref.db?timeout=60"
+```
+
 ## Managing configuration from the CLI
 
 Use `ref config init` to create a supported starter `ref.toml` in `REF_CONFIGURATION`.

@@ -27,6 +27,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       helm: ${{ steps.filter.outputs.helm }}
+      helm-slurm: ${{ steps.filter.outputs.helm-slurm }}
     steps:
       - uses: actions/checkout@v7
       - uses: dorny/paths-filter@v4
@@ -35,6 +36,8 @@ jobs:
           filters: |
             helm:
               - 'helm/**'
+            helm-slurm:
+              - 'helm-slurm/**'
 
   containers:
     name: Containers
@@ -55,7 +58,10 @@ jobs:
     name: Helm Chart
     runs-on: ubuntu-latest
     needs: [changes]
-    if: needs.changes.outputs.helm == 'true' || github.event_name != 'pull_request'
+    if: >-
+      needs.changes.outputs.helm == 'true'
+      || needs.changes.outputs.helm-slurm == 'true'
+      || github.event_name != 'pull_request'
     permissions:
       packages: write
     outputs:
@@ -83,8 +89,13 @@ jobs:
         fi
         GENERATED_VERSION=${CHART_VERSION}${LOCAL_SEGMENT}
         yq -Y -i ".version = \"$GENERATED_VERSION\"" helm/Chart.yaml
+        yq -Y -i ".version = \"$GENERATED_VERSION\"" helm-slurm/Chart.yaml
         echo "generated-semver=$GENERATED_VERSION" >> $GITHUB_OUTPUT
+    - name: Lint Slurm Chart
+      run: |
+        helm lint --strict helm-slurm -f helm-slurm/ci/test-values.yaml
     - name: Chart | Push
+      if: needs.changes.outputs.helm == 'true' || github.event_name != 'pull_request'
       uses: appany/helm-oci-chart-releaser@v0.5.0
       with:
         name: ref
@@ -95,6 +106,17 @@ jobs:
         registry_username: ${{ github.actor }}
         registry_password: ${{ secrets.GITHUB_TOKEN }}
         update_dependencies: 'true'
+    - name: Slurm Chart | Push
+      if: github.event_name != 'pull_request'
+      uses: appany/helm-oci-chart-releaser@v0.5.0
+      with:
+        name: ref-slurm
+        repository: climate-ref/charts
+        tag: ${{ steps.semantic-version.outputs.generated-semver }}
+        path: helm-slurm
+        registry: ghcr.io
+        registry_username: ${{ github.actor }}
+        registry_password: ${{ secrets.GITHUB_TOKEN }}
 
   test:
     name: Test Helm Deployment

@@ -133,6 +133,12 @@ Other commands that write, such as `ref executions reingest`, do not take it, so
 The NFS mount must share POSIX locks, so do not use `nolock`, `local_lock=posix` or `local_lock=all`.
 This was tested on NFS 4.2, but not on Lustre or GPFS.
 
+## Solving on a schedule from Kubernetes
+
+The [`ref-slurm` Helm chart](https://github.com/Climate-REF/climate-ref/tree/main/helm-slurm)
+submits an ingest and a solve to an existing Slurm cluster on a schedule.
+It needs `slurmrestd`, and storage that both clusters mount.
+
 ## Performance benchmarking
 
 Due to the HPCExecutor parallelism distributing the computation across workers, performance is generally determined by the slowest diagnostic on a single core and the overhead introduced by parsl. However, the HPCExecutor should have good scalability with an increase in the number of diagnostics and fine grain parallelism (use of dask, OpenMP, and MPI) implemented by diagnostic providers in the future. From the following table, the overhead of parsl is almost negligible as the number of workers increases.

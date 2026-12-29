@@ -297,8 +297,16 @@ class TestSolveLockFile:
         mock_solve.assert_not_called()
         assert "is not a lock file" in result.stderr
 
-    @pytest.mark.parametrize("url", ["sqlite:///{}/new.db", "sqlite:///file:{}/new.db?mode=rwc&uri=true"])
-    @pytest.mark.parametrize("name", ["new.db", "new.db-journal"])
+    @pytest.mark.parametrize(
+        ("url", "name"),
+        [
+            ("sqlite:///{}/new.db", "new.db"),
+            ("sqlite:///{}/new.db", "new.db-journal"),
+            ("sqlite:///{}/new.db-journal", "new.db-journal"),
+            ("sqlite:///file:{}/new.db?mode=rwc&uri=true", "new.db"),
+            ("sqlite:///file:{}/new.db?mode=rwc&uri=true", "new.db-journal"),
+        ],
+    )
     def test_refuses_to_lock_a_database_that_does_not_exist_yet(
         self, config, invoke_cli, mock_solve, tmp_path, url, name
     ):

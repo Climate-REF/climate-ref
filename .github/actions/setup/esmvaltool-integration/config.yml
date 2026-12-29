@@ -1,12 +1,9 @@
 # The test-case runner has a 40 GiB cgroup.
-# Leave half for the scheduler, pytest, diagnostics and file cache.
+# The distributed scheduler spills tens of GB for the regional trend diagnostic, the threaded one does not.
 max_parallel_tasks: 1
 dask:
-  use: local_distributed
+  use: threaded
   profiles:
-    local_distributed:
-      cluster:
-        type: distributed.LocalCluster
-        n_workers: 1
-        threads_per_worker: 4
-        memory_limit: 20GiB
+    threaded:
+      scheduler: threads
+      num_workers: 4

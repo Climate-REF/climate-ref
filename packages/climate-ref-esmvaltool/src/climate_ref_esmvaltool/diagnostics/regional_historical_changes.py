@@ -964,6 +964,12 @@ class RegionalHistoricalTrend(ESMValToolDiagnostic):
                     # If no data is available for a diagnostic, skip it.
                     recipe["diagnostics"].pop(diagnostic_name)
 
+        # Cropping makes Dask hold the area weights of every region in memory, about 125 GB for ERA-5.
+        # It stays on for CMIP data, where the different rounding would change the results.
+        if project == "obs4MIPs":
+            for preprocessor in recipe["preprocessors"].values():
+                preprocessor["extract_shape"]["crop"] = False
+
     @staticmethod
     def format_result(
         result_dir: Path,

@@ -10,8 +10,6 @@ Usage::
         --strip-prefix /path/to/data/root
 """
 
-from __future__ import annotations
-
 import argparse
 from pathlib import Path
 

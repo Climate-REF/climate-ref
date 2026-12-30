@@ -7,8 +7,6 @@ Each diagnostic package may contain multiple diagnostics.
 Each diagnostic package must implement the `DiagnosticProvider` interface.
 """
 
-from __future__ import annotations
-
 import datetime
 import functools
 import hashlib

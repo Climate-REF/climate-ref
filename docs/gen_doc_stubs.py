@@ -10,8 +10,6 @@ and the docs at:
 https://mkdocstrings.github.io/crystal/quickstart/migrate.html
 """
 
-from __future__ import annotations
-
 import importlib
 import pkgutil
 from collections.abc import Iterable

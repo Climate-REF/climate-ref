@@ -7,8 +7,6 @@ parsed from the ESMValCore DRS path and filename templates by
 :mod:`climate_ref_core.esmvaltool_reference`, which describes the layouts.
 """
 
-from __future__ import annotations
-
 import traceback
 from collections.abc import Iterator
 from pathlib import Path

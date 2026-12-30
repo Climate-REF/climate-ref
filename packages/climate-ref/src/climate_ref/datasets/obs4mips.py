@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 import traceback
 from collections.abc import Iterator
 from pathlib import Path

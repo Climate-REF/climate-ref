@@ -2,8 +2,6 @@
 Catalog builder for discovering and parsing dataset files into a DataFrame
 """
 
-from __future__ import annotations
-
 import fnmatch
 import multiprocessing as mp
 import os

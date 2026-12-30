@@ -15,7 +15,7 @@ services:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: example
     volumes:
-      - postgres-data:/var/lib/postgresql
+      - postgres-19-data:/var/lib/postgresql
     ports:
       - "5432:5432"
   flower:
@@ -72,4 +72,5 @@ services:
 volumes:
   # This volume contains the database, scratch directories and the conda environments
   ref:
-  postgres-data:
+  # One volume per major version, because PostgreSQL cannot read another version's data
+  postgres-19-data:

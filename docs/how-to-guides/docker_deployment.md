@@ -55,29 +55,32 @@ docker-compose run --rm climate-ref solve
 ## Upgrading PostgreSQL
 
 The stack uses PostgreSQL 19, which cannot read a database that an older major version created.
-If it finds one, the `postgres` container keeps restarting with an error and leaves the data as it was.
+Each major version has its own volume, so after an update the stack starts with an empty database.
+The old database stays in its own volume.
 
-To keep the data, export it before you update the repository:
+To keep the data, wait for running `ingest` and `solve` commands to finish,
+because anything they save after the export starts is not included.
+Then export the database before you update the repository:
 
 ```bash
 docker-compose stop climate-ref climate-ref-esmvaltool climate-ref-ilamb climate-ref-pmp climate-ref-example
-docker-compose exec -T postgres pg_dump -U postgres postgres > ref-database.sql
-docker-compose down
+docker-compose exec -T postgres pg_dump -U postgres postgres > ref-database.sql && docker-compose down
 ```
 
-Check that the last lines of `ref-database.sql` contain `PostgreSQL database dump complete`,
-because the next step deletes the old database.
-Then update the repository and load the export into a new database:
+Update the repository, then load the export before you run anything else, because the new database must be empty:
 
 ```bash
-docker volume rm climate-ref_postgres-data
 docker-compose up -d postgres
-until docker-compose exec -T postgres pg_isready -h localhost -U postgres; do sleep 1; done
-docker-compose exec -T postgres psql -U postgres -v ON_ERROR_STOP=1 postgres < ref-database.sql
+docker-compose exec -T postgres timeout 60 sh -c 'until pg_isready -h localhost; do sleep 1; done' &&
+docker-compose exec -T postgres psql -U postgres -v ON_ERROR_STOP=1 --single-transaction postgres < ref-database.sql &&
 docker-compose up -d
 ```
 
-If you do not need the data, only run `docker-compose down` and the `docker volume rm` command.
+If the load fails, the new database stays empty and the rest of the stack does not start.
+To go back, run `docker-compose down`, check out the previous version and start the stack again.
+
+Once you have checked the data, you can remove the old volume.
+It is called `climate-ref_postgres-data`, unless you changed the Compose project name.
 
 ## Cleaning up
 

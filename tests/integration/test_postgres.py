@@ -71,6 +71,8 @@ postgres_container = container(
     ports={
         PostgresContainer.PORT_ID: None,
     },
+    # Without this each run leaves an anonymous volume behind.
+    tmpfs={"/var/lib/postgresql": ""},
     wrapper_class=PostgresContainer,
     environment={
         "POSTGRES_USER": POSTGRES_USER,

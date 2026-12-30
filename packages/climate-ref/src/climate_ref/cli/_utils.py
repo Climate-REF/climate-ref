@@ -236,22 +236,6 @@ def render_dataframe(
         pretty_print_df(df, console=console)
 
 
-def resolve_lock_file(
-    lock: bool, lock_file: Path | None, configuration_directory: Path | None = None
-) -> Path | None:
-    """
-    Pick the lock file for a command, or None when locking is off
-
-    A lock file path turns locking on by itself.
-    ``--lock`` alone uses ``ref.lock`` in ``configuration_directory``, or else in ``REF_CONFIGURATION``.
-    """
-    if lock_file is not None:
-        return lock_file
-    if lock:
-        return (configuration_directory or env.path("REF_CONFIGURATION")).resolve() / "ref.lock"
-    return None
-
-
 @contextmanager
 def exclusive_lock(path: Path | None) -> Generator[None]:
     """
@@ -293,23 +277,24 @@ def database_lock(ctx: typer.Context, lock: bool, lock_file: Path | None) -> Gen
     """
     Hold the lock from before the command opens the database until after it is closed
 
+    A lock file turns locking on by itself.
+    ``--lock`` alone uses ``ref.lock`` in the REF configuration directory.
     The block must be the first to use ``ctx.obj.database``,
     because opening it backs it up, migrates it and refreshes this node's view of it.
     """
-    path = resolve_lock_file(lock, lock_file, ctx.obj.configuration_directory)
-    if path is not None:
-        from climate_ref.database import _get_sqlite_path, _get_writable_uri_path
+    if lock and lock_file is None:
+        directory = ctx.obj.configuration_directory or env.path("REF_CONFIGURATION")
+        lock_file = directory.resolve() / "ref.lock"
+    if lock_file is not None:
+        from climate_ref.database import _get_journal_path, _get_writable_path
 
         # exclusive_lock cannot recognise either file before it exists.
         # SQLite deletes its journal on commit, which would let another command take the lock.
-        url = ctx.obj.config.db.database_url
-        db_path = _get_sqlite_path(url) or _get_writable_uri_path(url)
-        if db_path is not None:
-            db_path = db_path.resolve()
-            if path.resolve() in (db_path, db_path.with_name(f"{db_path.name}-journal")):
-                logger.error(f"{path} is not a lock file. Use a separate file for the lock.")
-                raise typer.Exit(code=1)
-    with exclusive_lock(path):
+        db_path = _get_writable_path(ctx.obj.config.db.database_url)
+        if db_path is not None and lock_file.resolve() in (db_path.resolve(), _get_journal_path(db_path)):
+            logger.error(f"{lock_file} is not a lock file. Use a separate file for the lock.")
+            raise typer.Exit(code=1)
+    with exclusive_lock(lock_file):
         try:
             yield
         finally:

@@ -24,8 +24,8 @@ from sqlalchemy.orm import object_session, selectinload, with_polymorphic
 from climate_ref.datasets import get_slug_column
 from climate_ref.executor.fragment import (
     PLACEHOLDER_FRAGMENT,
+    allocate_output_fragment,
     assign_execution_fragment,
-    rename_for_removal,
 )
 from climate_ref.executor.result_handling import handle_execution_result
 from climate_ref.models.dataset import Dataset
@@ -59,11 +59,12 @@ class _ReingestAborted(Exception):
 
 def _undo(session: "Session", created: "list[Path]") -> None:
     """Roll back a reingest and remove the directories that it created."""
-    # Renamed before the rollback, because SQLite then gives the id and its directories to another execution
-    renamed = [rename_for_removal(path) for path in created]
     session.rollback()
-    for path in renamed:
-        shutil.rmtree(path, ignore_errors=True)
+    for path in created:
+        try:
+            shutil.rmtree(path)
+        except OSError as exc:
+            logger.error(f"Could not remove {path}: {exc}")
 
 
 def reconstruct_execution_definition(
@@ -239,7 +240,7 @@ def reingest_execution(
 
     The original execution is left untouched.
     This commits the session, and raises if that fails.
-    The new files are removed again unless the new record is saved.
+    The new files are removed again, unless the new record may have been saved.
 
     Parameters
     ----------
@@ -284,7 +285,7 @@ def reingest_execution(
         )
         database.session.add(new_execution)
 
-        new_fragment = assign_execution_fragment(
+        base_fragment = assign_execution_fragment(
             database.session,
             new_execution,
             provider_slug=provider_slug,
@@ -292,10 +293,13 @@ def reingest_execution(
             selectors=selectors,
             group_id=execution_group.id,
         )
+        # SQLite reuses the id of a failed reingest, so the id alone could name another execution's directory
+        new_execution.output_fragment = new_fragment = allocate_output_fragment(
+            base_fragment, config.paths.results
+        )
 
         new_id = new_execution.id
         new_scratch_dir = config.paths.scratch / new_fragment
-        # Fails if a directory exists, because then its files belong to something else
         for path in (new_scratch_dir, config.paths.results / new_fragment):
             path.mkdir(parents=True)
             created.append(path)

@@ -695,22 +695,14 @@ class TestReingestExecution:
         assert reingest() is True
 
     @pytest.mark.filterwarnings("ignore:Unknown dimension values.*:UserWarning")
-    def test_frees_its_directories_before_the_rollback(self, reingest_db, reingest, new_logs, mocker):
-        """SQLite gives the id to the next execution after the rollback, which must not find these files."""
-        found = []
+    def test_rolls_back_if_its_files_cannot_be_removed(self, reingest_db, reingest, new_logs, mocker):
         mocker.patch.object(reingest_db.session, "commit", side_effect=_LOCKED)
-        rollback = reingest_db.session.rollback
-
-        def check_then_rollback():
-            found.extend(log for log in new_logs() if not log.parent.name.endswith(".deleted"))
-            rollback()
-
-        spy = mocker.patch.object(reingest_db.session, "rollback", side_effect=check_then_rollback)
+        mocker.patch("climate_ref.executor.reingest.shutil.rmtree", side_effect=PermissionError)
 
         with pytest.raises(OperationalError):
             reingest()
-        assert spy.called
-        assert not found
+        assert not reingest_db.session.in_transaction()
+        assert len(new_logs()) == 2
 
     @pytest.mark.filterwarnings("ignore:Unknown dimension values.*:UserWarning")
     @pytest.mark.parametrize(
@@ -729,17 +721,21 @@ class TestReingestExecution:
         assert len(new_logs()) == 2
 
     @pytest.mark.filterwarnings("ignore:Unknown dimension values.*:UserWarning")
-    def test_keeps_files_that_an_unknown_execution_left(self, config, reingest_db, reingest, mocker):
-        """SQLite reuses an id, and so a directory, after an older copy of the database is restored."""
-        commit = mocker.patch.object(reingest_db.session, "commit")
-        assert reingest() is True
+    def test_shares_no_directory_with_an_execution_that_had_its_id(
+        self, reingest_db, reingest, new_logs, mocker
+    ):
+        """SQLite reuses the id if a commit is interrupted, which leaves the files behind."""
+        commit = mocker.patch.object(reingest_db.session, "commit", side_effect=KeyboardInterrupt)
+        with pytest.raises(KeyboardInterrupt):
+            reingest()
         reingest_db.session.rollback()
         mocker.stop(commit)
-        logs = [log for root in (config.paths.scratch, config.paths.results) for log in root.rglob("out.log")]
+        abandoned = new_logs()
 
-        assert reingest() is False
-        assert len(logs) == 3
-        assert all(log.exists() for log in logs)
+        assert reingest() is True
+        new = [log for log in new_logs() if log not in abandoned]
+        assert len(abandoned) == len(new) == 2
+        assert {log.parent.name.split("_")[0] for log in abandoned + new} == {"2"}
 
     @pytest.mark.filterwarnings("ignore:Unknown dimension values.*:UserWarning")
     def test_twice_creates_distinct_fragments(
@@ -754,7 +750,7 @@ class TestReingestExecution:
     ):
         """
         Running reingest twice should create distinct output fragments whose
-        final segment is the new ``Execution.id`` (no timestamp suffix).
+        final segment is the new ``Execution.id`` and a timestamp.
         """
         mock_result = mock_result_factory(scratch_dir_with_results)
         _patch_build_result(mocker, mock_provider_registry, mock_result)
@@ -783,10 +779,9 @@ class TestReingestExecution:
         fragments = [e.output_fragment for e in all_executions]
         assert len(set(fragments)) == 3, f"Expected unique fragments, got: {fragments}"
 
-        # The two new (reingested) executions must end with their own ``Execution.id``;
-        # there is no longer a timestamp suffix.
+        # A solve uses the ``Execution.id`` alone, so the two never share a directory.
         for execution in all_executions[1:]:
-            assert execution.output_fragment.split("/")[-1] == str(execution.id)
+            assert execution.output_fragment.split("/")[-1].startswith(f"{execution.id}_")
 
     @pytest.mark.filterwarnings("ignore:Unknown dimension values.*:UserWarning")
     def test_copies_results_to_new_directory(

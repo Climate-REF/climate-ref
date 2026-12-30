@@ -234,18 +234,20 @@ def remove_unused_directories(database: "Database", directories: Mapping[Path, s
     Returns
     -------
     :
-        The directories that could not be removed, which are also logged
+        The directories that were kept, which are also logged
     """
     if not directories:
         return []
 
     renamed: list[Path] = []
-    failed: list[Path] = []
+    kept: list[Path] = []
     try:
         with database.write_transaction() as session:
             in_use = set(session.scalars(select(Execution.output_fragment)))
             for directory, fragment in directories.items():
                 if fragment in in_use:
+                    logger.error(f"Could not remove {directory}: another execution uses it now")
+                    kept.append(directory)
                     continue
                 try:
                     renamed.append(
@@ -255,7 +257,7 @@ def remove_unused_directories(database: "Database", directories: Mapping[Path, s
                     continue
                 except OSError as exc:
                     logger.error(f"Could not remove {directory}: {exc}")
-                    failed.append(directory)
+                    kept.append(directory)
     except OperationalError as exc:
         logger.error(f"Could not remove {', '.join(map(str, directories))}: {exc.orig}")
         return list(directories)
@@ -265,5 +267,5 @@ def remove_unused_directories(database: "Database", directories: Mapping[Path, s
             shutil.rmtree(directory)
         except OSError as exc:
             logger.error(f"Could not remove {directory}: {exc}")
-            failed.append(directory)
-    return failed
+            kept.append(directory)
+    return kept

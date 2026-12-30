@@ -125,14 +125,15 @@ class TestComputeGroupShort:
 
 
 class TestRemoveUnusedDirectories:
-    def test_keeps_a_directory_that_an_execution_uses(self, db, add_execution, tmp_path):
+    def test_keeps_a_directory_that_an_execution_uses(self, db, add_execution, tmp_path, caplog):
         in_use = db.session.get(Execution, add_execution(db)).output_fragment
         directories = {tmp_path / fragment: fragment for fragment in (in_use, "old/1", "old/missing")}
         for directory in list(directories)[:2]:
             directory.mkdir(parents=True)
 
-        remove_unused_directories(db, directories)
+        assert remove_unused_directories(db, directories) == [tmp_path / in_use]
 
+        assert "another execution uses it now" in caplog.text
         assert [directory.exists() for directory in directories] == [True, False, False]
         assert not list((tmp_path / "old").iterdir())
 
@@ -153,6 +154,25 @@ class TestRemoveUnusedDirectories:
 
         assert spy.call_count == 1
         assert not list(old.parent.iterdir())
+
+    def test_removes_the_rest_if_one_directory_cannot_be_removed(self, db, tmp_path, caplog):
+        directories = {tmp_path / parent / "1": f"{parent}/1" for parent in ("protected", "old")}
+        for directory in directories:
+            directory.mkdir(parents=True)
+        protected, old = directories
+        rename = Path.rename
+
+        def refuse_one(path, target):
+            if path == protected:
+                raise PermissionError("refused")
+            return rename(path, target)
+
+        with patch.object(Path, "rename", autospec=True, side_effect=refuse_one):
+            assert remove_unused_directories(db, directories) == [protected]
+
+        assert f"Could not remove {protected}: refused" in caplog.text
+        assert protected.exists()
+        assert not old.exists()
 
     def test_reports_the_directories_if_the_database_is_locked(self, db, tmp_path, caplog):
         old = tmp_path / "results" / "old"

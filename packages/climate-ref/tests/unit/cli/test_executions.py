@@ -549,6 +549,26 @@ class TestDeleteGroups:
 
         assert spy.call_count == 2
 
+    def test_delete_groups_reports_a_locked_database(self, db_with_groups, invoke_cli):
+        initial_count = db_with_groups.session.query(ExecutionGroup).count()
+
+        with (
+            closing(sqlite3.connect(_get_sqlite_path(db_with_groups.url))) as worker,
+            patch("climate_ref.database._SQLITE_LOCK_TIMEOUT", 0),
+        ):
+
+            def lock_then_confirm(*_args):
+                worker.execute("BEGIN IMMEDIATE")
+                return True
+
+            with patch("climate_ref.cli.executions.typer.confirm", side_effect=lock_then_confirm):
+                result = invoke_cli(
+                    ["executions", "delete-groups", "--diagnostic", "enso"], expected_exit_code=1
+                )
+
+        assert "Deletion failed (database is locked). Nothing was deleted" in result.stdout
+        assert db_with_groups.session.query(ExecutionGroup).count() == initial_count
+
     def test_delete_groups_keeps_outputs_if_the_commit_fails(self, db_with_groups, invoke_cli, config):
         session = db_with_groups.session
         fragment = session.query(ExecutionGroup).filter_by(key="key1").one().executions[0].output_fragment

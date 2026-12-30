@@ -54,50 +54,34 @@ docker-compose run --rm climate-ref solve
 
 ## Upgrading PostgreSQL
 
-The stack uses PostgreSQL 19, which cannot read a database that an older major version created.
-Each major version has its own volume, so after an update the stack starts with an empty database.
-The old database stays in its own volume.
+The stack uses PostgreSQL 19, which cannot read a database from an older major version.
+After an update it starts with an empty database, and the old one stays in its own volume.
 
 /// admonition | Warning
     type: warning
 
-To keep the old results, load the old database before you ingest or solve with the new version.
-Both versions write to the same `ref` volume, so a solve on the empty database overwrites the old results.
+Move the old database across before you ingest or solve, because new results overwrite the old ones.
 ///
 
-Before you update the repository, wait until no `ingest` or `solve` command is running and this prints 0:
+Before you update, check that `docker-compose run --rm climate-ref executions stats` shows nothing running.
+Then export the database and stop the stack:
 
 ```bash
-docker-compose exec -T postgres psql -U postgres -Atc 'SELECT count(*) FROM execution WHERE successful IS NULL' postgres
-```
-
-It counts the executions without a saved result.
-An execution whose worker was killed stays in the count and does not need to hold up the upgrade.
-
-Then stop the workers and export the database:
-
-```bash
-docker-compose stop climate-ref climate-ref-esmvaltool climate-ref-ilamb climate-ref-pmp climate-ref-example &&
 docker-compose exec -T postgres pg_dump -U postgres postgres > ref-database.sql &&
 docker-compose down
 ```
 
-Update the repository and load the export into the new database:
+Update the repository, load the export and start the new stack:
 
 ```bash
 docker-compose up -d postgres &&
-docker-compose exec -T postgres timeout 60 sh -c 'until pg_isready -h localhost; do sleep 1; done' &&
-docker-compose exec -T postgres psql -U postgres -v ON_ERROR_STOP=1 --single-transaction postgres < ref-database.sql &&
+docker-compose exec -T postgres sh -c 'until pg_isready -h localhost; do sleep 1; done' &&
+docker-compose exec -T postgres psql -U postgres --single-transaction -v ON_ERROR_STOP=1 postgres < ref-database.sql &&
 docker-compose up -d
 ```
 
-If the load fails, nothing from the export is kept and the rest of the stack does not start.
-It fails when the new version has already been used, because its database is no longer empty.
-In that case run `docker-compose down`, remove the `climate-ref_postgres-19-data` volume and load the export again.
-
-To go back, run `docker-compose down`, check out the previous version and start the stack again.
-Once you have checked the data, you can remove the old volume, `climate-ref_postgres-data`.
-Both volume names start with the Compose project name, so they differ if you changed it.
+If the load fails, run `docker-compose down` and `docker volume rm climate-ref_postgres-19-data`, then try again.
+Once you have checked your results, remove the old database with `docker volume rm climate-ref_postgres-data`.
 
 ## Cleaning up
 

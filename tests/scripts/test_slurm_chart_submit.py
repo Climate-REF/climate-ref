@@ -30,6 +30,7 @@ class FakeSlurm(ThreadingHTTPServer):
     Reports each of ``states`` in turn, then keeps reporting the last one.
 
     A state can be a whole response, given as its HTTP status and body.
+    ``submission`` is the response to a new job, or None to drop the connection.
     """
 
     def __init__(self) -> None:
@@ -40,8 +41,7 @@ class FakeSlurm(ThreadingHTTPServer):
         self.submitted: dict = {}
         self.cancelled: list[dict] = []
         self.tokens: list[str] = []
-        self.refusal: str | None = None
-        self.answers_submission = True
+        self.submission: tuple[int, dict] | None = (200, {"job_id": JOB_ID})
         self.trickles_submission = False
         self.polled = threading.Event()
 
@@ -63,10 +63,7 @@ class _Handler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         self.server.submitted = self._body()
-        if not self.server.answers_submission:
-            self.server.requests.append((self.command, self.path))
-            self.close_connection = True
-        elif self.server.trickles_submission:
+        if self.server.trickles_submission:
             self.server.requests.append((self.command, self.path))
             self.send_response(200)
             self.end_headers()
@@ -75,10 +72,12 @@ class _Handler(BaseHTTPRequestHandler):
                 for _ in range(100):
                     self.wfile.write(b" ")
                     time.sleep(0.05)
-        elif self.server.refusal:
-            self._reply({"errors": [{"description": self.server.refusal, "error_number": 2045}]}, 500)
+        elif self.server.submission is None:
+            self.server.requests.append((self.command, self.path))
+            self.close_connection = True
         else:
-            self._reply({"job_id": JOB_ID})
+            status, payload = self.server.submission
+            self._reply(payload, status)
 
     def do_GET(self) -> None:
         states = self.server.states
@@ -208,7 +207,7 @@ def test_stopping_the_pod_cancels_every_job(slurm, submit):
 
 
 def test_reports_why_slurm_refused_the_job(slurm, submit):
-    slurm.refusal = "Invalid account or account/partition combination specified"
+    slurm.submission = (500, {"errors": [{"description": "Invalid account", "error_number": 2045}]})
 
     process = submit()
     output, _ = process.communicate(timeout=30)
@@ -220,7 +219,7 @@ def test_reports_why_slurm_refused_the_job(slurm, submit):
 
 
 def test_cancels_a_job_that_appears_after_an_unanswered_submission(slurm, submit):
-    slurm.answers_submission = False
+    slurm.submission = None
     late = {"status": [{"step_id": "7", "error": {"code": 0}}]}
     slurm.cancels = [(200, {"status": []}), (200, {"status": []}), (200, late), (200, {"status": []})]
 

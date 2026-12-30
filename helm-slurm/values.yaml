@@ -24,7 +24,9 @@ slurm:
   # The jobs that run diagnostics
   workers:
     partition: ""
+    # Most worker jobs at once
     maxBlocks: 3
+    # Diagnostics to run at once in each worker job
     workersPerNode: 12
     memoryGB: 110
     walltime: "18:00:00"

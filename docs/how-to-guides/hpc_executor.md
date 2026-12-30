@@ -136,7 +136,7 @@ This was tested on NFS 4.2, but not on Lustre or GPFS.
 ## Solving on a schedule from Kubernetes
 
 The [`ref-slurm` Helm chart](https://github.com/Climate-REF/climate-ref/tree/main/helm-slurm)
-submits an ingest and a solve to an existing Slurm cluster on a schedule.
+ingests and solves on an existing Slurm cluster on a schedule.
 It needs `slurmrestd`, and storage that both clusters mount.
 
 ## Performance benchmarking

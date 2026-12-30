@@ -33,7 +33,7 @@ data:
     mkdir -p "$REF_CONFIGURATION"
     job_name=$SLURM_JOB_NAME
     # Worker blocks inherit this environment, and this job's own SLURM settings would confuse them.
-    for name in $(compgen -e | grep -E '^(SLURM|SBATCH|SRUN)_' || true); do unset "$name"; done
+    unset "${!SLURM_@}" "${!SBATCH_@}" "${!SRUN_@}"
     # Worker jobs take the same name, which submit.py cancels by.
     export SBATCH_JOB_NAME=$job_name
     cat > "$REF_CONFIGURATION/setup.sh" <<'REF_SETUP'

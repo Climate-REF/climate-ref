@@ -326,20 +326,35 @@ class TestSqliteSettings:
 
         assert [provider.slug for provider in db.session.query(Provider)] == ["kept"]
 
-    @pytest.mark.parametrize(
-        ("query", "read_only", "seconds"),
-        [("", False, 300), ("?timeout=7", False, 7), ("", True, 5)],
-        ids=["writer", "from the url", "reader"],
-    )
-    def test_lock_wait(self, db, config, query, read_only, seconds):
-        config.db.database_url += query
+    @pytest.mark.parametrize("read_only", [False, True], ids=["writer", "reader"])
+    def test_lock_wait(self, db, config, monkeypatch, read_only):
+        def lock_wait():
+            with Database.from_config(config, run_migrations=False, read_only=read_only) as database:
+                return _pragma(database, "busy_timeout") / 1000
 
-        with Database.from_config(config, run_migrations=False, read_only=read_only) as database:
-            assert _pragma(database, "busy_timeout") == seconds * 1000
+        monkeypatch.delenv("REF_SQLITE_LOCK_TIMEOUT", raising=False)
+        assert lock_wait() == 300
 
-    def test_lock_wait_without_a_config(self, db):
+        monkeypatch.setenv("REF_SQLITE_LOCK_TIMEOUT", "60")
+        assert lock_wait() == 60
+
+        config.db.database_url += "?timeout=7"
+        assert lock_wait() == 7
+
+    def test_lock_wait_without_a_config(self, db, monkeypatch):
+        monkeypatch.setenv("REF_SQLITE_LOCK_TIMEOUT", "60")
+
         with Database(db.url) as database:
-            assert _pragma(database, "busy_timeout") == 300_000
+            assert _pragma(database, "busy_timeout") == 60_000
+
+    def test_lock_wait_of_a_backup(self, db, monkeypatch, mocker):
+        monkeypatch.setenv("REF_SQLITE_LOCK_TIMEOUT", "60")
+        connect = mocker.spy(sqlite3, "connect")
+        path = _get_sqlite_path(db.url)
+
+        _create_backup(path, max_backups=1)
+
+        assert mocker.call(path, timeout=60) in connect.call_args_list
 
     def test_a_large_write_does_not_lock_readers_out_before_it_commits(self, db, config):
         with Database.from_config(config, read_only=True) as reader, db.session.begin():

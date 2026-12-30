@@ -90,15 +90,11 @@ See [Database access by command](database-access.md) for each command’s connec
 
 ## Waiting for a locked SQLite database
 
-A command that writes to a SQLite database waits up to 300 seconds for other commands to finish with it,
+A command waits up to 300 seconds for other commands to release a SQLite database,
 then fails with `database is locked`.
-Ctrl-C has no effect during the wait, so use `kill` to stop it sooner.
-To change the limit, add a `timeout` in seconds to the URL:
+Set `REF_SQLITE_LOCK_TIMEOUT` to change the limit, in seconds.
 
-```toml
-[db]
-database_url = "sqlite:///${REF_CONFIGURATION}/db/climate_ref.db?timeout=60"
-```
+Ctrl-C has no effect during the wait, but `Ctrl-\` stops the command straight away.
 
 ## Managing configuration from the CLI
 

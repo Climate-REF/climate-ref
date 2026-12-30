@@ -36,6 +36,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from climate_ref.models import MetricValue, Table
 from climate_ref.models.execution import ExecutionOutput
+from climate_ref_core.env import env
 from climate_ref_core.pycmec.controlled_vocabulary import CV
 
 if TYPE_CHECKING:
@@ -61,8 +62,10 @@ List of revisions that have been deleted
 If a user's database contains these revisions then they need to delete their database and start again.
 """
 
-_SQLITE_LOCK_TIMEOUT = 300
-"""Seconds that a writer waits for other processes to release a SQLite database."""
+
+def _sqlite_lock_timeout() -> float:
+    """Get how long to wait for other processes to release a SQLite database, in seconds."""
+    return env.float("REF_SQLITE_LOCK_TIMEOUT", 300.0)
 
 
 def _get_sqlite_path(database_url: str) -> Path | None:
@@ -108,12 +111,11 @@ def _make_readonly_sqlite_url(database_url: str) -> tuple[str, dict[str, Any]]:
     if not encoded_path or encoded_path == ":memory:":
         return database_url, {}
 
-    if encoded_path.startswith("file:"):
-        query = dict(urlparse.parse_qsl(split_url.query))
-        query.update(mode="ro", uri="true")
-        return f"sqlite:///{encoded_path}?{urlparse.urlencode(query)}", {"uri": True}
-
-    return f"sqlite:///file:{encoded_path}?mode=ro&uri=true", {"uri": True}
+    if not encoded_path.startswith("file:"):
+        encoded_path = f"file:{encoded_path}"
+    query = dict(urlparse.parse_qsl(split_url.query))
+    query.update(mode="ro", uri="true")
+    return f"sqlite:///{encoded_path}?{urlparse.urlencode(query)}", {"uri": True}
 
 
 def _enforce_foreign_keys(connection: sqlite3.Connection, _record: object) -> None:
@@ -121,7 +123,7 @@ def _enforce_foreign_keys(connection: sqlite3.Connection, _record: object) -> No
 
 
 def _wait_for_lock(_dialect: object, _record: object, _args: object, params: dict[str, Any]) -> None:
-    params.setdefault("timeout", _SQLITE_LOCK_TIMEOUT)
+    params.setdefault("timeout", _sqlite_lock_timeout())
 
 
 def _delay_spill(connection: sqlite3.Connection, _record: object) -> None:
@@ -213,7 +215,7 @@ def _copy_and_rotate(db_path: Path, backup_dir: Path, max_backups: int) -> Path:
     partial_path = Path(partial_name)
     try:
         with (
-            closing(sqlite3.connect(db_path, timeout=_SQLITE_LOCK_TIMEOUT)) as source,
+            closing(sqlite3.connect(db_path, timeout=_sqlite_lock_timeout())) as source,
             closing(sqlite3.connect(partial_path)) as target,
         ):
             # The backup API copies a consistent snapshot while other processes write.
@@ -385,8 +387,8 @@ class Database:
         if self._engine.dialect.name == "sqlite":
             sqlalchemy.event.listen(self._engine, "connect", _enforce_foreign_keys)
             sqlalchemy.event.listen(self._engine, "savepoint", _begin_before_savepoint)
+            sqlalchemy.event.listen(self._engine, "do_connect", _wait_for_lock)
             if self._engine.url.query.get("mode") != "ro":
-                sqlalchemy.event.listen(self._engine, "do_connect", _wait_for_lock)
                 sqlalchemy.event.listen(self._engine, "connect", _delay_spill)
         self._session_factory = sessionmaker(bind=self._engine)
         # TODO: Set autobegin=False

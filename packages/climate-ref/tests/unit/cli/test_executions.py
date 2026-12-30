@@ -533,13 +533,11 @@ class TestDeleteGroups:
 
         assert spy.call_count == 2
 
-    def test_delete_groups_reports_a_locked_database(self, db_with_groups, invoke_cli):
+    def test_delete_groups_reports_a_locked_database(self, db_with_groups, invoke_cli, monkeypatch):
+        monkeypatch.setenv("REF_SQLITE_LOCK_TIMEOUT", "0")
         initial_count = db_with_groups.session.query(ExecutionGroup).count()
 
-        with (
-            closing(sqlite3.connect(_get_sqlite_path(db_with_groups.url))) as worker,
-            patch("climate_ref.database._SQLITE_LOCK_TIMEOUT", 0),
-        ):
+        with closing(sqlite3.connect(_get_sqlite_path(db_with_groups.url))) as worker:
 
             def lock_then_confirm(*_args):
                 worker.execute("BEGIN IMMEDIATE")

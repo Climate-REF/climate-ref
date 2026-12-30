@@ -3,7 +3,7 @@ import json
 import pathlib
 import sqlite3
 import threading
-from contextlib import closing
+from contextlib import closing, contextmanager
 from typing import ClassVar
 from unittest.mock import patch
 
@@ -12,13 +12,14 @@ from climate_ref_esmvaltool import provider as esmvaltool_provider
 from climate_ref_pmp import provider as pmp_provider
 from rich.console import Console
 from sqlalchemy import select, text
+from sqlalchemy.exc import OperationalError
 
 from climate_ref.cli.executions import (
     _delete_group,
     _outputs_panel,
     _results_directory_panel,
 )
-from climate_ref.database import _get_sqlite_path
+from climate_ref.database import Database, _get_sqlite_path
 from climate_ref.models import Execution, ExecutionGroup
 from climate_ref.models.dataset import CMIP6Dataset
 from climate_ref.models.diagnostic import Diagnostic
@@ -569,6 +570,28 @@ class TestDeleteGroups:
 
         assert "refused" in str(result.exception)
         assert output_dir.exists()
+
+    def test_delete_groups_may_be_saved_if_the_connection_is_lost(self, db_with_groups, invoke_cli, config):
+        group = db_with_groups.session.query(ExecutionGroup).filter_by(key="key1").one()
+        fragment = group.executions[0].output_fragment
+        output_dir = config.paths.results / fragment
+        output_dir.mkdir(parents=True)
+        write_transaction = Database.write_transaction
+
+        @contextmanager
+        def lose_connection_after_commit(database):
+            with write_transaction(database) as session:
+                yield session
+            raise OperationalError("COMMIT", {}, Exception("connection lost"), connection_invalidated=True)
+
+        command = ["executions", "delete-groups", "--diagnostic", "enso", "--remove-outputs", "--force"]
+        with patch.object(Database, "write_transaction", lose_connection_after_commit):
+            result = invoke_cli(command, expected_exit_code=1)
+
+        assert "may have been deleted" in result.stdout
+        assert "Nothing was deleted" not in result.stdout
+        assert output_dir.exists()
+        assert fragment in result.stderr
 
     def test_delete_groups_dry_run(self, db_with_groups, invoke_cli):
         initial_count = db_with_groups.session.query(ExecutionGroup).count()

@@ -440,7 +440,13 @@ def delete_groups(  # noqa: PLR0913
                 output_fragments.extend(execution.output_fragment for execution in eg.executions)
                 _delete_group(session, eg)
     except OperationalError as exc:
-        console.print(f"[red]Deletion failed ({exc.orig}). Nothing was deleted, so run this again.")
+        outcome = "Nothing was deleted, so run this again."
+        if exc.connection_invalidated:
+            # PostgreSQL may have saved the commit before the connection was lost
+            outcome = "The groups may have been deleted, so list them to check."
+            if remove_outputs:
+                logger.warning(f"Kept the output directories of these groups: {', '.join(output_fragments)}")
+        console.print(f"[red]Deletion failed ({exc.orig}). {outcome}")
         raise typer.Exit(code=1) from exc
     console.print(f"[green]Successfully deleted {count} execution group(s).")
 

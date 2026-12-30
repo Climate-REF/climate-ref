@@ -5,8 +5,6 @@ These tests run both parsers on real NetCDF files (decimated CMIP6 sample data a
 decimated published CMIP7 data) and push what they find through a real database.
 """
 
-from __future__ import annotations
-
 import numpy as np
 import pandas as pd
 import pytest

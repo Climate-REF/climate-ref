@@ -4,8 +4,6 @@ Solve and execute failure modes that leave the database in a wrong state.
 Each test asserts the correct terminal state for one failure path.
 """
 
-from __future__ import annotations
-
 import contextlib
 import time
 from collections.abc import Iterator

@@ -162,11 +162,6 @@ jobs:
           uv sync
           if [[ "${{ matrix.provider }}" == esmvaltool ]]; then
             export ESMVALTOOL_CONFIG_DIR="$GITHUB_WORKSPACE/.github/actions/setup/esmvaltool-integration"
-            # ESMValTool spills preprocessed data to a cache dir over NFS.
-            # Runners don't have enterprise NVMe and this was causing execessive wear.
-            spill=$(mktemp -d /data/cache/ref-dask.XXXXXXXX)
-            trap 'rm -rf -- "$spill"' EXIT
-            export DASK_TEMPORARY_DIRECTORY="$spill"
           fi
           # Keep only the outputs of failing cases: passing ESMValTool cases alone leave >30 GB,
           # which the artifact upload cannot finish before its signed URL expires.

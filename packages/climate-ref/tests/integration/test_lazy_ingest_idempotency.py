@@ -12,8 +12,6 @@ The cross-type ``!=`` was always True, so every file was flagged as changed
 on every run.
 """
 
-from __future__ import annotations
-
 import logging
 
 from climate_ref.datasets import ingest_datasets

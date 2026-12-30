@@ -2,8 +2,6 @@
 Obs4MIPs dataset request implementation.
 """
 
-from __future__ import annotations
-
 import intake_esgf
 import pandas as pd
 

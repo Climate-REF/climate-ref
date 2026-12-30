@@ -7,8 +7,6 @@ These tests build real ``Execution`` rows in a real (sqlite) database and drive
 state for each failure mode.
 """
 
-from __future__ import annotations
-
 import datetime
 import shutil
 import threading

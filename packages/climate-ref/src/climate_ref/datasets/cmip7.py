@@ -4,8 +4,6 @@ CMIP7 Dataset Adapter
 Adapter for parsing and registering CMIP7 datasets based on CMIP7 Global Attributes v1.0.
 """
 
-from __future__ import annotations
-
 from collections.abc import Iterator
 from pathlib import Path
 

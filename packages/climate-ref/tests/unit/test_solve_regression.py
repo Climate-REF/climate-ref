@@ -12,8 +12,6 @@ Generate catalogs with::
         --output-dir tests/test-data/esgf-catalog/
 """
 
-from __future__ import annotations
-
 import pytest
 from climate_ref_example import provider as example_provider
 

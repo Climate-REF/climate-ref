@@ -228,8 +228,8 @@ def validate_database_url(database_url: str) -> str:
     """
     Validate a database URL
 
-    We support sqlite databases, and we create the directory if it doesn't exist.
-    We may aim to support PostgreSQL databases, but this is currently experimental and untested.
+    We support SQLite and PostgreSQL databases.
+    The directory of a SQLite database is created if it doesn't exist.
 
     Parameters
     ----------
@@ -264,10 +264,7 @@ def validate_database_url(database_url: str) -> str:
                 logger.warning("Using an in-memory database")
             else:
                 sqlite_path.parent.mkdir(parents=True, exist_ok=True)
-    elif split_url.scheme == "postgresql":
-        # We don't need to do anything special for PostgreSQL
-        logger.warning("PostgreSQL support is currently experimental and untested")
-    else:
+    elif split_url.scheme != "postgresql":
         raise ValueError(f"Unsupported database scheme: {split_url.scheme}")
 
     return database_url

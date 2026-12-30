@@ -2,7 +2,7 @@ import json
 from collections.abc import Iterable
 from os.path import commonprefix
 from pathlib import Path
-from typing import Any, Union
+from typing import Any
 
 from loguru import logger
 
@@ -365,7 +365,7 @@ class ExtratropicalModesOfVariability(CommandLineDiagnostic):
         )
 
 
-def clean_up_json(json_file: Union[str, Path]) -> None:
+def clean_up_json(json_file: str | Path) -> None:
     """
     Clean up the JSON file by removing unnecessary fields.
 
@@ -388,7 +388,7 @@ def clean_up_json(json_file: Union[str, Path]) -> None:
     logger.info("JSON file cleaned up successfully.")
 
 
-def remove_null_values(data: Union[dict[Any, Any], list[Any], Any]) -> Union[dict[Any, Any], list[Any], Any]:
+def remove_null_values(data: dict[Any, Any] | list[Any] | Any) -> dict[Any, Any] | list[Any] | Any:
     """
     Recursively removes keys with null (None) values from a dictionary or list.
 
@@ -423,7 +423,7 @@ def remove_null_values(data: Union[dict[Any, Any], list[Any], Any]) -> Union[dic
     return data
 
 
-def get_wildcard_pattern(paths: Union[list[str], str]) -> str:
+def get_wildcard_pattern(paths: list[str] | str) -> str:
     """
     Extract a common pattern from a list of strings using a wildcard.
 

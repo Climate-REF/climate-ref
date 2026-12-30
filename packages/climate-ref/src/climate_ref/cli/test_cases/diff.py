@@ -5,8 +5,6 @@ Renders an HTML report of every regression baseline that moved on this branch.
 Images are shown old and new side by side and text outputs diffed inline.
 """
 
-from __future__ import annotations
-
 import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated

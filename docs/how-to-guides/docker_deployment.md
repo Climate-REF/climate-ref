@@ -58,8 +58,9 @@ The stack uses PostgreSQL 19, which cannot read a database that an older major v
 Each major version has its own volume, so after an update the stack starts with an empty database.
 The old database stays in its own volume.
 
-To keep the data, wait for running `ingest` and `solve` commands to finish,
-because anything they save after the export starts is not included.
+To keep the data, wait until no `ingest` or `solve` command is running and no diagnostic is queued or running.
+Anything saved after the export starts is not included.
+A `solve` that timed out leaves its diagnostics running, and Flower shows them at <http://localhost:5555>.
 Then export the database before you update the repository:
 
 ```bash

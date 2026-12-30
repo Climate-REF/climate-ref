@@ -216,9 +216,23 @@ def assign_execution_fragment(  # noqa: PLR0913
     return fragment
 
 
-def remove_unused_directories(database: "Database", directories: Mapping[Path, str]) -> list[Path]:
+def remove_directories(directories: Iterable[Path]) -> list[Path]:
+    """Remove directories, and return those that could not be removed, which are also logged."""
+    kept = []
+    for directory in directories:
+        try:
+            shutil.rmtree(directory)
+        except OSError as exc:
+            logger.error(f"Could not remove {directory}: {exc}")
+            kept.append(directory)
+    return kept
+
+
+def remove_unused_directories(
+    database: "Database", fragments: Iterable[str], results_dir: Path
+) -> list[Path]:
     """
-    Remove directories whose execution is not in the database
+    Remove output directories whose execution is not in the database
 
     SQLite gives a new execution the id of a deleted one, and so the same directory.
     The directories are renamed first, while no execution can be added, so only old files are removed.
@@ -228,14 +242,22 @@ def remove_unused_directories(database: "Database", directories: Mapping[Path, s
     database
         The database to look for executions in.
         Changes on its session that are not committed yet are discarded.
-    directories
-        The output fragment that each directory was allocated for
+    fragments
+        The output fragments of the directories. Any that lead outside ``results_dir`` are logged and skipped.
+    results_dir
+        The folder that holds the directories
 
     Returns
     -------
     :
         The directories that were kept, which are also logged
     """
+    directories: dict[Path, str] = {}
+    for fragment in fragments:
+        try:
+            directories[safe_path(fragment, base=results_dir, label="results")] = fragment
+        except ValueError:
+            logger.error(f"Skipping unsafe output fragment: {fragment!r}")
     if not directories:
         return []
 
@@ -262,10 +284,4 @@ def remove_unused_directories(database: "Database", directories: Mapping[Path, s
         logger.error(f"Could not remove {', '.join(map(str, directories))}: {exc.orig}")
         return list(directories)
 
-    for directory in renamed:
-        try:
-            shutil.rmtree(directory)
-        except OSError as exc:
-            logger.error(f"Could not remove {directory}: {exc}")
-            kept.append(directory)
-    return kept
+    return kept + remove_directories(renamed)

@@ -90,9 +90,9 @@ See [Database access by command](database-access.md) for each command’s connec
 
 ## Waiting for a locked SQLite database
 
-Only one process can write to a SQLite database at a time, and it cannot commit while another process is reading.
-A command that writes waits up to 300 seconds for its turn, then fails with `database is locked`.
-Ctrl-C has no effect during the wait, so use `kill` to stop the command sooner.
+A command that writes to a SQLite database waits up to 300 seconds for other commands to finish with it,
+then fails with `database is locked`.
+Ctrl-C has no effect during the wait, so use `kill` to stop it sooner.
 To change the limit, add a `timeout` in seconds to the URL:
 
 ```toml

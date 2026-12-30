@@ -11,7 +11,7 @@ import pytest
 from climate_ref_esmvaltool import provider as esmvaltool_provider
 from climate_ref_pmp import provider as pmp_provider
 from rich.console import Console
-from sqlalchemy import text
+from sqlalchemy import select, text
 
 from climate_ref.cli.executions import (
     _delete_group,
@@ -468,18 +468,35 @@ class TestDeleteGroups:
         assert "Nothing was deleted" in result.stdout
         assert session.query(ExecutionGroup).count() == initial_count
 
-    def test_delete_groups_stops_if_a_group_is_deleted_during_the_prompt(self, db_with_groups, invoke_cli):
+    @pytest.mark.parametrize(
+        "change",
+        [
+            _delete_group,
+            # SQLite can give a different group the same id, within the same second
+            lambda _session, group: setattr(group, "key", "replacement"),
+            # Groups of a superseded version are only deleted when asked for
+            lambda _session, group: setattr(group.diagnostic, "promoted_version", 99),
+        ],
+        ids=["deleted", "replaced", "superseded"],
+    )
+    def test_delete_groups_stops_if_a_group_changes_during_the_prompt(
+        self, db_with_groups, invoke_cli, change
+    ):
         session = db_with_groups.session
+        keys = select(ExecutionGroup.key)
+        left = []
 
-        def delete_then_confirm(*_args):
-            _delete_group(session, session.query(ExecutionGroup).filter_by(key="key1").one())
+        def change_then_confirm(*_args):
+            change(session, session.query(ExecutionGroup).filter_by(key="key1").one())
             session.commit()
+            left.extend(session.scalars(keys))
             return True
 
-        with patch("climate_ref.cli.executions.typer.confirm", side_effect=delete_then_confirm):
+        with patch("climate_ref.cli.executions.typer.confirm", side_effect=change_then_confirm):
             result = invoke_cli(["executions", "delete-groups", "--diagnostic", "enso"], expected_exit_code=1)
 
         assert "Nothing was deleted" in result.stdout
+        assert session.scalars(keys).all() == left
 
     def test_delete_groups_stops_if_a_result_arrives_while_the_preview_is_shown(
         self, db_with_groups, invoke_cli
@@ -498,39 +515,6 @@ class TestDeleteGroups:
             result = invoke_cli(
                 ["executions", "delete-groups", "--diagnostic", "enso", "--force"], expected_exit_code=1
             )
-
-        assert "Nothing was deleted" in result.stdout
-        assert session.query(ExecutionGroup).count() == initial_count
-
-    def test_delete_groups_stops_if_a_group_is_replaced_during_the_prompt(self, db_with_groups, invoke_cli):
-        """SQLite can give a different group the same id, within the same second."""
-        session = db_with_groups.session
-
-        def replace_then_confirm(*_args):
-            session.query(ExecutionGroup).filter_by(key="key1").one().key = "replacement"
-            session.commit()
-            return True
-
-        with patch("climate_ref.cli.executions.typer.confirm", side_effect=replace_then_confirm):
-            result = invoke_cli(["executions", "delete-groups", "--diagnostic", "enso"], expected_exit_code=1)
-
-        assert "Nothing was deleted" in result.stdout
-        assert session.query(ExecutionGroup).filter_by(key="replacement").count() == 1
-
-    def test_delete_groups_stops_if_a_new_version_is_promoted_during_the_prompt(
-        self, db_with_groups, invoke_cli
-    ):
-        """Groups of a superseded version are only deleted when asked for."""
-        session = db_with_groups.session
-        initial_count = session.query(ExecutionGroup).count()
-
-        def promote_then_confirm(*_args):
-            session.query(ExecutionGroup).filter_by(key="key1").one().diagnostic.promoted_version = 99
-            session.commit()
-            return True
-
-        with patch("climate_ref.cli.executions.typer.confirm", side_effect=promote_then_confirm):
-            result = invoke_cli(["executions", "delete-groups", "--diagnostic", "enso"], expected_exit_code=1)
 
         assert "Nothing was deleted" in result.stdout
         assert session.query(ExecutionGroup).count() == initial_count

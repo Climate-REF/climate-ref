@@ -525,7 +525,6 @@ class TestReingestExecution:
             execution=reingest_execution_obj,
             provider_registry=mock_provider_registry,
         )
-        reingest_db.session.commit()
         assert ok is True
 
         spy.assert_called_once()
@@ -585,7 +584,6 @@ class TestReingestExecution:
             execution=reingest_execution_obj,
             provider_registry=mock_provider_registry,
         )
-        reingest_db.session.commit()
         assert ok is True
 
         new_scratch = spy.call_args[0][0].output_directory
@@ -629,7 +627,6 @@ class TestReingestExecution:
             execution=reingest_execution_obj,
             provider_registry=mock_provider_registry,
         )
-        reingest_db.session.commit()
         assert ok is True
         assert reingest_db.session.query(Execution).count() == original_count + 1
 
@@ -761,7 +758,6 @@ class TestReingestExecution:
             execution=reingest_execution_obj,
             provider_registry=mock_provider_registry,
         )
-        reingest_db.session.commit()
         assert ok1 is True
 
         reingest_db.session.refresh(reingest_execution_obj)
@@ -771,7 +767,6 @@ class TestReingestExecution:
             execution=reingest_execution_obj,
             provider_registry=mock_provider_registry,
         )
-        reingest_db.session.commit()
         assert ok2 is True
 
         all_executions = reingest_db.session.query(Execution).order_by(Execution.id.asc()).all()
@@ -804,7 +799,6 @@ class TestReingestExecution:
             execution=reingest_execution_obj,
             provider_registry=mock_provider_registry,
         )
-        reingest_db.session.commit()
         assert ok is True
 
         new_execution = (
@@ -842,7 +836,6 @@ class TestReingestExecution:
             execution=reingest_execution_obj,
             provider_registry=mock_provider_registry,
         )
-        reingest_db.session.commit()
         assert ok is True
 
         new_execution = (
@@ -881,7 +874,6 @@ class TestReingestExecution:
             execution=reingest_execution_obj,
             provider_registry=mock_provider_registry,
         )
-        reingest_db.session.commit()
         reingest_db.session.refresh(eg)
         assert eg.dirty is True
 
@@ -921,7 +913,6 @@ class TestReingestExecution:
             execution=execution,
             provider_registry=mock_provider_registry,
         )
-        reingest_db.session.commit()
         assert ok is True
 
         preserved_count = (
@@ -952,7 +943,6 @@ class TestReingestExecution:
             execution=reingest_execution_obj,
             provider_registry=mock_provider_registry,
         )
-        reingest_db.session.commit()
         assert ok is True
 
         new_execution = (
@@ -1017,7 +1007,6 @@ class TestReingestExecution:
             execution=execution,
             provider_registry=mock_provider_registry,
         )
-        reingest_db.session.commit()
         assert ok is True
 
         new_execution = reingest_db.session.query(Execution).filter(Execution.id != execution.id).one()
@@ -1051,7 +1040,6 @@ class TestReingestExecution:
             execution=reingest_execution_obj,
             provider_registry=mock_provider_registry,
         )
-        reingest_db.session.commit()
         assert ok is True
 
         new_execution = (
@@ -1314,7 +1302,6 @@ class TestReingestExecution:
             execution=execution,
             provider_registry=mock_provider_registry,
         )
-        reingest_db.session.commit()
         assert ok is True
 
         new_execution = reingest_db.session.query(Execution).filter(Execution.id != execution.id).one()

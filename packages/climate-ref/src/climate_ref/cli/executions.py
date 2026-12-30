@@ -21,7 +21,7 @@ from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
 from rich.tree import Tree
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, selectinload
 
@@ -35,9 +35,10 @@ from climate_ref.cli._utils import (
     render_dataframe,
 )
 from climate_ref.config import Config
-from climate_ref.models import Execution, ExecutionGroup
+from climate_ref.models import Execution, ExecutionGroup, ExecutionOutput, MetricValue
 from climate_ref.models.execution import (
     ExecutionFailureReason,
+    ExecutionGroupSourceType,
     execution_datasets,
 )
 from climate_ref.query import select_group_counts, select_latest_execution
@@ -53,9 +54,11 @@ from climate_ref.results.executions import OutputView
 from climate_ref.results.resources import ResourceProfile
 from climate_ref.results.values import ValuesReader
 from climate_ref_core.logging import EXECUTION_LOG_FILENAME
-from climate_ref_core.paths import safe_path
 
 app = typer.Typer(help=__doc__)
+
+# Stays under the 999 bound parameters that SQLite allowed before 3.32
+_ID_BATCH_SIZE = 900
 
 
 @dataclass
@@ -455,7 +458,7 @@ def _group_states(session: Session, group_ids: list[int], *, lock: bool = False)
     This does not wait for a PostgreSQL row that is in use, because that could deadlock with a worker.
     """
     states: list[tuple[object, ...]] = []
-    for ids in batched(group_ids, 900):
+    for ids in batched(group_ids, _ID_BATCH_SIZE):
         groups = select(ExecutionGroup).where(ExecutionGroup.id.in_(ids)).order_by(ExecutionGroup.id)
         executions = select(Execution).where(Execution.execution_group_id.in_(ids)).order_by(Execution.id)
         if lock:
@@ -476,14 +479,7 @@ def _remove_outputs(ctx: typer.Context, output_fragments: list[str]) -> None:
     """Remove the output directories of deleted executions."""
     from climate_ref.executor.fragment import remove_unused_directories
 
-    directories = {}
-    for fragment in output_fragments:
-        try:
-            directories[safe_path(fragment, base=ctx.obj.config.paths.results, label="results")] = fragment
-        except ValueError:
-            logger.error(f"Skipping unsafe output fragment: {fragment!r}")
-
-    kept = remove_unused_directories(ctx.obj.database, directories)
+    kept = remove_unused_directories(ctx.obj.database, output_fragments, ctx.obj.config.paths.results)
     if kept:
         ctx.obj.console.print(f"[red]Could not remove {len(kept)} of their output directories. See the log.")
     else:
@@ -493,23 +489,16 @@ def _remove_outputs(ctx: typer.Context, output_fragments: list[str]) -> None:
 def _delete_group(session: Session, group: ExecutionGroup) -> None:
     """Delete an execution group and all related records, without committing."""
     # TODO: Add cascade delete to FK relationships and simplify this code
-    for execution in group.executions:
-        # Delete MetricValues first
-        for metric_value in execution.values:
-            session.delete(metric_value)
-
-        # Delete ExecutionOutputs
-        for output in execution.outputs:
-            session.delete(output)
-
-        # Delete many-to-many associations with datasets
-        session.execute(execution_datasets.delete().where(execution_datasets.c.execution_id == execution.id))
-
-        # Now delete the execution
-        session.delete(execution)
-
-    # Finally delete the execution group
-    session.delete(group)
+    executions = select(Execution.id).where(Execution.execution_group_id == group.id)
+    for statement in (
+        delete(MetricValue).where(MetricValue.execution_id.in_(executions)),
+        delete(ExecutionOutput).where(ExecutionOutput.execution_id.in_(executions)),
+        delete(execution_datasets).where(execution_datasets.c.execution_id.in_(executions)),
+        delete(Execution).where(Execution.execution_group_id == group.id),
+        delete(ExecutionGroupSourceType).where(ExecutionGroupSourceType.execution_group_id == group.id),
+        delete(ExecutionGroup).where(ExecutionGroup.id == group.id),
+    ):
+        session.execute(statement)
 
 
 def walk_directory(directory: pathlib.Path, tree: Tree) -> None:
@@ -999,7 +988,7 @@ def fail_running(
         # An execution can finish after the preview
         running_executions = [
             execution
-            for ids in batched(previewed, 900)
+            for ids in batched(previewed, _ID_BATCH_SIZE)
             for execution in query.filter(Execution.id.in_(ids)).with_for_update(of=Execution)
         ]
         for execution in running_executions:

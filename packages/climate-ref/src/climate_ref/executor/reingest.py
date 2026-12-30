@@ -26,6 +26,7 @@ from climate_ref.executor.fragment import (
     PLACEHOLDER_FRAGMENT,
     allocate_output_fragment,
     assign_execution_fragment,
+    remove_directories,
 )
 from climate_ref.executor.result_handling import handle_execution_result
 from climate_ref.models.dataset import Dataset
@@ -45,26 +46,10 @@ from climate_ref_core.paths import safe_path
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from sqlalchemy.orm import Session
-
     from climate_ref.config import Config
     from climate_ref.database import Database
     from climate_ref.provider_registry import ProviderRegistry
     from climate_ref_core.diagnostics import Diagnostic
-
-
-class _ReingestAborted(Exception):
-    """Undoes a reingest whose failure is already logged."""
-
-
-def _undo(session: "Session", created: "list[Path]") -> None:
-    """Roll back a reingest and remove the directories that it created."""
-    session.rollback()
-    for path in created:
-        try:
-            shutil.rmtree(path)
-        except OSError as exc:
-            logger.error(f"Could not remove {path}: {exc}")
 
 
 def reconstruct_execution_definition(
@@ -325,7 +310,7 @@ def reingest_execution(
             logger.warning(
                 f"build_execution_result returned unsuccessful result for execution {execution.id}. Skipping."
             )
-            raise _ReingestAborted
+            return False
 
         # Copy dataset links from the original execution
         link_rows = [
@@ -351,9 +336,7 @@ def reingest_execution(
                 f"Reingest of execution {execution.id} failed during result ingestion; "
                 f"rolling back the new execution."
             )
-            raise _ReingestAborted
-    except _ReingestAborted:
-        return False
+            return False
     except Exception:
         logger.exception(f"Ingestion failed for execution {old_id}. Rolling back changes.")
         return False
@@ -367,7 +350,8 @@ def reingest_execution(
             raise
     finally:
         if discard:
-            _undo(database.session, created)
+            database.session.rollback()
+            remove_directories(created)
 
     logger.info(f"Successfully reingested execution {old_id} -> new execution {new_id}")
     return True

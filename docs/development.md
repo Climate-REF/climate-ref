@@ -342,7 +342,7 @@ if batch_op.get_context().dialect.name == "postgresql":
 ```
 
 A PostgreSQL-specific test is part of the integration test suite.
-This test checks that any migrations work on the two newest major versions of PostgreSQL.
+This test checks that any migrations work on the three newest major versions of PostgreSQL.
 When a new major version is released,
 update `POSTGRES_VERSIONS` in `tests/integration/test_postgres.py`,
 the image and volume name in `docker-compose.yaml`,

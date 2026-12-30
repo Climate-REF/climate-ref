@@ -41,7 +41,7 @@ Depending on your use case you may want to install:
 * `celery` - for running the REF in a distributed manner
 * `aft-providers` - diagnostic providers for Assessment Fast Track
 * `postgres` - additional dependencies required for using a PostgreSQL database.
-  The two newest major versions are supported, currently 18 and 19.
+  The three newest major versions are supported, currently 17, 18 and 19.
 
 Extras can be installed by including the name inside square brackets after the package name:
 

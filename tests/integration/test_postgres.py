@@ -20,8 +20,8 @@ from climate_ref.datasets.cmip6 import CMIP6DatasetAdapter
 from climate_ref.models.dataset import Obs4REFDataset
 from climate_ref_core.source_types import SourceDatasetType
 
-# The two newest PostgreSQL major versions are supported.
-POSTGRES_VERSIONS = ("18", "19")
+# The three newest PostgreSQL major versions are supported.
+POSTGRES_VERSIONS = ("17", "18", "19")
 
 POSTGRES_USER = "postgres"
 POSTGRES_PASSWORD = "example"  # noqa: S105
@@ -71,8 +71,8 @@ postgres_container = container(
     ports={
         PostgresContainer.PORT_ID: None,
     },
-    # Without this each run leaves an anonymous volume behind.
-    tmpfs={"/var/lib/postgresql": ""},
+    # Covers the volume that the image declares, so runs leave no anonymous volume behind.
+    tmpfs=lambda postgres_image: dict.fromkeys(postgres_image.attrs["Config"]["Volumes"], ""),
     wrapper_class=PostgresContainer,
     environment={
         "POSTGRES_USER": POSTGRES_USER,

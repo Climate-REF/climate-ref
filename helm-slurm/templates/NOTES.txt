@@ -1,0 +1,4 @@
+{{ include "ref.fullname" . }} solves on Slurm at "{{ .Values.solve.schedule }}" ({{ .Values.solve.timeZone }}).
+
+Start one now:
+  kubectl -n {{ .Release.Namespace }} create job --from=cronjob/{{ include "ref.fullname" . }} {{ include "ref.fullname" . }}-manual

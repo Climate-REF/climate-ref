@@ -1,0 +1,19 @@
+slurm:
+  restUrl: http://slurm-restapi.slurm:6820
+  account: climate-ref
+  jwt:
+    existingSecret: slurm-jwt
+  setup: |
+    export PATH=/ref/venv/bin:$PATH
+  main:
+    partition: small
+  workers:
+    partition: large
+shared:
+  volume:
+    persistentVolumeClaim:
+      claimName: ref
+ingest:
+- sourceType: cmip7
+  path: /data/CMIP7
+  args: [--skip-existing]

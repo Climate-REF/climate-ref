@@ -1,0 +1,58 @@
+{{- $s := .Values.slurm -}}
+{{- $shared := .Values.shared.path -}}
+{{- if not (regexMatch "^/[A-Za-z0-9._/-]+$" $shared) }}
+{{- fail "shared.path can only hold letters, digits and . _ - /" }}
+{{- end -}}
+{{- $log := printf "%s/log/slurm/ref-%%j.out" $shared -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "ref.fullname" . }}
+  labels:
+    {{- include "ref.labels" . | nindent 4 }}
+data:
+  submit.py: |
+    {{- .Files.Get "files/submit.py" | nindent 4 }}
+  job.json: |
+    {{- dict
+      "account" $s.account
+      "partition" (required "slurm.main.partition is required" $s.main.partition)
+      "cpus_per_task" (int $s.main.cpus)
+      "memory_per_node" (dict "set" true "number" (mul $s.main.memoryGB 1024))
+      "time_limit" (dict "set" true "number" (int $s.main.timeLimitMinutes))
+      "current_working_directory" $shared
+      "standard_output" $log
+      "standard_error" $log
+      "environment" (list "PATH=/usr/local/bin:/usr/bin:/bin" (printf "USER=%s" $s.user))
+      | toPrettyJson | nindent 4 }}
+  solve.sh: |
+    #!/usr/bin/env bash
+    # The whole solve: ingest, plan, hand runs to worker blocks, record results.
+    set -euo pipefail
+    export REF_CONFIGURATION={{ $shared }}/runinfo/$SLURM_JOB_ID
+    mkdir -p "$REF_CONFIGURATION"
+    job_name=$SLURM_JOB_NAME
+    # Worker blocks inherit this environment, and this job's own SLURM settings would confuse them.
+    # SLURM_CONF stays, because sbatch may need it to find the cluster.
+    for name in "${!SLURM_@}" "${!SBATCH_@}" "${!SRUN_@}"; do
+      [ "$name" = SLURM_CONF ] || unset "$name"
+    done
+    # Worker jobs take the same name, which submit.py cancels by.
+    export SBATCH_JOB_NAME=$job_name
+    cat > "$REF_CONFIGURATION/setup.sh" <<'REF_SETUP'
+    {{- $s.setup | nindent 4 }}
+    REF_SETUP
+    echo "export REF_CONFIGURATION=$REF_CONFIGURATION" >> "$REF_CONFIGURATION/setup.sh"
+    sed "s#@RUN_DIR@#$REF_CONFIGURATION#g" > "$REF_CONFIGURATION/ref.toml" <<'REF_TOML'
+    {{- include "ref.toml" . | nindent 4 }}
+    REF_TOML
+    source "$REF_CONFIGURATION/setup.sh"
+    cd "$REF_CONFIGURATION"
+    lock={{ $shared }}/db/writer.lock
+    status=0
+    {{- range .Values.ingest }}
+    ref datasets ingest --lock-file "$lock" --source-type {{ include "ref.quote" .sourceType }} {{ range .args }}{{ include "ref.quote" . }} {{ end }}{{ include "ref.quote" .path }} || status=$?
+    {{- end }}
+    # A failed ingest still solves what is there, then fails the job
+    ref solve --lock-file "$lock" {{ range .Values.solve.args }}{{ include "ref.quote" . }} {{ end }}|| status=$?
+    exit "$status"

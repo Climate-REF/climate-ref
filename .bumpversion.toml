@@ -56,6 +56,18 @@ filename = "helm/Chart.yaml"
 search = "appVersion: \"{current_version}\""
 replace = "appVersion: \"{new_version}\""
 
+# Slurm Helm chart version
+[[tool.bumpversion.files]]
+filename = "helm-slurm/Chart.yaml"
+search = "version: {current_version}"
+replace = "version: {new_version}"
+
+# Slurm Helm chart appVersion, which is also its default image tag
+[[tool.bumpversion.files]]
+filename = "helm-slurm/Chart.yaml"
+search = "appVersion: \"{current_version}\""
+replace = "appVersion: \"{new_version}\""
+
 # Helm default image tag
 [[tool.bumpversion.files]]
 filename = "helm/values.yaml"

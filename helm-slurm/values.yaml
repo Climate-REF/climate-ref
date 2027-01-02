@@ -1,0 +1,89 @@
+# An existing Slurm cluster. It needs slurmrestd with JWT authentication.
+slurm:
+  # e.g. http://slurm-restapi.slurm:6820.
+  # Anyone who can read http traffic can copy the access token, so use https outside a network you trust.
+  restUrl: ""
+  # Must be a version the cluster's slurmrestd serves, and v0.0.41 or newer
+  apiVersion: v0.0.44
+  # The Slurm user the jobs run as
+  user: climate-ref
+  account: ""
+  # A Secret holding the cluster's JWT signing key
+  jwt:
+    existingSecret: ""
+    key: jwt.key
+  # Shell run at the start of the main job and of every worker block. It has to put `ref` on the PATH.
+  setup: ""
+
+  # The job that ingests, plans the solve and records results
+  main:
+    partition: ""
+    cpus: 4
+    memoryGB: 25
+    timeLimitMinutes: 1380
+
+  # The jobs that run diagnostics
+  workers:
+    partition: ""
+    # Most worker jobs at once
+    maxBlocks: 3
+    # Diagnostics to run at once in each worker job
+    workersPerNode: 12
+    memoryGB: 110
+    walltime: "18:00:00"
+    # Any other HPCExecutor setting
+    extra: {}
+
+# Storage that the Slurm nodes and these pods mount at the same path
+shared:
+  path: /ref
+  # Any Kubernetes volume source, e.g. {nfs: {server: x, path: /ref}} or {persistentVolumeClaim: {claimName: ref}}
+  volume: {}
+
+# Extra ref.toml settings. The executor section and the paths below shared.path are filled in for you.
+config: {}
+
+# Datasets to ingest before each solve
+ingest: []
+# - sourceType: cmip7
+#   path: /data/CMIP7
+#   args: [--skip-existing]
+
+solve:
+  schedule: "30 6 * * *"
+  timeZone: Etc/UTC
+  suspend: false
+  # Without --timeout 0 the solve gives up on runs still waiting for a worker block
+  args: [--timeout, "0"]
+  # How long the main job may queue. Kubernetes stops it after this plus slurm.main.timeLimitMinutes.
+  maxQueueMinutes: 60
+
+image:
+  repository: ghcr.io/climate-ref/climate-ref
+  tag: ""
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+nameOverride: ""
+fullnameOverride: ""
+podLabels: {}
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  runAsGroup: 1000
+  seccompProfile:
+    type: RuntimeDefault
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: [ALL]
+resources:
+  requests:
+    cpu: 10m
+    memory: 32Mi
+  limits:
+    memory: 128Mi
+nodeSelector: {}
+tolerations: []
+affinity: {}

@@ -31,7 +31,7 @@ repos:
       - id: check-yaml
         args:
         - --unsafe
-        exclude: helm/templates
+        exclude: ^helm(-slurm)?/templates/
       - id: debug-statements
       - id: detect-private-key
       - id: end-of-file-fixer

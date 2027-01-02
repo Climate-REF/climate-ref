@@ -1,0 +1,6 @@
+apiVersion: v2
+name: ref-slurm
+description: Runs the Climate REF on an existing Slurm cluster, on a schedule
+type: application
+version: 0.21.0
+appVersion: "0.21.0"

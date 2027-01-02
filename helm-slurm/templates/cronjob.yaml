@@ -1,0 +1,77 @@
+{{- $name := include "ref.fullname" . -}}
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "ref.labels" . | nindent 4 }}
+spec:
+  schedule: {{ .Values.solve.schedule | quote }}
+  timeZone: {{ .Values.solve.timeZone }}
+  suspend: {{ .Values.solve.suspend }}
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  jobTemplate:
+    spec:
+      # An immediate retry would skip the diagnostics the stopped solve was running
+      backoffLimit: 0
+      activeDeadlineSeconds: {{ mul (add .Values.slurm.main.timeLimitMinutes .Values.solve.maxQueueMinutes) 60 }}
+      template:
+        metadata:
+          labels:
+            {{- include "ref.labels" . | nindent 12 }}
+            {{- with .Values.podLabels }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+        spec:
+          restartPolicy: Never
+          # Room for submit.py to cancel the Slurm jobs
+          terminationGracePeriodSeconds: 180
+          automountServiceAccountToken: false
+          {{- with .Values.imagePullSecrets }}
+          imagePullSecrets:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          securityContext:
+            {{- toYaml .Values.podSecurityContext | nindent 12 }}
+          containers:
+          - name: submit
+            image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default (printf "v%s" .Chart.AppVersion) }}"
+            imagePullPolicy: {{ .Values.image.pullPolicy }}
+            command: [python3, /opt/ref/submit.py]
+            securityContext:
+              {{- toYaml .Values.securityContext | nindent 14 }}
+            env:
+            - {name: SLURM_RESTAPI, value: {{ required "slurm.restUrl is required" .Values.slurm.restUrl | quote }}}
+            - {name: SLURM_API_VERSION, value: {{ .Values.slurm.apiVersion | quote }}}
+            - {name: SLURM_USER, value: {{ .Values.slurm.user | quote }}}
+            - {name: SLURM_JWT_KEY, value: {{ printf "/etc/slurm-jwt/%s" .Values.slurm.jwt.key | quote }}}
+            - {name: REF_JOB, value: /opt/ref/job.json}
+            - {name: REF_SCRIPT, value: /opt/ref/solve.sh}
+            resources:
+              {{- toYaml .Values.resources | nindent 14 }}
+            volumeMounts:
+            - {name: scripts, mountPath: /opt/ref, readOnly: true}
+            - {name: slurm-jwt, mountPath: /etc/slurm-jwt, readOnly: true}
+            - {name: shared, mountPath: {{ .Values.shared.path }}, readOnly: true}
+          volumes:
+          - name: scripts
+            configMap:
+              name: {{ $name }}
+          - name: slurm-jwt
+            secret:
+              secretName: {{ required "slurm.jwt.existingSecret is required" .Values.slurm.jwt.existingSecret }}
+          - name: shared
+            {{- required "shared.volume is required, because the Slurm nodes and this pod share it" .Values.shared.volume | toYaml | nindent 12 }}
+          {{- with .Values.nodeSelector }}
+          nodeSelector:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.affinity }}
+          affinity:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.tolerations }}
+          tolerations:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}

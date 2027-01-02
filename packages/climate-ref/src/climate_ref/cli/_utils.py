@@ -4,10 +4,10 @@ import fcntl
 import json
 import os
 from collections.abc import Generator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from enum import StrEnum
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Annotated
 
 import typer
 from loguru import logger
@@ -26,6 +26,25 @@ LOCK_ENVVAR = "REF_LOCK"
 LOCK_FILE_ENVVAR = "REF_LOCK_FILE"
 LOCK_HELD_EXIT_CODE = 75
 """``EX_TEMPFAIL``, so callers can tell a skipped run from a failed one"""
+
+LockOption = Annotated[
+    bool,
+    typer.Option(
+        help="Hold an exclusive lock for the whole command. "
+        "A command that cannot take the lock exits with code 75 without changing anything, "
+        "so overlapping scheduled commands do not clash. "
+        "Uses ref.lock in the REF configuration directory unless --lock-file is given.",
+        envvar=LOCK_ENVVAR,
+    ),
+]
+LockFileOption = Annotated[
+    Path | None,
+    typer.Option(
+        help="Lock file to use, which also turns on --lock. "
+        "Every process that should be serialised must use the same path.",
+        envvar=LOCK_FILE_ENVVAR,
+    ),
+]
 
 
 class OutputFormat(StrEnum):
@@ -217,20 +236,6 @@ def render_dataframe(
         pretty_print_df(df, console=console)
 
 
-def resolve_lock_file(lock: bool, lock_file: Path | None) -> Path | None:
-    """
-    Pick the lock file for a command, or None when locking is off
-
-    A lock file path turns locking on by itself.
-    ``--lock`` alone uses ``ref.lock`` in the REF configuration directory.
-    """
-    if lock_file is not None:
-        return lock_file
-    if lock:
-        return env.path("REF_CONFIGURATION").resolve() / "ref.lock"
-    return None
-
-
 @contextmanager
 def exclusive_lock(path: Path | None) -> Generator[None]:
     """
@@ -245,6 +250,11 @@ def exclusive_lock(path: Path | None) -> Generator[None]:
         return
 
     path.parent.mkdir(parents=True, exist_ok=True)
+    with suppress(FileNotFoundError), path.open("rb") as existing:
+        # Writing the PID below would destroy a database or its journal, which both start with binary headers
+        if b"\0" in existing.read(32):
+            logger.error(f"{path} is not a lock file. Use a separate file for the lock.")
+            raise typer.Exit(code=1)
     with path.open("a+") as lock_file:
         try:
             fcntl.lockf(lock_file, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -260,3 +270,32 @@ def exclusive_lock(path: Path | None) -> Generator[None]:
             yield
         finally:
             fcntl.lockf(lock_file, fcntl.LOCK_UN)
+
+
+@contextmanager
+def database_lock(ctx: typer.Context, lock: bool, lock_file: Path | None) -> Generator[None]:
+    """
+    Hold the lock from before the command opens the database until after it is closed
+
+    A lock file turns locking on by itself.
+    ``--lock`` alone uses ``ref.lock`` in the REF configuration directory.
+    The block must be the first to use ``ctx.obj.database``,
+    because opening it backs it up, migrates it and refreshes this node's view of it.
+    """
+    if lock and lock_file is None:
+        directory = ctx.obj.configuration_directory or env.path("REF_CONFIGURATION")
+        lock_file = directory.resolve() / "ref.lock"
+    if lock_file is not None:
+        from climate_ref.database import _get_journal_path, _get_writable_path
+
+        # exclusive_lock cannot recognise either file before it exists.
+        # SQLite deletes its journal on commit, which would let another command take the lock.
+        db_path = _get_writable_path(ctx.obj.config.db.database_url)
+        if db_path is not None and lock_file.resolve() in (db_path.resolve(), _get_journal_path(db_path)):
+            logger.error(f"{lock_file} is not a lock file. Use a separate file for the lock.")
+            raise typer.Exit(code=1)
+    with exclusive_lock(lock_file):
+        try:
+            yield
+        finally:
+            ctx.obj.close()

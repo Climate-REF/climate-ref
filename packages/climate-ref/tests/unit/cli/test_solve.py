@@ -1,5 +1,5 @@
-import subprocess
-import sys
+import sqlite3
+from contextlib import closing
 
 import pytest
 
@@ -238,34 +238,27 @@ class TestSolveLockFile:
         assert mock_solve.call_count == 1
         assert lock_path.read_text().strip().isdigit()
 
-    def test_exits_when_lock_held(self, sample_data_dir, db, invoke_cli, mock_solve, tmp_path, mocker):
+    def test_exits_when_lock_held(
+        self, sample_data_dir, db, invoke_cli, mock_solve, tmp_path, mocker, hold_lock
+    ):
         open_database = mocker.patch("climate_ref.database.Database.from_config")
         lock_path = tmp_path / "solve.lock"
         lock_path.write_text("12345\n")
 
-        # POSIX locks never conflict within one process, so the holder has to be another process
-        holder = subprocess.Popen(  # noqa: S603
-            [
-                sys.executable,
-                "-c",
-                "import fcntl, sys; f = open(sys.argv[1], 'a+'); fcntl.lockf(f, fcntl.LOCK_EX); "
-                "print('held', flush=True); sys.stdin.read()",
-                str(lock_path),
-            ],
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            text=True,
-        )
-        try:
-            assert holder.stdout.readline().strip() == "held"
+        with hold_lock(lock_path):
             result = invoke_cli(["solve", "--lock-file", str(lock_path)], expected_exit_code=75)
-        finally:
-            holder.communicate()
 
         mock_solve.assert_not_called()
         open_database.assert_not_called()
         assert "PID 12345" in result.stderr
         assert lock_path.read_text() == "12345\n"
+
+    def test_closes_the_database_before_releasing_the_lock(
+        self, sample_data_dir, db, invoke_cli, mock_solve, tmp_path, lock_events
+    ):
+        invoke_cli(["solve", "--lock-file", str(tmp_path / "solve.lock")])
+
+        assert lock_events == ["lock", "open", "close", "unlock"]
 
     def test_lock_uses_default_location(
         self, sample_data_dir, db, invoke_cli, mock_solve, tmp_path, monkeypatch
@@ -275,6 +268,56 @@ class TestSolveLockFile:
         invoke_cli(["solve", "--lock"])
 
         assert (tmp_path / "ref-config" / "ref.lock").exists()
+
+    def test_lock_uses_the_given_configuration_directory(
+        self, sample_data_dir, db, config, invoke_cli, mock_solve, tmp_path, monkeypatch
+    ):
+        config.save(tmp_path / "shared" / "ref.toml")
+        monkeypatch.setenv("REF_CONFIGURATION", str(tmp_path / "ref-config"))
+
+        invoke_cli(["--configuration-directory", str(tmp_path / "shared"), "solve", "--lock"])
+
+        assert (tmp_path / "shared" / "ref.lock").exists()
+        assert not (tmp_path / "ref-config" / "ref.lock").exists()
+
+    @pytest.mark.parametrize("name", ["ref.db", "ref.db-journal"])
+    def test_refuses_to_lock_a_database(self, sample_data_dir, db, invoke_cli, mock_solve, tmp_path, name):
+        with closing(sqlite3.connect(tmp_path / "ref.db", isolation_level=None)) as connection:
+            connection.execute("CREATE TABLE kept (id INTEGER)")
+            connection.execute("BEGIN IMMEDIATE")
+            # A small cache spills the open transaction to disk, which fills in the journal's header
+            connection.execute("PRAGMA cache_size = 1")
+            connection.executemany("INSERT INTO kept VALUES (?)", ((i,) for i in range(20000)))
+            before = (tmp_path / name).read_bytes()
+
+            result = invoke_cli(["solve", "--lock-file", str(tmp_path / name)], expected_exit_code=1)
+
+            assert before
+            assert (tmp_path / name).read_bytes() == before
+        mock_solve.assert_not_called()
+        assert "is not a lock file" in result.stderr
+
+    @pytest.mark.parametrize(
+        ("url", "name"),
+        [
+            ("sqlite:///{}/new.db", "new.db"),
+            ("sqlite:///{}/new.db", "new.db-journal"),
+            ("sqlite:///{}/new.db-journal", "new.db-journal"),
+            ("sqlite:///file:{}/new.db?mode=rwc&uri=true", "new.db"),
+            ("sqlite:///file:{}/new.db?mode=rwc&uri=true", "new.db-journal"),
+        ],
+    )
+    def test_refuses_to_lock_a_database_that_does_not_exist_yet(
+        self, config, invoke_cli, mock_solve, tmp_path, url, name
+    ):
+        config.db.database_url = url.format(tmp_path)
+        config.save()
+
+        result = invoke_cli(["solve", "--lock-file", str(tmp_path / name)], expected_exit_code=1)
+
+        mock_solve.assert_not_called()
+        assert "is not a lock file" in result.stderr
+        assert not (tmp_path / name).exists()
 
     def test_lock_from_env(self, sample_data_dir, db, invoke_cli, mock_solve, tmp_path, monkeypatch):
         monkeypatch.setenv("REF_CONFIGURATION", str(tmp_path / "ref-config"))

@@ -17,7 +17,15 @@ import typer
 from loguru import logger
 
 from climate_ref.cli import access as database
-from climate_ref.cli._utils import OutputFormat, parse_facet_filters, pretty_print_df, render_dataframe
+from climate_ref.cli._utils import (
+    LockFileOption,
+    LockOption,
+    OutputFormat,
+    database_lock,
+    parse_facet_filters,
+    pretty_print_df,
+    render_dataframe,
+)
 from climate_ref.datasets import get_dataset_adapter, skip_ingested
 from climate_ref.datasets.base import SkipFunction
 from climate_ref.models import Dataset
@@ -295,6 +303,8 @@ def ingest(  # noqa
             )
         ),
     ] = False,
+    lock: LockOption = False,
+    lock_file: LockFileOption = None,
 ) -> None:
     """
     Ingest a directory of datasets into the database
@@ -305,6 +315,8 @@ def ingest(  # noqa
     A table of the datasets will be printed to the console at the end of the operation.
     """
     from climate_ref.datasets import IngestionStats, ingest_datasets, log_deferred_finalisation
+
+    ctx.with_resource(database_lock(ctx, lock, lock_file))
 
     config = ctx.obj.config
     db = ctx.obj.database

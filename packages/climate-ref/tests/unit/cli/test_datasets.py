@@ -487,6 +487,44 @@ class TestIngest:
 
         assert mock_solve.call_args.kwargs["check_health"] is check_health
 
+    def test_ingest_exits_when_lock_held(self, sample_data_dir, db, invoke_cli, tmp_path, mocker, hold_lock):
+        open_database = mocker.patch("climate_ref.database.Database.from_config")
+        lock_path = tmp_path / "writer.lock"
+        args = ["datasets", "ingest", str(sample_data_dir / self.data_dir), "--source-type", "cmip6"]
+
+        with hold_lock(lock_path):
+            invoke_cli([*args, "--lock-file", str(lock_path)], expected_exit_code=75)
+
+        open_database.assert_not_called()
+        assert db.session.query(Dataset).count() == 0
+
+    @pytest.mark.parametrize("from_env", [True, False])
+    def test_ingest_holds_the_lock_while_the_database_is_open(
+        self, sample_data_dir, db, invoke_cli, tmp_path, monkeypatch, lock_events, from_env
+    ):
+        args = ["datasets", "ingest", str(sample_data_dir / self.data_dir), "--source-type", "cmip6"]
+        if from_env:
+            monkeypatch.setenv("REF_LOCK_FILE", str(tmp_path / "writer.lock"))
+        else:
+            args += ["--lock-file", str(tmp_path / "writer.lock")]
+
+        invoke_cli(args)
+
+        assert lock_events == ["lock", "open", "close", "unlock"]
+        assert db.session.query(Dataset).count() == 6
+
+    def test_ingest_releases_the_lock_on_failure(self, db, invoke_cli, tmp_path, lock_events):
+        args = ["datasets", "ingest", str(tmp_path / "missing"), "--source-type", "cmip6"]
+
+        invoke_cli([*args, "--lock-file", str(tmp_path / "writer.lock")], expected_exit_code=1)
+
+        assert lock_events == ["lock", "open", "close", "unlock"]
+
+    def test_ingest_takes_no_lock_by_default(self, sample_data_dir, db, invoke_cli, lock_events):
+        invoke_cli(["datasets", "ingest", str(sample_data_dir / self.data_dir), "--source-type", "cmip6"])
+
+        assert lock_events == ["open", "close"]
+
     def test_ingest_multiple_times(self, sample_data_dir, db, invoke_cli):
         invoke_cli(
             [

@@ -115,6 +115,24 @@ The following __HPCExecutor__ options are directly from parsl. Please refer to [
 
 ///
 
+## Sharing a database between nodes
+
+The default SQLite database works on NFS, but only one command can safely write to it at a time.
+Give `ref datasets ingest` and `ref solve` the same lock file:
+
+```bash
+export REF_LOCK_FILE=/shared/ref/db/writer.lock
+
+ref datasets ingest --source-type cmip6 /path/to/cmip6/data
+ref solve
+```
+
+A command that cannot take the lock exits with code 75 and changes nothing.
+Other commands that write, such as `ref executions reingest`, do not take it, so run them on their own.
+
+The NFS mount must share POSIX locks, so do not use `nolock`, `local_lock=posix` or `local_lock=all`.
+This was tested on NFS 4.2, but not on Lustre or GPFS.
+
 ## Performance benchmarking
 
 Due to the HPCExecutor parallelism distributing the computation across workers, performance is generally determined by the slowest diagnostic on a single core and the overhead introduced by parsl. However, the HPCExecutor should have good scalability with an increase in the number of diagnostics and fine grain parallelism (use of dask, OpenMP, and MPI) implemented by diagnostic providers in the future. From the following table, the overhead of parsl is almost negligible as the number of workers increases.

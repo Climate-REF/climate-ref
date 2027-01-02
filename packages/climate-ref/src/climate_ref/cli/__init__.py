@@ -79,6 +79,7 @@ class CLIContext:
         """Close the database connection if it was opened."""
         if self._database is not None:
             self._database.close()
+            self._database = None
 
 
 def _version_callback(value: bool) -> None:

@@ -15,7 +15,7 @@ import re
 import sqlite3
 import tempfile
 from collections.abc import Iterator
-from contextlib import closing, contextmanager
+from contextlib import closing, contextmanager, suppress
 from datetime import datetime
 from pathlib import Path
 from types import TracebackType
@@ -80,6 +80,52 @@ def _get_sqlite_path(database_url: str) -> Path | None:
         # of its own for mode=ro etc.) and we shouldn't try to interpret it.
         return None
     return Path(path)
+
+
+def _get_writable_uri_path(database_url: str) -> Path | None:
+    """Extract the file path from a URI-form SQLite URL, unless it is read-only or in memory."""
+    split_url = urlparse.urlsplit(database_url)
+    uri = urlparse.urlsplit(urlparse.unquote(split_url.path[1:]))
+    options = dict(urlparse.parse_qsl(split_url.query))
+    if split_url.scheme != "sqlite" or uri.scheme != "file" or "uri" not in options:
+        return None
+    immutable = options.get("immutable", "").lower() in ("1", "true", "yes", "on")
+    if immutable or options.get("mode") in ("ro", "memory") or uri.path in ("", ":memory:"):
+        return None
+    # SQLite decodes the path again, after SQLAlchemy has decoded the URL.
+    return Path(urlparse.unquote(uri.path))
+
+
+def _get_writable_path(database_url: str) -> Path | None:
+    """Get the file of a SQLite database that this URL can write to, if it has one."""
+    return _get_sqlite_path(database_url) or _get_writable_uri_path(database_url)
+
+
+def _get_journal_path(db_path: Path) -> Path:
+    """Get the journal, which SQLite keeps beside the real file and not beside a symlink to it."""
+    db_path = db_path.resolve()
+    return db_path.with_name(f"{db_path.name}-journal")
+
+
+def _refresh_nfs_cache(db_path: Path) -> None:
+    """
+    Make this node look again for a journal left by a killed writer
+
+    An NFS client can remember for about 30 seconds that a journal is absent or empty.
+    SQLite then skips recovery and builds on half-written data.
+    Taking a lock does not clear this, so a writer that shares a lock must call this after taking it.
+    """
+    db_path = db_path.resolve()
+    # Creating a file drops what the client remembers about the folder.
+    marker = db_path.with_name(f".{db_path.name}.{uuid4().hex}.refresh")
+    try:
+        marker.touch(exist_ok=False)
+        marker.unlink()
+    except OSError as error:
+        logger.warning(f"Could not check {db_path.parent} for an unfinished write: {error}")
+    # Opening the journal fetches its current size.
+    with suppress(FileNotFoundError):
+        _get_journal_path(db_path).open("rb").close()
 
 
 def _begin_read_only(connection: sqlalchemy.Connection) -> None:
@@ -574,30 +620,34 @@ class Database:
             run_migrations = False
 
         database_url = validate_database_url(database_url)
+        sqlite_path = _get_writable_path(database_url)
+        if not read_only and sqlite_path is not None:
+            _refresh_nfs_cache(sqlite_path)
 
         cv = CV.load(config.paths.dimensions_cv_resource)
         db = Database(database_url, connect_args=connect_args or None)
 
-        if read_only and db._engine.dialect.name == "postgresql":
-            sqlalchemy.event.listen(db._engine, "begin", _begin_read_only)
-        if run_migrations:
-            try:
+        try:
+            if read_only and db._engine.dialect.name == "postgresql":
+                sqlalchemy.event.listen(db._engine, "begin", _begin_read_only)
+            if run_migrations:
                 if config.db.migration_policy == "explicit":
                     db.require_current_schema(config)
                     if not skip_backup:
                         db._backup_before_write(config, needs_upgrade=False)
                 else:
                     db.migrate(config, skip_backup=skip_backup)
-            except Exception:
-                db.close()
-                raise
-        # Register the CV dimensions with the MetricValue model
-        # This will add new columns to the db if the CVs have changed
-        MetricValue.register_cv_dimensions(cv)
+            # Register the CV dimensions with the MetricValue model
+            # This will add new columns to the db if the CVs have changed
+            MetricValue.register_cv_dimensions(cv)
 
-        # Register the CV dimensions with the ExecutionOutput model
-        # This enables dimension-based filtering of outputs
-        ExecutionOutput.register_cv_dimensions(cv)
+            # Register the CV dimensions with the ExecutionOutput model
+            # This enables dimension-based filtering of outputs
+            ExecutionOutput.register_cv_dimensions(cv)
+        except BaseException:
+            # Includes Ctrl-C, because the caller may release its lock next
+            db.close()
+            raise
 
         return db
 

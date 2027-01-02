@@ -16,6 +16,7 @@ from climate_ref.database import (
     MigrationState,
     _create_backup,
     _get_sqlite_path,
+    _refresh_nfs_cache,
 )
 
 app = typer.Typer(help=__doc__)
@@ -172,6 +173,7 @@ def backup(ctx: typer.Context) -> None:
         console.print(f"[red]Database file not found: {db_path}[/red]")
         raise typer.Exit(1)
 
+    _refresh_nfs_cache(db_path)
     backup_path = _create_backup(db_path, config.db.max_backups)
     console.print(f"[green]Backup created at: {backup_path}[/green]")
 

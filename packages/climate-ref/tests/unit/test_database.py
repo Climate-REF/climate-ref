@@ -1,4 +1,6 @@
+import errno
 import fcntl
+import os
 import re
 import sqlite3
 import threading
@@ -21,7 +23,9 @@ from climate_ref.database import (
     ModelState,
     _create_backup,
     _get_sqlite_path,
+    _get_writable_uri_path,
     _make_readonly_sqlite_url,
+    _refresh_nfs_cache,
     _values_differ,
     redact_url,
     validate_database_url,
@@ -372,6 +376,124 @@ def test_backup_rotation_isolates_databases_and_identical_timestamps(tmp_path, m
     assert _read_sqlite(latest) == ["first"]
     assert not old_backup.exists()
     assert not new_backup.exists()
+
+
+class TestRefreshNfsCache:
+    """An NFS client can hide a killed writer's journal, so a writer looks again before SQLite does."""
+
+    def test_changes_the_folder_and_leaves_nothing_behind(self, tmp_path):
+        db_path = tmp_path / "ref.db"
+        db_path.touch()
+        os.utime(tmp_path, (0, 0))
+
+        _refresh_nfs_cache(db_path)
+
+        assert tmp_path.stat().st_mtime > 0
+        assert [p.name for p in tmp_path.iterdir()] == ["ref.db"]
+
+    def test_opens_a_leftover_journal(self, tmp_path, mocker):
+        journal = tmp_path / "ref.db-journal"
+        journal.touch()
+        opened = mocker.spy(Path, "open")
+
+        _refresh_nfs_cache(tmp_path / "ref.db")
+
+        assert journal in [call.args[0] for call in opened.call_args_list]
+        assert journal.exists()
+
+    def test_reports_a_journal_that_cannot_be_read(self, tmp_path, mocker):
+        mocker.patch.object(Path, "open", side_effect=OSError(errno.EIO, "Input/output error"))
+
+        with pytest.raises(OSError, match="Input/output error"):
+            _refresh_nfs_cache(tmp_path / "ref.db")
+
+    def test_follows_a_symlinked_database(self, tmp_path):
+        real, link = tmp_path / "real", tmp_path / "link"
+        real.mkdir()
+        link.mkdir()
+        (real / "ref.db").touch()
+        (link / "ref.db").symlink_to(real / "ref.db")
+        os.utime(real, (0, 0))
+
+        _refresh_nfs_cache(link / "ref.db")
+
+        assert real.stat().st_mtime > 0
+
+    @pytest.mark.parametrize("step", ["touch", "unlink"])
+    def test_carries_on_when_the_folder_refuses_the_marker(self, tmp_path, mocker, caplog, step):
+        (tmp_path / "ref.db-journal").touch()
+        mocker.patch.object(Path, step, side_effect=OSError(errno.ENOSPC, "No space left on device"))
+        opened = mocker.spy(Path, "open")
+
+        _refresh_nfs_cache(tmp_path / "ref.db")
+
+        assert "No space left on device" in caplog.text
+        assert tmp_path / "ref.db-journal" in [call.args[0] for call in opened.call_args_list]
+
+    def test_runs_before_a_writer_connects(self, config, mocker):
+        events = mocker.Mock()
+        events.attach_mock(mocker.patch("climate_ref.database._refresh_nfs_cache"), "refresh")
+        connect = mocker.patch(
+            "climate_ref.database.sqlalchemy.create_engine", wraps=sqlalchemy.create_engine
+        )
+        events.attach_mock(connect, "connect")
+
+        Database.from_config(config, run_migrations=False).close()
+
+        assert [call[0] for call in events.mock_calls[:2]] == ["refresh", "connect"]
+        assert events.refresh.call_args.args == (_get_sqlite_path(config.db.database_url),)
+
+    def test_runs_for_a_writable_uri(self, config, tmp_path, mocker):
+        refresh = mocker.patch("climate_ref.database._refresh_nfs_cache")
+        config.db.database_url = f"sqlite:///file:{tmp_path}/ref.db?mode=rwc&uri=true"
+
+        Database.from_config(config, run_migrations=False).close()
+
+        refresh.assert_called_once_with(tmp_path / "ref.db")
+
+    def test_skips_a_reader(self, config, db, mocker):
+        refresh = mocker.patch("climate_ref.database._refresh_nfs_cache")
+
+        Database.from_config(config, read_only=True).close()
+
+        refresh.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("url", "expected"),
+    [
+        ("sqlite:///file:/shared/ref.db?mode=rw&uri=true", Path("/shared/ref.db")),
+        ("sqlite:///file:///shared/ref.db?uri=true", Path("/shared/ref.db")),
+        ("sqlite:///file:/shared/run%25201/ref.db?uri=true", Path("/shared/run 1/ref.db")),
+        ("sqlite:///file:/shared/ref.db?mode=ro&uri=true", None),
+        ("sqlite:///file:/shared/ref.db?immutable=1&uri=true", None),
+        ("sqlite:///file:/shared/ref.db?immutable=0&uri=true", Path("/shared/ref.db")),
+        ("sqlite:///file:/shared/ref.db", None),
+        ("sqlite:///file:shared?mode=memory&cache=shared&uri=true", None),
+        ("sqlite:///file::memory:?uri=true", None),
+        ("sqlite:////shared/ref.db", None),
+        ("postgresql://localhost/ref", None),
+    ],
+)
+def test_get_writable_uri_path(url, expected):
+    assert _get_writable_uri_path(url) == expected
+
+
+@pytest.mark.parametrize(
+    ("target", "error"),
+    [
+        ("climate_ref.database.Database.migrate", KeyboardInterrupt),
+        ("climate_ref.database.ExecutionOutput.register_cv_dimensions", ValueError),
+    ],
+)
+def test_from_config_closes_the_database_when_interrupted(config, mocker, target, error):
+    mocker.patch(target, side_effect=error)
+    close = mocker.spy(Database, "close")
+
+    with pytest.raises(error):
+        Database.from_config(config)
+
+    close.assert_called_once()
 
 
 def test_concurrent_backups_respect_retention(tmp_path, mocker):

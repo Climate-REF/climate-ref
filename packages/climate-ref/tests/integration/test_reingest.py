@@ -167,16 +167,12 @@ class TestReingestAfterSolve:
 
         execution_count_before = db_seeded.session.query(Execution).count()
 
-        if db_seeded.session.in_transaction():
-            db_seeded.session.commit()
-
-        with db_seeded.session.begin():
-            ok = reingest_execution(
-                config=config,
-                database=db_seeded,
-                execution=execution,
-                provider_registry=provider_registry,
-            )
+        ok = reingest_execution(
+            config=config,
+            database=db_seeded,
+            execution=execution,
+            provider_registry=provider_registry,
+        )
         assert ok is True
 
         # A new execution should exist

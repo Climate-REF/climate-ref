@@ -5,10 +5,10 @@ View execution groups and their results
 import contextlib
 import datetime
 import pathlib
-import shutil
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
+from itertools import batched
 from typing import Annotated
 from urllib.parse import quote
 
@@ -21,6 +21,9 @@ from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
 from rich.tree import Tree
+from sqlalchemy import delete, select
+from sqlalchemy.exc import OperationalError
+from sqlalchemy.orm import Session, selectinload
 
 from climate_ref.cli import access as database
 from climate_ref.cli._utils import (
@@ -32,9 +35,10 @@ from climate_ref.cli._utils import (
     render_dataframe,
 )
 from climate_ref.config import Config
-from climate_ref.models import Execution, ExecutionGroup
+from climate_ref.models import Execution, ExecutionGroup, ExecutionOutput, MetricValue
 from climate_ref.models.execution import (
     ExecutionFailureReason,
+    ExecutionGroupSourceType,
     execution_datasets,
 )
 from climate_ref.query import select_group_counts, select_latest_execution
@@ -50,9 +54,11 @@ from climate_ref.results.executions import OutputView
 from climate_ref.results.resources import ResourceProfile
 from climate_ref.results.values import ValuesReader
 from climate_ref_core.logging import EXECUTION_LOG_FILENAME
-from climate_ref_core.paths import safe_path
 
 app = typer.Typer(help=__doc__)
+
+# Stays under the 999 bound parameters that SQLite allowed before 3.32
+_ID_BATCH_SIZE = 900
 
 
 @dataclass
@@ -287,7 +293,7 @@ def list_groups(  # noqa: PLR0913
 
 @app.command()
 @database.read_write
-def delete_groups(  # noqa: PLR0912, PLR0913
+def delete_groups(  # noqa: PLR0913
     ctx: typer.Context,
     diagnostic: _DIAGNOSTIC_ARG = None,
     provider: _PROVIDER_ARG = None,
@@ -377,12 +383,17 @@ def delete_groups(  # noqa: PLR0912, PLR0913
     logger.debug(f"Applying filters: {filters}")
 
     # Apply filters to query
-    all_filtered_results = Reader(ctx.obj.database).executions.group_rows(group_filter)
+    reader = Reader(ctx.obj.database).executions
+    all_filtered_results = reader.group_rows(group_filter)
 
     # Check if any results found
     if not all_filtered_results:
         emit_no_results_warning(filters, session.query(ExecutionGroup).count())
         return
+
+    # Read before the preview is shown, so that anything newer stops the deletion
+    group_ids = [eg.id for eg, _ in all_filtered_results]
+    states = [] if dry_run else _group_states(session, group_ids)
 
     # Convert to DataFrame for preview
     results_df = pd.DataFrame(
@@ -417,54 +428,83 @@ def delete_groups(  # noqa: PLR0912, PLR0913
             console.print("Deletion cancelled.")
             return
 
-    # Remove output directories if requested
-    if remove_outputs:
-        config = ctx.obj.config
-        for eg, _ in all_filtered_results:
-            for execution in eg.executions:
-                try:
-                    output_dir = safe_path(
-                        execution.output_fragment, base=config.paths.results, label="results"
-                    )
-                except ValueError:
-                    logger.error(f"Skipping unsafe output fragment: {execution.output_fragment!r}")
-                    continue
-
-                if output_dir.exists():
-                    try:
-                        logger.warning(f"Removing output directory: {output_dir}")
-                        shutil.rmtree(output_dir)
-                    except Exception as e:
-                        logger.error(f"Failed to remove {output_dir}: {e}")
-
-    # Delete execution groups and all related records
-    # TODO: Add cascade delete to FK relationships and simplify this code
-    with session.begin_nested() if session.in_transaction() else session.begin():
-        for eg, _ in all_filtered_results:
-            for execution in eg.executions:
-                # Delete MetricValues first
-                for metric_value in execution.values:
-                    session.delete(metric_value)
-
-                # Delete ExecutionOutputs
-                for output in execution.outputs:
-                    session.delete(output)
-
-                # Delete many-to-many associations with datasets
-                session.execute(
-                    execution_datasets.delete().where(execution_datasets.c.execution_id == execution.id)
-                )
-
-                # Now delete the execution
-                session.delete(execution)
-
-            # Finally delete the execution group
-            session.delete(eg)
+    output_fragments: list[str] = []
+    try:
+        with ctx.obj.database.write_transaction():
+            unchanged = _group_states(session, group_ids, lock=True) == states
+            still_match = set(all_filtered_results) <= set(reader.group_rows(group_filter))
+            if not (unchanged and still_match):
+                console.print("[red]The matching groups changed. Nothing was deleted, so run this again.")
+                raise typer.Exit(code=1)
+            for eg, _ in all_filtered_results:
+                output_fragments.extend(execution.output_fragment for execution in eg.executions)
+                _delete_group(session, eg)
+    except OperationalError as exc:
+        outcome = "Nothing was deleted, so run this again."
+        if exc.connection_invalidated:
+            # PostgreSQL may have saved the commit before the connection was lost
+            outcome = "The groups may have been deleted, so list them to check."
+            if remove_outputs:
+                logger.warning(f"Kept the output directories of these groups: {', '.join(output_fragments)}")
+        console.print(f"[red]Deletion failed ({exc.orig}). {outcome}")
+        raise typer.Exit(code=1) from exc
+    console.print(f"[green]Successfully deleted {count} execution group(s).")
 
     if remove_outputs:
-        console.print(f"[green]Successfully deleted {count} execution group(s) and their output directories.")
+        _remove_outputs(ctx, output_fragments)
+
+
+def _group_states(session: Session, group_ids: list[int], *, lock: bool = False) -> list[tuple[object, ...]]:
+    """
+    List what identifies each group and its executions, whether it is dirty and whether they succeeded
+
+    The ids alone do not identify them, because SQLite reuses ids.
+    With `lock`, no other process can change them until the transaction ends.
+    SQLite has no row locks, so there the transaction itself has to do this.
+    This does not wait for a PostgreSQL row that is in use, because that could deadlock with a worker.
+    """
+    states: list[tuple[object, ...]] = []
+    for ids in batched(group_ids, _ID_BATCH_SIZE):
+        groups = select(ExecutionGroup).where(ExecutionGroup.id.in_(ids)).order_by(ExecutionGroup.id)
+        executions = select(Execution).where(Execution.execution_group_id.in_(ids)).order_by(Execution.id)
+        if lock:
+            groups = groups.with_for_update(nowait=True)
+            executions = executions.with_for_update(nowait=True)
+        states += [
+            (group.id, group.diagnostic_id, group.diagnostic_version, group.key, group.dirty)
+            for group in session.scalars(groups)
+        ]
+        states += [
+            (ex.id, ex.created_at, ex.execution_group_id, ex.dataset_hash, ex.successful)
+            for ex in session.scalars(executions)
+        ]
+    return states
+
+
+def _remove_outputs(ctx: typer.Context, output_fragments: list[str]) -> None:
+    """Remove the output directories of deleted executions."""
+    from climate_ref.executor.fragment import remove_unused_directories
+
+    kept = remove_unused_directories(ctx.obj.database, output_fragments, ctx.obj.config.paths.results)
+    if kept:
+        ctx.obj.console.print(f"[red]Could not remove {len(kept)} of their output directories. See the log.")
     else:
-        console.print(f"[green]Successfully deleted {count} execution group(s).")
+        ctx.obj.console.print("[green]Removed their output directories.")
+
+
+def _delete_group(session: Session, group: ExecutionGroup) -> None:
+    """Delete an execution group and all related records, without committing."""
+    # TODO: Add cascade delete to FK relationships and simplify this code
+    executions = select(Execution.id).where(Execution.execution_group_id == group.id)
+    for statement in (
+        delete(MetricValue).where(MetricValue.execution_id.in_(executions)),
+        delete(ExecutionOutput).where(ExecutionOutput.execution_id.in_(executions)),
+        delete(execution_datasets).where(execution_datasets.c.execution_id.in_(executions)),
+        delete(Execution).where(Execution.execution_group_id == group.id),
+        delete(ExecutionGroupSourceType).where(ExecutionGroupSourceType.execution_group_id == group.id),
+        delete(ExecutionGroup).where(ExecutionGroup.id == group.id),
+    ):
+        session.execute(statement)
 
 
 def walk_directory(directory: pathlib.Path, tree: Tree) -> None:
@@ -912,7 +952,11 @@ def fail_running(
     console = ctx.obj.console
 
     # Query for running executions (successful IS NULL)
-    query = session.query(Execution).filter(Execution.successful.is_(None))
+    query = (
+        session.query(Execution)
+        .filter(Execution.successful.is_(None))
+        .options(selectinload(Execution.execution_group).selectinload(ExecutionGroup.diagnostic))
+    )
 
     # Apply age threshold
     if older_than is not None:
@@ -945,7 +989,14 @@ def fail_running(
             console.print("Cancelled.")
             return
 
-    with session.begin_nested() if session.in_transaction() else session.begin():
+    previewed = [execution.id for execution in running_executions]
+    with ctx.obj.database.write_transaction():
+        # An execution can finish after the preview
+        running_executions = [
+            execution
+            for ids in batched(previewed, _ID_BATCH_SIZE)
+            for execution in query.filter(Execution.id.in_(ids)).with_for_update(of=Execution)
+        ]
         for execution in running_executions:
             execution.mark_failed(ExecutionFailureReason.Cancelled)
             execution.execution_group.dirty = True
@@ -1337,22 +1388,16 @@ def reingest(  # noqa: PLR0913
             console.print("Reingest cancelled.")
             return
 
-    # Ensure any autobegun transaction from the preview queries is closed
-    # so each reingest runs in its own top-level transaction (not a savepoint).
-    if db.session.in_transaction():
-        db.session.commit()
-
     # Process each execution in a separate transaction
     success_count = 0
     skip_count = 0
     for eg, ex in results:
-        with db.session.begin():
-            ok = reingest_execution(
-                config=config,
-                database=db,
-                execution=ex,
-                provider_registry=provider_registry,
-            )
+        ok = reingest_execution(
+            config=config,
+            database=db,
+            execution=ex,
+            provider_registry=provider_registry,
+        )
 
         if ok:
             success_count += 1

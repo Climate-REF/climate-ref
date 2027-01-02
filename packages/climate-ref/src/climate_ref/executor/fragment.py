@@ -1,20 +1,27 @@
 """
-Helpers for allocating non-colliding output fragment paths.
+Helpers for allocating non-colliding output fragment paths, and removing them again.
 """
 
 import datetime
 import hashlib
 import re
+import shutil
 from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING
+from uuid import uuid4
 
+from loguru import logger
+from sqlalchemy import select
+from sqlalchemy.exc import OperationalError
+
+from climate_ref.models.execution import Execution
 from climate_ref_core.paths import safe_path
 
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session
 
-    from climate_ref.models.execution import Execution
+    from climate_ref.database import Database
 
 _TOKEN_RE = re.compile(r"[^A-Za-z0-9_-]+")
 _DEFAULT_TOKEN_LIMIT = 64
@@ -187,7 +194,7 @@ def compute_group_short(
 
 def assign_execution_fragment(  # noqa: PLR0913
     session: "Session",
-    execution: "Execution",
+    execution: Execution,
     *,
     provider_slug: str,
     diagnostic_slug: str,
@@ -207,3 +214,74 @@ def assign_execution_fragment(  # noqa: PLR0913
     execution.output_fragment = fragment
     session.flush()
     return fragment
+
+
+def remove_directories(directories: Iterable[Path]) -> list[Path]:
+    """Remove directories, and return those that could not be removed, which are also logged."""
+    kept = []
+    for directory in directories:
+        try:
+            shutil.rmtree(directory)
+        except OSError as exc:
+            logger.error(f"Could not remove {directory}: {exc}")
+            kept.append(directory)
+    return kept
+
+
+def remove_unused_directories(
+    database: "Database", fragments: Iterable[str], results_dir: Path
+) -> list[Path]:
+    """
+    Remove output directories whose execution is not in the database
+
+    SQLite gives a new execution the id of a deleted one, and so the same directory.
+    The directories are renamed first, while no execution can be added, so only old files are removed.
+
+    Parameters
+    ----------
+    database
+        The database to look for executions in.
+        Changes on its session that are not committed yet are discarded.
+    fragments
+        The output fragments of the directories. Any that lead outside ``results_dir`` are logged and skipped.
+    results_dir
+        The folder that holds the directories
+
+    Returns
+    -------
+    :
+        The directories that were kept, which are also logged
+    """
+    directories: dict[Path, str] = {}
+    for fragment in fragments:
+        try:
+            directories[safe_path(fragment, base=results_dir, label="results")] = fragment
+        except ValueError:
+            logger.error(f"Skipping unsafe output fragment: {fragment!r}")
+    if not directories:
+        return []
+
+    renamed: list[Path] = []
+    kept: list[Path] = []
+    try:
+        with database.write_transaction() as session:
+            in_use = set(session.scalars(select(Execution.output_fragment)))
+            for directory, fragment in directories.items():
+                if fragment in in_use:
+                    logger.error(f"Could not remove {directory}: another execution uses it now")
+                    kept.append(directory)
+                    continue
+                try:
+                    renamed.append(
+                        directory.rename(directory.with_name(f"{directory.name}.{uuid4().hex}.deleted"))
+                    )
+                except FileNotFoundError:
+                    continue
+                except OSError as exc:
+                    logger.error(f"Could not remove {directory}: {exc}")
+                    kept.append(directory)
+    except OperationalError as exc:
+        logger.error(f"Could not remove {', '.join(map(str, directories))}: {exc.orig}")
+        return list(directories)
+
+    return kept + remove_directories(renamed)

@@ -15,9 +15,9 @@ class TestScalarMetricValue:
             None,
         ),
     )
-    def test_build(self, db_seeded, attributes):
+    def test_build(self, db_seeded, add_execution, attributes):
         item_orig = ScalarMetricValue.build(
-            execution_id=1,
+            execution_id=add_execution(db_seeded),
             value=1.0,
             attributes=attributes,
             dimensions={"source_id": "test"},
@@ -72,11 +72,12 @@ class TestScalarMetricValue:
 
 
 class TestSeriesMetricValue:
-    def test_build_with_matching_lengths(self, db_seeded):
+    def test_build_with_matching_lengths(self, db_seeded, add_execution):
         """Test that building a SeriesMetricValue with matching lengths works"""
+        execution_id = add_execution(db_seeded)
         axis = SeriesIndex.get_or_create(db_seeded.session, "time", [0, 1, 2])
         item = SeriesMetricValue.build(
-            execution_id=1,
+            execution_id=execution_id,
             values=[1.0, 2.0, 3.0],
             index_axis=axis,
             dimensions={"source_id": "test"},
@@ -104,11 +105,12 @@ class TestSeriesMetricValue:
                 attributes=None,
             )
 
-    def test_update_with_mismatched_lengths(self, db_seeded):
+    def test_update_with_mismatched_lengths(self, db_seeded, add_execution):
         """Test that updating a SeriesMetricValue with mismatched lengths raises an error"""
+        execution_id = add_execution(db_seeded)
         axis = SeriesIndex.get_or_create(db_seeded.session, "time", [0, 1])
         item = SeriesMetricValue.build(
-            execution_id=1,
+            execution_id=execution_id,
             values=[1.0, 2.0],
             index_axis=axis,
             dimensions={"source_id": "test"},

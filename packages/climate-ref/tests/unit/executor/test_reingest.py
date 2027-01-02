@@ -2,12 +2,15 @@
 
 import json
 import pathlib
+import sqlite3
+from functools import partial
 
 import pytest
 import yaml
 from climate_ref_esmvaltool import provider as esmvaltool_provider
 from climate_ref_pmp import provider as pmp_provider
 from sqlalchemy import event
+from sqlalchemy.exc import OperationalError
 
 from climate_ref.executor.reingest import (
     _extract_dataset_attributes,
@@ -33,6 +36,8 @@ from climate_ref_core.metric_values import SeriesMetricValue as TSeries
 from climate_ref_core.pycmec.controlled_vocabulary import CV
 from climate_ref_core.pycmec.metric import CMECMetric
 from climate_ref_core.pycmec.output import CMECOutput
+
+_LOCKED = OperationalError("COMMIT", {}, sqlite3.OperationalError("database is locked"))
 
 SAMPLE_SERIES = [
     TSeries(
@@ -520,7 +525,6 @@ class TestReingestExecution:
             execution=reingest_execution_obj,
             provider_registry=mock_provider_registry,
         )
-        reingest_db.session.commit()
         assert ok is True
 
         spy.assert_called_once()
@@ -580,7 +584,6 @@ class TestReingestExecution:
             execution=reingest_execution_obj,
             provider_registry=mock_provider_registry,
         )
-        reingest_db.session.commit()
         assert ok is True
 
         new_scratch = spy.call_args[0][0].output_directory
@@ -624,7 +627,6 @@ class TestReingestExecution:
             execution=reingest_execution_obj,
             provider_registry=mock_provider_registry,
         )
-        reingest_db.session.commit()
         assert ok is True
         assert reingest_db.session.query(Execution).count() == original_count + 1
 
@@ -632,6 +634,105 @@ class TestReingestExecution:
         original = reingest_db.session.get(Execution, original_id)
         assert original is not None
         assert original.successful is True
+
+    @pytest.fixture
+    def reingest(
+        self,
+        config,
+        reingest_db,
+        reingest_execution_obj,
+        mock_provider_registry,
+        scratch_dir_with_results,
+        mock_result_factory,
+        mocker,
+    ):
+        _patch_build_result(mocker, mock_provider_registry, mock_result_factory(scratch_dir_with_results))
+        return partial(
+            reingest_execution,
+            config=config,
+            database=reingest_db,
+            execution=reingest_execution_obj,
+            provider_registry=mock_provider_registry,
+        )
+
+    @pytest.fixture
+    def new_logs(self, config, scratch_dir_with_results):
+        """List the logs that a reingest wrote."""
+
+        def find():
+            roots = (config.paths.scratch, config.paths.results)
+            logs = [log for root in roots for log in root.rglob("out.log")]
+            return [log for log in logs if log.parent != scratch_dir_with_results]
+
+        return find
+
+    @pytest.mark.filterwarnings("ignore:Unknown dimension values.*:UserWarning")
+    def test_removes_its_files_if_the_commit_fails(self, reingest_db, reingest, new_logs, mocker):
+        commit = mocker.patch.object(reingest_db.session, "commit", side_effect=_LOCKED)
+
+        with pytest.raises(OperationalError):
+            reingest()
+        assert reingest_db.session.query(Execution).count() == 1
+        assert not new_logs()
+
+        mocker.stop(commit)
+        assert reingest() is True
+
+    @pytest.mark.filterwarnings("ignore:Unknown dimension values.*:UserWarning")
+    def test_removes_its_files_if_it_is_interrupted(self, reingest_db, reingest, new_logs, mocker):
+        handle = mocker.patch(
+            "climate_ref.executor.reingest.handle_execution_result", side_effect=KeyboardInterrupt
+        )
+
+        with pytest.raises(KeyboardInterrupt):
+            reingest()
+        assert not new_logs()
+
+        mocker.stop(handle)
+        assert reingest() is True
+
+    @pytest.mark.filterwarnings("ignore:Unknown dimension values.*:UserWarning")
+    def test_rolls_back_if_its_files_cannot_be_removed(self, reingest_db, reingest, new_logs, mocker):
+        mocker.patch.object(reingest_db.session, "commit", side_effect=_LOCKED)
+        mocker.patch("climate_ref.executor.reingest.shutil.rmtree", side_effect=PermissionError)
+
+        with pytest.raises(OperationalError):
+            reingest()
+        assert not reingest_db.session.in_transaction()
+        assert len(new_logs()) == 2
+
+    @pytest.mark.filterwarnings("ignore:Unknown dimension values.*:UserWarning")
+    @pytest.mark.parametrize(
+        "error",
+        [
+            OperationalError("COMMIT", {}, Exception("connection lost"), connection_invalidated=True),
+            KeyboardInterrupt(),
+        ],
+        ids=["connection lost", "interrupted"],
+    )
+    def test_keeps_its_files_if_the_commit_may_be_saved(self, reingest_db, reingest, new_logs, mocker, error):
+        mocker.patch.object(reingest_db.session, "commit", side_effect=error)
+
+        with pytest.raises(type(error)):
+            reingest()
+        assert len(new_logs()) == 2
+
+    @pytest.mark.filterwarnings("ignore:Unknown dimension values.*:UserWarning")
+    def test_shares_no_directory_with_an_execution_that_had_its_id(
+        self, reingest_db, reingest, new_logs, mocker
+    ):
+        """SQLite reuses the id if a commit is interrupted, which leaves the files behind."""
+        commit = mocker.patch.object(reingest_db.session, "commit", side_effect=KeyboardInterrupt)
+        with pytest.raises(KeyboardInterrupt):
+            reingest()
+        reingest_db.session.rollback()
+        mocker.stop(commit)
+        abandoned = new_logs()
+
+        assert reingest() is True
+        new = [log for log in new_logs() if log not in abandoned]
+        assert len(abandoned) == len(new) == 2
+        assert {log.parent.name.split("_")[0] for log in abandoned + new} == {"2"}
 
     @pytest.mark.filterwarnings("ignore:Unknown dimension values.*:UserWarning")
     def test_twice_creates_distinct_fragments(
@@ -646,7 +747,7 @@ class TestReingestExecution:
     ):
         """
         Running reingest twice should create distinct output fragments whose
-        final segment is the new ``Execution.id`` (no timestamp suffix).
+        final segment is the new ``Execution.id`` and a timestamp.
         """
         mock_result = mock_result_factory(scratch_dir_with_results)
         _patch_build_result(mocker, mock_provider_registry, mock_result)
@@ -657,7 +758,6 @@ class TestReingestExecution:
             execution=reingest_execution_obj,
             provider_registry=mock_provider_registry,
         )
-        reingest_db.session.commit()
         assert ok1 is True
 
         reingest_db.session.refresh(reingest_execution_obj)
@@ -667,7 +767,6 @@ class TestReingestExecution:
             execution=reingest_execution_obj,
             provider_registry=mock_provider_registry,
         )
-        reingest_db.session.commit()
         assert ok2 is True
 
         all_executions = reingest_db.session.query(Execution).order_by(Execution.id.asc()).all()
@@ -675,10 +774,9 @@ class TestReingestExecution:
         fragments = [e.output_fragment for e in all_executions]
         assert len(set(fragments)) == 3, f"Expected unique fragments, got: {fragments}"
 
-        # The two new (reingested) executions must end with their own ``Execution.id``;
-        # there is no longer a timestamp suffix.
+        # A solve uses the ``Execution.id`` alone, so the two never share a directory.
         for execution in all_executions[1:]:
-            assert execution.output_fragment.split("/")[-1] == str(execution.id)
+            assert execution.output_fragment.split("/")[-1].startswith(f"{execution.id}_")
 
     @pytest.mark.filterwarnings("ignore:Unknown dimension values.*:UserWarning")
     def test_copies_results_to_new_directory(
@@ -701,7 +799,6 @@ class TestReingestExecution:
             execution=reingest_execution_obj,
             provider_registry=mock_provider_registry,
         )
-        reingest_db.session.commit()
         assert ok is True
 
         new_execution = (
@@ -739,7 +836,6 @@ class TestReingestExecution:
             execution=reingest_execution_obj,
             provider_registry=mock_provider_registry,
         )
-        reingest_db.session.commit()
         assert ok is True
 
         new_execution = (
@@ -778,7 +874,6 @@ class TestReingestExecution:
             execution=reingest_execution_obj,
             provider_registry=mock_provider_registry,
         )
-        reingest_db.session.commit()
         reingest_db.session.refresh(eg)
         assert eg.dirty is True
 
@@ -818,7 +913,6 @@ class TestReingestExecution:
             execution=execution,
             provider_registry=mock_provider_registry,
         )
-        reingest_db.session.commit()
         assert ok is True
 
         preserved_count = (
@@ -849,7 +943,6 @@ class TestReingestExecution:
             execution=reingest_execution_obj,
             provider_registry=mock_provider_registry,
         )
-        reingest_db.session.commit()
         assert ok is True
 
         new_execution = (
@@ -914,7 +1007,6 @@ class TestReingestExecution:
             execution=execution,
             provider_registry=mock_provider_registry,
         )
-        reingest_db.session.commit()
         assert ok is True
 
         new_execution = reingest_db.session.query(Execution).filter(Execution.id != execution.id).one()
@@ -948,7 +1040,6 @@ class TestReingestExecution:
             execution=reingest_execution_obj,
             provider_registry=mock_provider_registry,
         )
-        reingest_db.session.commit()
         assert ok is True
 
         new_execution = (
@@ -993,7 +1084,7 @@ class TestReingestExecution:
         assert new_count == original_count
 
         # Fragments are 4 levels deep: provider/diag/group_short/execution_id.
-        # _remove_dir removes the leaf (execution_id) dir, but may orphan empty parent dirs.
+        # Cleanup removes the leaf (execution_id) dir, but may orphan empty parent dirs.
         # Check that no non-empty leaf dirs exist in the results root beyond known execution fragments.
         existing_fragments = {ex.output_fragment for ex in reingest_db.session.query(Execution).all()}
         leaked_leaves = []
@@ -1211,7 +1302,6 @@ class TestReingestExecution:
             execution=execution,
             provider_registry=mock_provider_registry,
         )
-        reingest_db.session.commit()
         assert ok is True
 
         new_execution = reingest_db.session.query(Execution).filter(Execution.id != execution.id).one()

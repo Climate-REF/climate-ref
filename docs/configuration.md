@@ -88,6 +88,14 @@ These settings do not apply to PostgreSQL.
 
 See [Database access by command](database-access.md) for each command’s connection mode and backup behaviour.
 
+## Waiting for a locked SQLite database
+
+A command waits up to 300 seconds for other commands to release a SQLite database,
+then fails with `database is locked`.
+Set `REF_SQLITE_LOCK_TIMEOUT` to change the limit, in seconds.
+
+Ctrl-C has no effect during the wait, but `Ctrl-\` stops the command straight away.
+
 ## Managing configuration from the CLI
 
 Use `ref config init` to create a supported starter `ref.toml` in `REF_CONFIGURATION`.

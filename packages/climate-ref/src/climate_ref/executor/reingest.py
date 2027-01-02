@@ -18,12 +18,15 @@ from typing import TYPE_CHECKING, Any
 
 import pandas as pd
 from loguru import logger
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import object_session, selectinload, with_polymorphic
 
 from climate_ref.datasets import get_slug_column
 from climate_ref.executor.fragment import (
     PLACEHOLDER_FRAGMENT,
+    allocate_output_fragment,
     assign_execution_fragment,
+    remove_directories,
 )
 from climate_ref.executor.result_handling import handle_execution_result
 from climate_ref.models.dataset import Dataset
@@ -47,16 +50,6 @@ if TYPE_CHECKING:
     from climate_ref.database import Database
     from climate_ref.provider_registry import ProviderRegistry
     from climate_ref_core.diagnostics import Diagnostic
-
-
-class _ReingestSavepointAbort(Exception):
-    """Internal sentinel used to roll back the savepoint on a soft-fail path."""
-
-
-def _remove_dir(path: "Path | None") -> None:
-    """Remove a directory if it exists, ignoring missing paths."""
-    if path is not None and path.exists():
-        shutil.rmtree(path)
 
 
 def reconstruct_execution_definition(
@@ -231,6 +224,8 @@ def reingest_execution(
     copies results to the new location, and ingests metrics into the database.
 
     The original execution is left untouched.
+    This commits the session, and raises if that fails.
+    The new files are removed again, unless the new record may have been saved.
 
     Parameters
     ----------
@@ -253,6 +248,7 @@ def reingest_execution(
         return False
     diagnostic, scratch_dir = resolved
 
+    old_id = execution.id
     execution_group = execution.execution_group
     provider_slug = execution_group.diagnostic.provider.slug
     diagnostic_slug = execution_group.diagnostic.slug
@@ -263,97 +259,101 @@ def reingest_execution(
         source_key: [tuple(pair) for pair in pairs] for source_key, pairs in execution_group.selectors.items()
     }
 
-    new_fragment: str | None = None
-    new_scratch_dir: Path | None = None
-    new_results_dir: Path | None = None
-    new_execution: Execution | None = None
-
+    created: list[Path] = []
+    discard = True
     try:
-        try:
-            with database.session.begin_nested():
-                new_execution = Execution(
-                    execution_group=execution_group,
-                    dataset_hash=execution.dataset_hash,
-                    output_fragment=PLACEHOLDER_FRAGMENT,
-                    provider_version=diagnostic.provider.version,
-                )
-                database.session.add(new_execution)
+        new_execution = Execution(
+            execution_group=execution_group,
+            dataset_hash=execution.dataset_hash,
+            output_fragment=PLACEHOLDER_FRAGMENT,
+            provider_version=diagnostic.provider.version,
+        )
+        database.session.add(new_execution)
 
-                new_fragment = assign_execution_fragment(
-                    database.session,
-                    new_execution,
-                    provider_slug=provider_slug,
-                    diagnostic_slug=diagnostic_slug,
-                    selectors=selectors,
-                    group_id=execution_group.id,
-                )
+        base_fragment = assign_execution_fragment(
+            database.session,
+            new_execution,
+            provider_slug=provider_slug,
+            diagnostic_slug=diagnostic_slug,
+            selectors=selectors,
+            group_id=execution_group.id,
+        )
+        # SQLite reuses the id of a failed reingest, so the id alone could name another execution's directory
+        new_execution.output_fragment = new_fragment = allocate_output_fragment(
+            base_fragment, config.paths.results
+        )
 
-                new_scratch_dir = config.paths.scratch / new_fragment
-                new_results_dir = config.paths.results / new_fragment
-                new_scratch_dir.parent.mkdir(parents=True, exist_ok=True)
-                # Symlinks point at input data (e.g. ESMValTool's climate_data), which is not copied
-                shutil.copytree(scratch_dir, new_scratch_dir, symlinks=True)
-                # Re-point any absolute paths embedded in the copied artifacts
-                # (e.g. ESMValTool's diagnostic_provenance.yml) from the original
-                # scratch directory to the new one so build_execution_result can
-                # resolve them within the new output directory.
-                rewrite_tree(
-                    new_scratch_dir,
-                    {str(scratch_dir): str(new_scratch_dir)},
-                    SANITISED_FILE_GLOBS,
-                )
+        new_id = new_execution.id
+        new_scratch_dir = config.paths.scratch / new_fragment
+        for path in (new_scratch_dir, config.paths.results / new_fragment):
+            path.mkdir(parents=True)
+            created.append(path)
+        # Symlinks point at input data (e.g. ESMValTool's climate_data), which is not copied
+        shutil.copytree(scratch_dir, new_scratch_dir, symlinks=True, dirs_exist_ok=True)
+        # Re-point any absolute paths embedded in the copied artifacts
+        # (e.g. ESMValTool's diagnostic_provenance.yml) from the original
+        # scratch directory to the new one so build_execution_result can
+        # resolve them within the new output directory.
+        rewrite_tree(
+            new_scratch_dir,
+            {str(scratch_dir): str(new_scratch_dir)},
+            SANITISED_FILE_GLOBS,
+        )
 
-                definition = reconstruct_execution_definition(
-                    config, execution, diagnostic, output_fragment=new_fragment
-                )
+        definition = reconstruct_execution_definition(
+            config, execution, diagnostic, output_fragment=new_fragment
+        )
 
-                result = diagnostic.build_execution_result(definition)
+        result = diagnostic.build_execution_result(definition)
 
-                if not result.successful or result.metric_bundle_filename is None:
-                    logger.warning(
-                        f"build_execution_result returned unsuccessful result "
-                        f"for execution {execution.id}. Skipping."
-                    )
-                    raise _ReingestSavepointAbort
-
-                # Copy dataset links from the original execution
-                link_rows = [
-                    {"execution_id": new_execution.id, "dataset_id": dataset.id}
-                    for dataset in execution.datasets
-                ]
-                if link_rows:
-                    database.session.execute(execution_datasets.insert(), link_rows)
-
-                # Ingest within the SAME savepoint so that a failure rolls the new Execution row
-                # (and its dataset links) back together with the partial ingest.
-                handle_execution_result(
-                    config,
-                    database,
-                    new_execution,
-                    result,
-                    update_dirty=False,
-                )
-
-                # handle_execution_result catches ingestion errors internally
-                # Treat a non-successful outcome as a failed reingest.
-                if new_execution.successful is not True:
-                    logger.warning(
-                        f"Reingest of execution {execution.id} failed during result ingestion; "
-                        f"rolling back the new execution."
-                    )
-                    raise _ReingestSavepointAbort
-        except _ReingestSavepointAbort:
-            _remove_dir(new_scratch_dir)
-            _remove_dir(new_results_dir)
+        if not result.successful or result.metric_bundle_filename is None:
+            logger.warning(
+                f"build_execution_result returned unsuccessful result for execution {execution.id}. Skipping."
+            )
             return False
 
-    except Exception:
-        logger.exception(f"Ingestion failed for execution {execution.id}. Rolling back changes.")
-        _remove_dir(new_scratch_dir)
-        _remove_dir(new_results_dir)
-        return False
+        # Copy dataset links from the original execution
+        link_rows = [
+            {"execution_id": new_execution.id, "dataset_id": dataset.id} for dataset in execution.datasets
+        ]
+        if link_rows:
+            database.session.execute(execution_datasets.insert(), link_rows)
 
-    logger.info(f"Successfully reingested execution {execution.id} -> new execution {new_execution.id}")
+        # Ingest within the same transaction, so that a failure also undoes the new Execution row
+        # and its dataset links.
+        handle_execution_result(
+            config,
+            database,
+            new_execution,
+            result,
+            update_dirty=False,
+        )
+
+        # handle_execution_result catches ingestion errors internally
+        # Treat a non-successful outcome as a failed reingest.
+        if new_execution.successful is not True:
+            logger.warning(
+                f"Reingest of execution {execution.id} failed during result ingestion; "
+                f"rolling back the new execution."
+            )
+            return False
+    except Exception:
+        logger.exception(f"Ingestion failed for execution {old_id}. Rolling back changes.")
+        return False
+    else:
+        # Files are kept unless the commit certainly failed, so not after Ctrl-C or a lost connection
+        discard = False
+        try:
+            database.session.commit()
+        except DBAPIError as exc:
+            discard = not exc.connection_invalidated
+            raise
+    finally:
+        if discard:
+            database.session.rollback()
+            remove_directories(created)
+
+    logger.info(f"Successfully reingested execution {old_id} -> new execution {new_id}")
     return True
 
 

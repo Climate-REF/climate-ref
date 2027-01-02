@@ -1,6 +1,9 @@
 import datetime
 import json
 import pathlib
+import sqlite3
+import threading
+from contextlib import closing, contextmanager
 from typing import ClassVar
 from unittest.mock import patch
 
@@ -8,8 +11,15 @@ import pytest
 from climate_ref_esmvaltool import provider as esmvaltool_provider
 from climate_ref_pmp import provider as pmp_provider
 from rich.console import Console
+from sqlalchemy import select, text
+from sqlalchemy.exc import OperationalError
 
-from climate_ref.cli.executions import _outputs_panel, _results_directory_panel
+from climate_ref.cli.executions import (
+    _delete_group,
+    _outputs_panel,
+    _results_directory_panel,
+)
+from climate_ref.database import Database, _get_sqlite_path
 from climate_ref.models import Execution, ExecutionGroup
 from climate_ref.models.dataset import CMIP6Dataset
 from climate_ref.models.diagnostic import Diagnostic
@@ -434,6 +444,155 @@ class TestDeleteGroups:
 
         assert session.query(ExecutionGroup).filter_by(key="key1").count() == remaining
 
+    @pytest.mark.parametrize("rerun", [False, True], ids=["newest execution", "older execution"])
+    def test_delete_groups_stops_if_a_result_arrives_during_the_prompt(
+        self, db_with_groups, invoke_cli, rerun
+    ):
+        session = db_with_groups.session
+        initial_count = session.query(ExecutionGroup).count()
+        group = session.query(ExecutionGroup).filter_by(key="key1").one()
+        running = Execution(execution_group=group, output_fragment="late", dataset_hash="late")
+        session.add(running)
+        if rerun:
+            session.flush()
+            session.add(Execution(execution_group=group, output_fragment="rerun", dataset_hash="rerun"))
+        session.commit()
+
+        def finish_then_confirm(*_args):
+            running.successful = True
+            session.commit()
+            return True
+
+        with patch("climate_ref.cli.executions.typer.confirm", side_effect=finish_then_confirm):
+            result = invoke_cli(["executions", "delete-groups", "--diagnostic", "enso"], expected_exit_code=1)
+
+        assert "Nothing was deleted" in result.stdout
+        assert session.query(ExecutionGroup).count() == initial_count
+
+    @pytest.mark.parametrize(
+        "change",
+        [
+            _delete_group,
+            # SQLite can give a different group the same id, within the same second
+            lambda _session, group: setattr(group, "key", "replacement"),
+            # Groups of a superseded version are only deleted when asked for
+            lambda _session, group: setattr(group.diagnostic, "promoted_version", 99),
+        ],
+        ids=["deleted", "replaced", "superseded"],
+    )
+    def test_delete_groups_stops_if_a_group_changes_during_the_prompt(
+        self, db_with_groups, invoke_cli, change
+    ):
+        session = db_with_groups.session
+        keys = select(ExecutionGroup.key)
+        left = []
+
+        def change_then_confirm(*_args):
+            change(session, session.query(ExecutionGroup).filter_by(key="key1").one())
+            session.commit()
+            left.extend(session.scalars(keys))
+            return True
+
+        with patch("climate_ref.cli.executions.typer.confirm", side_effect=change_then_confirm):
+            result = invoke_cli(["executions", "delete-groups", "--diagnostic", "enso"], expected_exit_code=1)
+
+        assert "Nothing was deleted" in result.stdout
+        assert session.scalars(keys).all() == left
+
+    def test_delete_groups_stops_if_a_result_arrives_while_the_preview_is_shown(
+        self, db_with_groups, invoke_cli
+    ):
+        session = db_with_groups.session
+        initial_count = session.query(ExecutionGroup).count()
+
+        def finish_then_print(*_args, **_kwargs):
+            group = session.query(ExecutionGroup).filter_by(key="key1").one()
+            session.add(
+                Execution(execution_group=group, output_fragment="late", dataset_hash="late", successful=True)
+            )
+            session.commit()
+
+        with patch("climate_ref.cli.executions.pretty_print_df", side_effect=finish_then_print):
+            result = invoke_cli(
+                ["executions", "delete-groups", "--diagnostic", "enso", "--force"], expected_exit_code=1
+            )
+
+        assert "Nothing was deleted" in result.stdout
+        assert session.query(ExecutionGroup).count() == initial_count
+
+    def test_delete_groups_holds_off_results_while_it_deletes(self, db_with_groups, invoke_cli):
+        path = _get_sqlite_path(db_with_groups.url)
+
+        def save_a_result_then_delete(session, group):
+            with closing(sqlite3.connect(path, timeout=0)) as worker:
+                with pytest.raises(sqlite3.OperationalError, match="locked"):
+                    worker.execute("UPDATE execution SET successful = 1")
+            _delete_group(session, group)
+
+        with patch("climate_ref.cli.executions._delete_group", side_effect=save_a_result_then_delete) as spy:
+            invoke_cli(["executions", "delete-groups", "--diagnostic", "enso", "--force"])
+
+        assert spy.call_count == 2
+
+    def test_delete_groups_reports_a_locked_database(self, db_with_groups, invoke_cli, monkeypatch):
+        monkeypatch.setenv("REF_SQLITE_LOCK_TIMEOUT", "0")
+        initial_count = db_with_groups.session.query(ExecutionGroup).count()
+
+        with closing(sqlite3.connect(_get_sqlite_path(db_with_groups.url))) as worker:
+
+            def lock_then_confirm(*_args):
+                worker.execute("BEGIN IMMEDIATE")
+                return True
+
+            with patch("climate_ref.cli.executions.typer.confirm", side_effect=lock_then_confirm):
+                result = invoke_cli(
+                    ["executions", "delete-groups", "--diagnostic", "enso"], expected_exit_code=1
+                )
+
+        assert "Deletion failed (database is locked). Nothing was deleted" in result.stdout
+        assert db_with_groups.session.query(ExecutionGroup).count() == initial_count
+
+    def test_delete_groups_keeps_outputs_if_the_commit_fails(self, db_with_groups, invoke_cli, config):
+        session = db_with_groups.session
+        fragment = session.query(ExecutionGroup).filter_by(key="key1").one().executions[0].output_fragment
+        output_dir = config.paths.results / fragment
+        output_dir.mkdir(parents=True)
+        session.execute(
+            text(
+                "CREATE TRIGGER refuse BEFORE DELETE ON execution_group "
+                "BEGIN SELECT RAISE(ABORT, 'refused'); END"
+            )
+        )
+        session.commit()
+
+        command = ["executions", "delete-groups", "--diagnostic", "enso", "--remove-outputs", "--force"]
+        result = invoke_cli(command, expected_exit_code=1)
+
+        assert "refused" in str(result.exception)
+        assert output_dir.exists()
+
+    def test_delete_groups_may_be_saved_if_the_connection_is_lost(self, db_with_groups, invoke_cli, config):
+        group = db_with_groups.session.query(ExecutionGroup).filter_by(key="key1").one()
+        fragment = group.executions[0].output_fragment
+        output_dir = config.paths.results / fragment
+        output_dir.mkdir(parents=True)
+        write_transaction = Database.write_transaction
+
+        @contextmanager
+        def lose_connection_after_commit(database):
+            with write_transaction(database) as session:
+                yield session
+            raise OperationalError("COMMIT", {}, Exception("connection lost"), connection_invalidated=True)
+
+        command = ["executions", "delete-groups", "--diagnostic", "enso", "--remove-outputs", "--force"]
+        with patch.object(Database, "write_transaction", lose_connection_after_commit):
+            result = invoke_cli(command, expected_exit_code=1)
+
+        assert "may have been deleted" in result.stdout
+        assert "Nothing was deleted" not in result.stdout
+        assert output_dir.exists()
+        assert fragment in result.stderr
+
     def test_delete_groups_dry_run(self, db_with_groups, invoke_cli):
         initial_count = db_with_groups.session.query(ExecutionGroup).count()
 
@@ -698,7 +857,7 @@ class TestDeleteGroups:
         assert db_with_groups.session.query(ExecutionGroup).count() == 4
 
         # Verify success message includes output directories
-        assert "and their output directories" in result.stdout
+        assert "Removed their output directories" in result.stdout
 
     def test_delete_groups_skips_escaping_output_fragment(self, db_with_groups, tmp_path, invoke_cli, config):
         """An output_fragment that escapes the results root via '..' must not be deleted."""
@@ -777,7 +936,7 @@ class TestDeleteGroups:
         assert db_with_groups.session.query(ExecutionGroup).count() == 4
 
         # Verify success message does NOT include output directories
-        assert "and their output directories" not in result.stdout
+        assert "Removed their output directories" not in result.stdout
 
     def test_delete_groups_remove_outputs_nonexistent_directory(
         self, db_with_groups, tmp_path, invoke_cli, config
@@ -861,8 +1020,10 @@ class TestDeleteGroups:
         # Remaining: eg2, eg4, eg5, eg6 = 4 groups
         assert db_with_groups.session.query(ExecutionGroup).count() == 4
 
-        # Verify output directory still exists (since rmtree failed)
-        assert output_dir.exists()
+        assert "Could not remove 1 of their output directories" in result.stdout
+
+        # Verify the output directory still exists under its new name (since rmtree failed)
+        assert len(list(output_dir.parent.glob(f"{output_dir.name}.*.deleted"))) == 1
 
 
 class TestExecutionStats:
@@ -1373,6 +1534,40 @@ class TestFailRunning:
 
         eg2 = session.query(ExecutionGroup).filter_by(key="running-esmvaltool").first()
         assert eg2.dirty is True
+
+    def test_fail_running_keeps_a_result_that_arrives_during_the_prompt(self, db_with_running, invoke_cli):
+        session = db_with_running.session
+
+        def finish_then_confirm(*_args):
+            with session.begin():
+                session.query(Execution).filter_by(output_fragment="out-running-1").one().successful = True
+            return True
+
+        with patch("climate_ref.cli.executions.typer.confirm", side_effect=finish_then_confirm):
+            result = invoke_cli(["executions", "fail-running"])
+
+        assert "Successfully marked 1 execution(s) as failed" in result.stdout
+        states = dict(session.query(Execution.output_fragment, Execution.successful).all())
+        assert states["out-running-1"] is True
+        assert states["out-running-2"] is False
+
+    def test_fail_running_waits_for_a_result_that_is_being_saved(self, db_with_running, invoke_cli):
+        path = _get_sqlite_path(db_with_running.url)
+
+        with closing(sqlite3.connect(path, isolation_level=None, check_same_thread=False)) as worker:
+
+            def start_saving_then_confirm(*_args):
+                worker.execute("BEGIN IMMEDIATE")
+                worker.execute("UPDATE execution SET successful = 1 WHERE output_fragment = 'out-running-1'")
+                threading.Timer(0.5, worker.execute, ["COMMIT"]).start()
+                return True
+
+            with patch("climate_ref.cli.executions.typer.confirm", side_effect=start_saving_then_confirm):
+                result = invoke_cli(["executions", "fail-running"])
+
+        assert "Successfully marked 1 execution(s) as failed" in result.stdout
+        saved = db_with_running.session.query(Execution).filter_by(output_fragment="out-running-1").one()
+        assert saved.successful is True
 
     def test_fail_running_older_than(self, db_with_running, invoke_cli):
         # Only fail executions older than 24 hours — should only catch the 48h-old one

@@ -1,14 +1,20 @@
 """Tests for the fragment allocation and group-short helpers."""
 
 import datetime
+import sqlite3
+from contextlib import closing
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest
 
+from climate_ref.database import Database, _get_sqlite_path
 from climate_ref.executor.fragment import (
     allocate_output_fragment,
     compute_group_short,
+    remove_unused_directories,
 )
+from climate_ref.models import Execution
 
 
 class TestAllocateOutputFragment:
@@ -116,3 +122,69 @@ class TestComputeGroupShort:
         }
         out = compute_group_short(selectors, group_id=10**9, diagnostic_version=1)
         assert len(out) <= 96, f"Expected len <= 96, got {len(out)}: {out!r}"
+
+
+class TestRemoveUnusedDirectories:
+    def test_keeps_a_directory_that_an_execution_uses(self, db, add_execution, tmp_path, caplog):
+        in_use = db.session.get(Execution, add_execution(db)).output_fragment
+        fragments = [in_use, "old/1", "old/missing"]
+        directories = [tmp_path / fragment for fragment in fragments]
+        for directory in directories[:2]:
+            directory.mkdir(parents=True)
+
+        assert remove_unused_directories(db, fragments, tmp_path) == [tmp_path / in_use]
+
+        assert "another execution uses it now" in caplog.text
+        assert [directory.exists() for directory in directories] == [True, False, False]
+        assert not list((tmp_path / "old").iterdir())
+
+    def test_no_execution_can_be_added_while_it_claims_the_directories(self, db, tmp_path):
+        """SQLite gives a new execution the id of a deleted one, and so the same directory."""
+        old = tmp_path / "results" / "old"
+        old.mkdir(parents=True)
+        rename = Path.rename
+
+        def add_an_execution_then_rename(path, target):
+            with closing(sqlite3.connect(_get_sqlite_path(db.url), timeout=0)) as solver:
+                with pytest.raises(sqlite3.OperationalError, match="locked"):
+                    solver.execute("BEGIN IMMEDIATE")
+            return rename(path, target)
+
+        with patch.object(Path, "rename", autospec=True, side_effect=add_an_execution_then_rename) as spy:
+            remove_unused_directories(db, ["old"], old.parent)
+
+        assert spy.call_count == 1
+        assert not list(old.parent.iterdir())
+
+    def test_removes_the_rest_if_one_directory_cannot_be_removed(self, db, tmp_path, caplog):
+        fragments = ["protected/1", "old/1"]
+        protected, old = (tmp_path / fragment for fragment in fragments)
+        for directory in (protected, old):
+            directory.mkdir(parents=True)
+        rename = Path.rename
+
+        def refuse_one(path, target):
+            if path == protected:
+                raise PermissionError("refused")
+            return rename(path, target)
+
+        with patch.object(Path, "rename", autospec=True, side_effect=refuse_one):
+            assert remove_unused_directories(db, fragments, tmp_path) == [protected]
+
+        assert f"Could not remove {protected}: refused" in caplog.text
+        assert protected.exists()
+        assert not old.exists()
+
+    def test_reports_the_directories_if_the_database_is_locked(self, db, tmp_path, caplog):
+        old = tmp_path / "results" / "old"
+        old.mkdir(parents=True)
+
+        with (
+            closing(sqlite3.connect(_get_sqlite_path(db.url))) as writer,
+            Database(f"{db.url}?timeout=0") as database,
+        ):
+            writer.execute("BEGIN IMMEDIATE")
+            assert remove_unused_directories(database, ["old"], old.parent) == [old]
+
+        assert f"Could not remove {old}: database is locked" in caplog.text
+        assert old.exists()

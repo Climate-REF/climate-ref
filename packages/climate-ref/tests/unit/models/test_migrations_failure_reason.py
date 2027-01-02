@@ -4,6 +4,7 @@ import sqlalchemy as sa
 from alembic import command
 
 from climate_ref.database import Database
+from climate_ref.models import Diagnostic, ExecutionGroup, Provider
 
 _PREVIOUS_REVISION = "d6e7f8a9b0c1"
 _THIS_REVISION = "e7f8a9b0c1d2"
@@ -29,6 +30,11 @@ def _failure_reasons(db: Database) -> dict[int, str | None]:
 
 class TestFailureReasonMigration:
     def test_upgrade_backfills_existing_failures(self, db: Database, config) -> None:
+        with db.session.begin():
+            provider = Provider(slug="provider", name="provider", version="1")
+            diagnostic = Diagnostic(slug="diagnostic", name="diagnostic", provider=provider)
+            db.session.add(ExecutionGroup(id=1, key="group", diagnostic=diagnostic, selectors={}))
+
         alembic_cfg = db.alembic_config(config)
         command.downgrade(alembic_cfg, _PREVIOUS_REVISION)
 

@@ -190,11 +190,11 @@ class TestExecutionOutput:
             None,
         ),
     )
-    def test_build(self, db_seeded, attributes):
+    def test_build(self, db_seeded, add_execution, attributes):
         if attributes is None:
             attributes = {}
         item_orig = ExecutionOutput.build(
-            execution_id=1,
+            execution_id=add_execution(db_seeded),
             output_type=ResultOutputType.Plot,
             dimensions={"source_id": "test"},
             **attributes,
@@ -340,7 +340,6 @@ class TestExecutionGroupSourceTypes:
         assert self._stored(db, group) == {SourceDatasetType.CMIP7, SourceDatasetType.obs4MIPs}
 
     def test_deleting_unloaded_group_removes_rows(self, db, diagnostic_id):
-        # SQLite does not enforce foreign keys here, so the ORM has to delete the rows.
         group = ExecutionGroup(diagnostic_id=diagnostic_id, key="k", selectors={"cmip6": []})
         db.session.add(group)
         db.session.flush()

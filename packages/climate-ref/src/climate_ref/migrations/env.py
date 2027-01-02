@@ -3,7 +3,7 @@ from loguru import logger
 from sqlalchemy import Connection, inspect
 
 from climate_ref.config import Config
-from climate_ref.database import Database
+from climate_ref.database import Database, foreign_keys_disabled
 from climate_ref.models import Base
 from climate_ref.models.execution import ExecutionOutput
 from climate_ref.models.metric_value import MetricValue
@@ -123,7 +123,7 @@ def run_migrations_online() -> None:
         connectable = db._engine
 
     try:
-        with connectable.connect() as connection:
+        with connectable.connect() as connection, foreign_keys_disabled(connection):
             context.configure(
                 connection=connection,
                 target_metadata=target_metadata,

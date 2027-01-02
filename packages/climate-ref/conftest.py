@@ -19,6 +19,7 @@ from climate_ref.datasets.cmip6_parsers import parse_cmip6_complete, parse_cmip6
 from climate_ref.datasets.cmip7 import CMIP7DatasetAdapter
 from climate_ref.datasets.cmip7_parsers import parse_cmip7_complete, parse_cmip7_drs
 from climate_ref.datasets.obs4mips import Obs4MIPsDatasetAdapter, Obs4REFDatasetAdapter
+from climate_ref.models import Diagnostic, Execution, ExecutionGroup, Provider
 from climate_ref.models.metric_value import MetricValue
 from climate_ref.provider_registry import _register_provider
 from climate_ref.solve_helpers import solve_to_results
@@ -164,6 +165,23 @@ def db_seeded(db_seeded_template: Path, config: Config) -> Generator[Database]:
     database = Database.from_config(config, run_migrations=False)
     yield database
     database.close()
+
+
+@pytest.fixture
+def add_execution() -> Callable[[Database], int]:
+    """Store an execution and its parents, so that a test can add rows that belong to it."""
+
+    def _add_execution(database: Database) -> int:
+        with database.session.begin():
+            provider = Provider(slug="parent", name="parent", version="1")
+            diagnostic = Diagnostic(slug="parent", name="parent", provider=provider)
+            group = ExecutionGroup(key="parent", diagnostic=diagnostic, selectors={})
+            execution = Execution(execution_group=group, dataset_hash="hash", output_fragment="parent")
+            database.session.add(execution)
+            database.session.flush()
+            return execution.id
+
+    return _add_execution
 
 
 @pytest.fixture(scope="session")

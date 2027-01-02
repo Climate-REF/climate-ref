@@ -20,6 +20,8 @@ Stopping the pod cancels the main job and its workers, whether they are running 
 You need:
 
 - **Slurm 24.05 or newer** with `slurmrestd` and [JWT authentication](https://slurm.schedmd.com/jwt.html).
+  With an `http` address, anyone who can read the traffic can copy an access token,
+  which lets them act as the Slurm user for up to five minutes.
   If the traffic leaves a network you trust, use an `https` address with a certificate from a public authority.
 - **Storage** that the Slurm nodes and the cluster's pods mount at the same path, `/ref` by default.
 - **A Slurm user** that can write to that storage, `climate-ref` by default.

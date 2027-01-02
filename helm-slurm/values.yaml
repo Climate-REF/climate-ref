@@ -1,6 +1,7 @@
 # An existing Slurm cluster. It needs slurmrestd with JWT authentication.
 slurm:
-  # e.g. http://slurm-restapi.slurm:6820. Use https if the traffic leaves a network you trust.
+  # e.g. http://slurm-restapi.slurm:6820.
+  # Anyone who can read http traffic can copy the access token, so use https outside a network you trust.
   restUrl: ""
   # Must be a version the cluster's slurmrestd serves, and v0.0.41 or newer
   apiVersion: v0.0.44
